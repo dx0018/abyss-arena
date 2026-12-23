@@ -21,6 +21,7 @@ import {
 } from './RunStateManager';
 import { generateAllPixelTextures, generateMapGroundTexture } from './PixelTextures';
 import { sound } from './SoundEngine';
+import { locDifficulty, locEnemy, locHero, locMap, t } from './i18n';
 
 export type WaveEventId = 'none' | 'bounty' | 'mana_storm' | 'twin_shrines' | 'volatile_arena';
 
@@ -564,7 +565,24 @@ export class ArenaScene extends Phaser.Scene {
   public toggleAimMode(): void {
     if (!this.runState) return;
     this.runState.aimMode = this.runState.aimMode === 'auto' ? 'manual' : 'auto';
-    this.showBanner(this.runState.aimMode === 'auto' ? '🎯 瞄准模式：自动索敌' : '🖱️ 瞄准模式：鼠标手动瞄准', 1.6);
+    this.showBanner(
+      this.runState.aimMode === 'auto'
+        ? t('🎯 瞄准模式：自动索敌', '🎯 Aim Mode: Auto-Target')
+        : t('🖱️ 瞄准模式：鼠标手动瞄准', '🖱️ Aim Mode: Manual Cursor'),
+      1.6
+    );
+    this.pushHudSnapshot();
+  }
+
+  public refreshHudAfterLangChange(): void {
+    const names = {
+      thunder: t('⚡ 雷罚祭坛', '⚡ Thunder Shrine'),
+      frenzy: t('🔥 狂暴祭坛', '🔥 Frenzy Shrine'),
+      restore: t('💧 圣泉祭坛', '💧 Spring Shrine')
+    };
+    for (const s of this.shrines) {
+      s.label.setText(t(`${names[s.blessing]} (站入充能)`, `${names[s.blessing]} (Stand to charge)`));
+    }
     this.pushHudSnapshot();
   }
 
@@ -734,24 +752,32 @@ export class ArenaScene extends Phaser.Scene {
 
     const eventBannerMap: Record<WaveEventId, string> = {
       none: '',
-      bounty: '💰 特殊波次：黄金赏金潮（金币掉落+50% · 双倍宝藏哥布林）！',
-      mana_storm: '⚡ 特殊波次：秘能涌动潮（回蓝激增 · 技能冷却加快25%）！',
-      twin_shrines: '⛩️ 特殊波次：双重祭坛赐福（双祭坛同时降临战场）！',
-      volatile_arena: '💥 特殊波次：爆裂战场潮（海量元素爆裂桶高频刷新）！'
+      bounty: t('💰 特殊波次：黄金赏金潮（金币掉落+50% · 双倍宝藏哥布林）！', '💰 Event Wave: Golden Bounty (+50% Gold · 2x Goblins)!'),
+      mana_storm: t('⚡ 特殊波次：秘能涌动潮（回蓝激增 · 技能冷却加快25%）！', '⚡ Event Wave: Mana Storm (High MP Regen · 25% faster CDs)!'),
+      twin_shrines: t('⛩️ 特殊波次：双重祭坛赐福（双祭坛同时降临战场）！', '⛩️ Event Wave: Twin Shrines (2 Shrines spawn at once)!'),
+      volatile_arena: t('💥 特殊波次：爆裂战场潮（海量元素爆裂桶高频刷新）！', '💥 Event Wave: Volatile Arena (Extra blast barrels)!')
     };
 
+    const localizedMap = locMap(map);
+    const localizedDiff = locDifficulty(this.diffDef);
     if (isBossWave) {
-      this.showBanner(`👑 终极波次 · 击败 ${ENEMIES[map.bossId].name}！`, 3.6);
+      this.showBanner(
+        t(`👑 终极波次 · 击败 ${locEnemy(ENEMIES[map.bossId]).name}！`, `👑 BOSS WAVE · Defeat ${locEnemy(ENEMIES[map.bossId]).name}!`),
+        3.6
+      );
       sound.eliteAlert();
       const bossPos = this.pickSafeSpawnPos(320, 420);
       this.scheduleEnemySpawn(map.bossId, bossPos.x, bossPos.y);
       this.bossSpawned = true;
     } else if (this.elitesToSpawn > 0) {
-      this.showBanner(`⚔️ 第 ${state.wave} 波 · 强敌预警：精英即将压境！`, 2.8);
+      this.showBanner(t(`⚔️ 第 ${state.wave} 波 · 强敌预警：精英即将压境！`, `⚔️ Wave ${state.wave} · Elite Incoming!`), 2.8);
     } else if (this.waveEvent !== 'none') {
       this.showBanner(eventBannerMap[this.waveEvent], 3.2);
     } else {
-      this.showBanner(`⚔️ 第 ${state.wave} / ${state.totalWaves} 波 · ${map.name} (${this.diffDef.name})`, 2.2);
+      this.showBanner(
+        t(`⚔️ 第 ${state.wave} / ${state.totalWaves} 波 · ${localizedMap.name} (${localizedDiff.name})`, `⚔️ Wave ${state.wave} / ${state.totalWaves} · ${localizedMap.name} (${localizedDiff.name})`),
+        2.2
+      );
     }
 
     const openingCount = Math.round((5 + state.wave * 1.4) * this.diffDef.spawnRateMult);
@@ -1275,7 +1301,7 @@ export class ArenaScene extends Phaser.Scene {
     if (this.skillCooldownLeft > 0) return;
     if (state.mp < hero.skillManaCost) {
       sound.noMana();
-      this.spawnFloatingText(this.playerX, this.playerY - 34, `法力不足 (${hero.skillManaCost} MP)`, '#6bc4ff', 13, true);
+      this.spawnFloatingText(this.playerX, this.playerY - 34, t(`法力不足 (${hero.skillManaCost} MP)`, `Low MP (${hero.skillManaCost})`), '#6bc4ff', 13, true);
       return;
     }
 
@@ -1374,7 +1400,7 @@ export class ArenaScene extends Phaser.Scene {
     if (this.ultCooldownLeft > 0) return;
     if (state.mp < hero.ultManaCost) {
       sound.noMana();
-      this.spawnFloatingText(this.playerX, this.playerY - 36, `法力不足 (${hero.ultManaCost} MP)`, '#6bc4ff', 14, true);
+      this.spawnFloatingText(this.playerX, this.playerY - 36, t(`法力不足 (${hero.ultManaCost} MP)`, `Low MP (${hero.ultManaCost})`), '#6bc4ff', 14, true);
       return;
     }
 
@@ -2342,7 +2368,10 @@ export class ArenaScene extends Phaser.Scene {
         const pos = this.pickSafeSpawnPos(320, 470);
         this.scheduleEnemySpawn(map.eliteId, pos.x, pos.y);
         sound.eliteAlert();
-        this.showBanner(`⚠️ 精英现身：${ENEMIES[map.eliteId].name}！`, 2.8);
+        this.showBanner(
+          t(`⚠️ 精英现身：${locEnemy(ENEMIES[map.eliteId]).name}！`, `⚠️ Elite Appeared: ${locEnemy(ENEMIES[map.eliteId]).name}!`),
+          2.8
+        );
       }
     }
 
@@ -2353,7 +2382,10 @@ export class ArenaScene extends Phaser.Scene {
         const pos = this.pickSafeSpawnPos(250, 410);
         this.scheduleEnemySpawn('treasure_goblin', pos.x, pos.y);
         sound.pickupGold();
-        this.showBanner('💰 黄金宝藏哥布林出没！留意屏幕方向标追击宝藏！', 2.8);
+        this.showBanner(
+          t('💰 黄金宝藏哥布林出没！留意屏幕方向标追击宝藏！', '💰 Treasure Goblin spotted! Follow the arrow!'),
+          2.8
+        );
       }
     }
 
@@ -2404,13 +2436,13 @@ export class ArenaScene extends Phaser.Scene {
     const blessings: Array<'thunder' | 'frenzy' | 'restore'> = ['thunder', 'frenzy', 'restore'];
     const blessing = blessings[Math.floor(Math.random() * blessings.length)];
     const names = {
-      thunder: '⚡ 雷罚祭坛',
-      frenzy: '🔥 狂暴祭坛',
-      restore: '💧 圣泉祭坛'
+      thunder: t('⚡ 雷罚祭坛', '⚡ Thunder Shrine'),
+      frenzy: t('🔥 狂暴祭坛', '🔥 Frenzy Shrine'),
+      restore: t('💧 圣泉祭坛', '💧 Spring Shrine')
     };
     const gfx = this.add.graphics().setDepth(10);
     const label = this.add
-      .text(pos.x, pos.y - 54, `${names[blessing]} (站入充能)`, {
+      .text(pos.x, pos.y - 54, t(`${names[blessing]} (站入充能)`, `${names[blessing]} (Stand to charge)`), {
         fontFamily: '"Microsoft YaHei", system-ui, sans-serif',
         fontSize: '12px',
         fontStyle: 'bold',
@@ -2469,7 +2501,7 @@ export class ArenaScene extends Phaser.Scene {
         this.spawnRingEffect(s.x, s.y, 180, 0xffd54a, 0.38);
 
         if (s.blessing === 'thunder') {
-          this.showBanner('⚡ 祭坛祝福：天雷轰顶，重创全场敌军！', 2.4);
+          this.showBanner(t('⚡ 祭坛祝福：天雷轰顶，重创全场敌军！', '⚡ Shrine Blessing: Lightning strikes all foes!'), 2.4);
           const dmg = Math.round((75 + this.runState!.wave * 24) * (1 + this.effStats!.damagePct / 100));
           for (const e of [...this.enemies]) {
             if (!e.alive) continue;
@@ -2477,12 +2509,12 @@ export class ArenaScene extends Phaser.Scene {
           }
         } else if (s.blessing === 'frenzy') {
           this.shrineFrenzyTimer = 8.0;
-          this.showBanner('🔥 祭坛祝福：8 秒狂暴（攻速+40% · 移速+18%）！', 2.6);
+          this.showBanner(t('🔥 祭坛祝福：8 秒狂暴（攻速+40% · 移速+18%）！', '🔥 Shrine Blessing: 8s Frenzy (+40% AtkSpd · +18% Spd)!'), 2.6);
         } else {
           const heal = Math.round(this.effStats!.maxHp * 0.45);
           this.runState!.hp = Math.min(this.effStats!.maxHp, this.runState!.hp + heal);
           this.runState!.mp = this.effStats!.maxMp;
-          this.showBanner(`💧 祭坛祝福：恢复 +${heal} 生命并回满法力！`, 2.4);
+          this.showBanner(t(`💧 祭坛祝福：恢复 +${heal} 生命并回满法力！`, `💧 Shrine Blessing: +${heal} HP & Full MP!`), 2.4);
         }
       }
     }
@@ -2625,7 +2657,7 @@ export class ArenaScene extends Phaser.Scene {
         this.windBoostTimer = 3.8;
         sound.dash();
         this.spawnRingEffect(pad.x, pad.y, 92, 0x63f2ff, 0.28);
-        this.spawnFloatingText(this.playerX, this.playerY - 34, '🌀 疾风符文 (+32%移速 +22%攻速)', '#7af5ff', 15, true);
+        this.spawnFloatingText(this.playerX, this.playerY - 34, t('🌀 疾风符文 (+32%移速 +22%攻速)', '🌀 Wind Rune (+32% Spd +22% AtkSpd)'), '#7af5ff', 15, true);
       }
     }
   }
@@ -2726,7 +2758,7 @@ export class ArenaScene extends Phaser.Scene {
         sound.pickupGold();
         this.spawnRingEffect(obj.x, obj.y, 82, 0xffd54a, 0.25);
         this.spawnDeathBurst(obj.x, obj.y, 0x6be8ff, 10);
-        this.spawnFloatingText(obj.x, obj.y - 22, '💎 秘晶碎裂！', '#ffe066', 15, true);
+        this.spawnFloatingText(obj.x, obj.y - 22, t('💎 秘晶碎裂！', '💎 Geode Shattered!'), '#ffe066', 15, true);
         for (let k = 0; k < 3; k++) {
           this.spawnPickup('gold', obj.x + (Math.random() - 0.5) * 42, obj.y + (Math.random() - 0.5) * 42, 4 + this.runState.wave);
         }
@@ -2757,9 +2789,9 @@ export class ArenaScene extends Phaser.Scene {
         this.spawnDeathBurst(obj.x, obj.y, col, 16);
 
         if (map.hazardType === 'spores') {
-          this.spawnFloatingText(obj.x, obj.y - 26, '☠️ 剧毒孢爆！', '#7eff8a', 17, true);
+          this.spawnFloatingText(obj.x, obj.y - 26, t('☠️ 剧毒孢爆！', '☠️ Spore Blast!'), '#7eff8a', 17, true);
         } else if (map.hazardType === 'lava') {
-          this.spawnFloatingText(obj.x, obj.y - 26, '💥 炼狱轰爆！', '#ff8547', 17, true);
+          this.spawnFloatingText(obj.x, obj.y - 26, t('💥 炼狱轰爆！', '💥 Inferno Blast!'), '#ff8547', 17, true);
           this.zones.push({
             alive: true,
             kind: 'player_meteor',
@@ -2775,9 +2807,9 @@ export class ArenaScene extends Phaser.Scene {
             gfx: this.add.graphics().setDepth(14)
           });
         } else if (map.hazardType === 'frost') {
-          this.spawnFloatingText(obj.x, obj.y - 26, '❄️ 极寒冰爆！', '#80f2ff', 17, true);
+          this.spawnFloatingText(obj.x, obj.y - 26, t('❄️ 极寒冰爆！', '❄️ Frost Shatter!'), '#80f2ff', 17, true);
         } else {
-          this.spawnFloatingText(obj.x, obj.y - 26, '🌌 虚空坍缩！', '#e599ff', 17, true);
+          this.spawnFloatingText(obj.x, obj.y - 26, t('🌌 虚空坍缩！', '🌌 Void Implosion!'), '#e599ff', 17, true);
         }
 
         for (const e of [...this.enemies]) {
@@ -2975,7 +3007,7 @@ export class ArenaScene extends Phaser.Scene {
       if (e.lifeLeft !== undefined) {
         e.lifeLeft -= dt;
         if (e.lifeLeft <= 0) {
-          this.spawnFloatingText(e.x, e.y - 22, '哥布林溜走了！', '#ffd54a', 14, true);
+          this.spawnFloatingText(e.x, e.y - 22, t('哥布林溜走了！', 'Goblin escaped!'), '#ffd54a', 14, true);
           this.removeEnemyAt(e);
           continue;
         }
@@ -2985,7 +3017,7 @@ export class ArenaScene extends Phaser.Scene {
         e.enraged = true;
         sound.eliteAlert();
         this.spawnRingEffect(e.x, e.y, 145, 0xff2946, 0.34);
-        this.spawnFloatingText(e.x, e.y - e.def.radius - 20, '💢 狂暴二阶段！', '#ff425b', 18, true);
+        this.spawnFloatingText(e.x, e.y - e.def.radius - 20, t('💢 狂暴二阶段！', '💢 ENRAGED!'), '#ff425b', 18, true);
         e.aura?.setStrokeStyle(3.5, 0xff1f44, 1);
         if (e.def.role === 'boss' && this.mapDef) {
           for (let k = 0; k < 3; k++) {
@@ -3292,7 +3324,7 @@ export class ArenaScene extends Phaser.Scene {
     // Throttle minor non-crit/DOT damage popups per enemy so screen & GPU stay buttery smooth!
     const now = this.time.now;
     if (executed) {
-      this.spawnFloatingText(e.x, e.y - e.def.radius, '斩杀!', '#d580ff', 16, true);
+      this.spawnFloatingText(e.x, e.y - e.def.radius, t('斩杀!', 'EXEC!'), '#d580ff', 16, true);
     } else if (crit) {
       this.spawnFloatingText(e.x, e.y - e.def.radius, `${dmg}!`, '#ffd94d', 17, true);
     } else if (now - e.lastTextTime >= (isDot ? 280 : 120)) {
@@ -3391,7 +3423,7 @@ export class ArenaScene extends Phaser.Scene {
 
     if (Math.random() * 100 < this.effStats.dodge) {
       this.playerInvuln = 0.25;
-      this.spawnFloatingText(this.playerX, this.playerY - 28, '闪避!', '#80f0ff', 15, true);
+      this.spawnFloatingText(this.playerX, this.playerY - 28, t('闪避!', 'DODGE!'), '#80f0ff', 15, true);
       return;
     }
 
@@ -3996,7 +4028,12 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    this.showBanner(victory ? '🏆 地图征服！终极 BOSS 已陨落！' : `✨ 第 ${this.runState!.wave} 波清除！`, 1.5);
+    this.showBanner(
+      victory
+        ? t('🏆 地图征服！终极 BOSS 已陨落！', '🏆 VICTORY! Boss Defeated!')
+        : t(`✨ 第 ${this.runState!.wave} 波清除！`, `✨ Wave ${this.runState!.wave} Cleared!`),
+      1.5
+    );
   }
 
   // =========================================================
@@ -4275,7 +4312,8 @@ export class ArenaScene extends Phaser.Scene {
 
   private pushHudSnapshot(): void {
     if (!this.runState || !this.effStats || !this.diffDef || !this.mapDef) return;
-    const hero = getHeroById(this.runState.heroId);
+    const hero = locHero(getHeroById(this.runState.heroId));
+    const diff = locDifficulty(this.diffDef);
     const cdrMult = Math.max(0.35, 1 - this.effStats.cooldownReduction / 100);
     const bossOrElite =
       this.enemies.find((e) => e.alive && e.def.role === 'boss') ??
@@ -4286,10 +4324,10 @@ export class ArenaScene extends Phaser.Scene {
 
     const waveEventNames: Record<WaveEventId, string | undefined> = {
       none: undefined,
-      bounty: '💰 黄金赏金潮',
-      mana_storm: '⚡ 秘能涌动潮',
-      twin_shrines: '⛩️ 双重祭坛',
-      volatile_arena: '💥 爆裂战场潮'
+      bounty: t('💰 黄金赏金潮', '💰 Golden Bounty'),
+      mana_storm: t('⚡ 秘能涌动潮', '⚡ Mana Storm'),
+      twin_shrines: t('⛩️ 双重祭坛', '⛩️ Twin Shrines'),
+      volatile_arena: t('💥 爆裂战场潮', '💥 Volatile Arena')
     };
 
     const blips: RadarBlip[] = [];
@@ -4338,8 +4376,8 @@ export class ArenaScene extends Phaser.Scene {
       totalWaves: this.runState.totalWaves,
       waveTimeLeft: Math.max(0, Math.ceil(this.waveTimeLeft)),
       isBossWave: this.runState.wave >= this.runState.totalWaves,
-      difficultyName: this.diffDef.name,
-      difficultyColor: this.diffDef.color,
+      difficultyName: diff.name,
+      difficultyColor: diff.color,
       waveEventLabel: waveEventNames[this.waveEvent],
       kills: this.runState.kills,
       combo: this.combo,
@@ -4358,13 +4396,18 @@ export class ArenaScene extends Phaser.Scene {
       ultActiveLeft,
       frenzyBuffLeft: Math.max(this.shrineFrenzyTimer, this.windBoostTimer),
       bossBar: bossOrElite
-        ? {
-            name: bossOrElite.def.name,
-            title: bossOrElite.enraged ? `💢 狂暴 · ${bossOrElite.def.title ?? ''}` : bossOrElite.def.title ?? '',
-            hp: Math.max(0, Math.ceil(bossOrElite.hp)),
-            maxHp: bossOrElite.maxHp,
-            isBoss: bossOrElite.def.role === 'boss'
-          }
+        ? (() => {
+            const le = locEnemy(bossOrElite.def);
+            return {
+              name: le.name,
+              title: bossOrElite.enraged
+                ? `💢 ${t('狂暴', 'ENRAGED')} · ${le.title ?? ''}`
+                : le.title ?? '',
+              hp: Math.max(0, Math.ceil(bossOrElite.hp)),
+              maxHp: bossOrElite.maxHp,
+              isBoss: bossOrElite.def.role === 'boss'
+            };
+          })()
         : undefined,
       banner: this.bannerTimer > 0 ? this.bannerText : undefined,
       radar: {
