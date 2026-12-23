@@ -1,5 +1,7 @@
 # 深渊裂隙 · Abyss Arena
 
+🎮 **在线试玩**：https://dx0018.github.io/abyss-arena/
+
 基于 **Phaser 3 + TypeScript + Vite** 构建的暗黑奇幻风 2D 竞技场割草肉鸽网页游戏（零外部图片依赖，全部角色、怪物、武器、地图纹理与音效均由 Canvas2D / WebAudio 程序化实时生成）。
 
 ## 核心特色
