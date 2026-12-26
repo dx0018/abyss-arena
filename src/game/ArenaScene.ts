@@ -28,6 +28,7 @@ import {
   preloadAllHdAssets
 } from './PixelTextures';
 import { sound } from './SoundEngine';
+import { getSettings } from './SettingsManager';
 import { locDifficulty, locEnemy, locHero, locMap, t } from './i18n';
 
 export type WaveEventId =
@@ -607,6 +608,11 @@ export class ArenaScene extends Phaser.Scene {
       if (bar) bar.style.width = `${Math.max(8, Math.round(val * 100))}%`;
     });
     preloadAllHdAssets(this);
+  }
+
+  private shakeCamera(duration: number, intensity: number): void {
+    if (!getSettings().screenShake) return;
+    this.cameras.main.shake(duration, intensity);
   }
 
   public create(): void {
@@ -1410,10 +1416,14 @@ export class ArenaScene extends Phaser.Scene {
 
     let ix = 0;
     let iy = 0;
-    if (this.keys.a.isDown || this.keys.left.isDown) ix -= 1;
-    if (this.keys.d.isDown || this.keys.right.isDown) ix += 1;
-    if (this.keys.w.isDown || this.keys.up.isDown) iy -= 1;
-    if (this.keys.s.isDown || this.keys.down.isDown) iy += 1;
+    let kbMoved = false;
+    if (this.keys.a.isDown || this.keys.left.isDown) { ix -= 1; kbMoved = true; }
+    if (this.keys.d.isDown || this.keys.right.isDown) { ix += 1; kbMoved = true; }
+    if (this.keys.w.isDown || this.keys.up.isDown) { iy -= 1; kbMoved = true; }
+    if (this.keys.s.isDown || this.keys.down.isDown) { iy += 1; kbMoved = true; }
+    if (kbMoved) {
+      window.dispatchEvent(new Event('abyss-keyboard-move'));
+    }
     if (ix === 0 && iy === 0 && (Math.abs(this.virtualMoveX) > 0.08 || Math.abs(this.virtualMoveY) > 0.08)) {
       ix = this.virtualMoveX;
       iy = this.virtualMoveY;
@@ -1762,7 +1772,7 @@ export class ArenaScene extends Phaser.Scene {
       const heal = Math.round(stats.maxHp * 0.1 + stats.armor * 0.6);
       this.healPlayer(heal, true, `+${heal} ${locHero(hero).skillName}`);
       this.spawnRingEffect(this.playerX, this.playerY, radius, 0xffd54f, 0.36);
-      this.cameras.main.shake(150, 0.008);
+      this.shakeCamera(150, 0.008);
       this.damageInteractablesInRadius(this.playerX, this.playerY, radius, dmg);
 
       for (const e of [...this.enemies]) {
@@ -1868,7 +1878,7 @@ export class ArenaScene extends Phaser.Scene {
       this.time.delayedCall(190, () => {
         if (!this.active || this.endingWave) return;
         sound.explosion();
-        this.cameras.main.shake(170, 0.01);
+        this.shakeCamera(170, 0.01);
         this.spawnRingEffect(this.playerX, this.playerY, rad, 0xff4d3b, 0.32);
         this.damageInteractablesInRadius(this.playerX, this.playerY, rad, dmg);
         let hits = 0;
@@ -1926,7 +1936,7 @@ export class ArenaScene extends Phaser.Scene {
     const cdrMult = Math.max(0.62, 1 - stats.cooldownReduction / 100);
     this.ultCooldownLeft = Number((hero.ultCooldown * cdrMult).toFixed(2));
     sound.ultimate();
-    this.cameras.main.shake(220, 0.011);
+    this.shakeCamera(220, 0.011);
     this.triggerManaSurgeRelic(hero.ultManaCost);
     const totalDmgMult = 1 + (stats.damagePct + rage.dmgPct) / 100;
 
@@ -1965,7 +1975,7 @@ export class ArenaScene extends Phaser.Scene {
       this.time.delayedCall(340, () => {
         if (!this.active || this.endingWave) return;
         sound.explosion();
-        this.cameras.main.shake(180, 0.01);
+        this.shakeCamera(180, 0.01);
         this.spawnRingEffect(this.playerX, this.playerY, radius * 0.9, 0xff6224, 0.42);
         this.damageInteractablesInRadius(this.playerX, this.playerY, radius * 0.9, dmg);
         for (const e of [...this.enemies]) {
@@ -2466,7 +2476,7 @@ export class ArenaScene extends Phaser.Scene {
         const impactY = originY + Math.sin(angle) * Math.min(effRange * 0.72, 95);
         const aoe = (w.def.aoeRadius ?? 78) * (1 + stats.rangePct / 100);
         this.spawnRingEffect(impactX, impactY, aoe, color, 0.26);
-        this.cameras.main.shake(90, 0.004);
+        this.shakeCamera(90, 0.004);
         for (const e of [...this.enemies]) {
           if (!e.alive) continue;
           if (Phaser.Math.Distance.Between(impactX, impactY, e.x, e.y) <= aoe + e.def.radius) {
@@ -3642,7 +3652,7 @@ export class ArenaScene extends Phaser.Scene {
       } else {
         this.runState.barrelsExploded += 1;
         sound.explosion();
-        this.cameras.main.shake(170, 0.009);
+        this.shakeCamera(170, 0.009);
         const map = this.mapDef;
         const blastR = 185;
         const baseBlastDmg = Math.round((98 + this.runState.wave * 34) * (1 + this.effStats.damagePct / 100));
@@ -4260,7 +4270,7 @@ export class ArenaScene extends Phaser.Scene {
     if (def.role === 'elite' || def.role === 'boss') {
       this.runState.elitesKilled += 1;
       this.hitstopTimer = 0.022;
-      this.cameras.main.shake(240, 0.012);
+      this.shakeCamera(240, 0.012);
       sound.explosion();
     }
 
@@ -4401,7 +4411,7 @@ export class ArenaScene extends Phaser.Scene {
 
     this.playerInvuln = 0.52;
     sound.playerHurt();
-    this.cameras.main.shake(120, 0.007);
+    this.shakeCamera(120, 0.007);
     this.spawnFloatingText(this.playerX, this.playerY - 28, `-${dmg}`, '#ff4d63', 17, true);
 
     const hero = getHeroById(this.runState.heroId);
@@ -4736,7 +4746,7 @@ export class ArenaScene extends Phaser.Scene {
         z.triggered = true;
         if (z.kind === 'player_meteor') {
           sound.explosion();
-          this.cameras.main.shake(125, 0.007);
+          this.shakeCamera(125, 0.007);
           this.spawnRingEffect(z.x, z.y, z.radius, 0xff7b38, 0.28);
           this.damageInteractablesInRadius(z.x, z.y, z.radius, z.damage);
           for (const e of [...this.enemies]) {
@@ -5253,6 +5263,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private spawnFloatingText(x: number, y: number, text: string, color: string, fontSize: number, highPriority = false): void {
+    if (!highPriority && !getSettings().showDamageNumbers) return;
     let slot = this.textPool.find((s) => !s.inUse);
     if (!slot) {
       if (!highPriority) return;

@@ -37,6 +37,8 @@ import {
 } from '../game/RunStateManager';
 import { getTalentRank } from '../game/MetaProgression';
 import { getSpriteDataUrl } from '../game/PixelTextures';
+import { sound } from '../game/SoundEngine';
+import { getSettings, JoystickMode, updateSettings } from '../game/SettingsManager';
 import {
   getStatLabel,
   getTierName,
@@ -58,6 +60,8 @@ import {
 import { HudSnapshot } from '../game/ArenaScene';
 
 export interface UIActions {
+  onEnterLobby: () => void;
+  onGoHome: () => void;
   onStartRun: (heroId: string, mapId: string, difficultyId: DifficultyId, runMode: RunModeId) => void;
   onUpgradeTalent: (talentId: string) => void;
   onResetTalents: () => void;
@@ -205,18 +209,32 @@ export class GameUI {
   private selectedRunMode: RunModeId = 'standard_10';
   private hudMounted = false;
   private lastBannerText = '';
-  private activeSubModal: 'none' | 'talents' | 'codex' | 'quests' = 'none';
+  private activeSubModal: 'none' | 'talents' | 'codex' | 'quests' | 'settings' = 'none';
+  private modalReturnTo: 'home' | 'menu' = 'home';
   private activeQuestTab: 'bounties' | 'milestones' | 'achievements' = 'bounties';
   private activeForgeWeaponUid: string | null = null;
   private selectedLockEnchantId: EnchantId | null = null;
+  private keyboardHiddenJoystick = false;
+  private joyCleanupFn: (() => void) | null = null;
 
   constructor(root: HTMLElement, actions: UIActions) {
     this.root = root;
     this.actions = actions;
   }
 
-  public renderMenu(metaSave: MetaSaveData): void {
+  private renderBackFromSubModal(metaSave: MetaSaveData): void {
+    this.activeSubModal = 'none';
+    if (this.modalReturnTo === 'home') {
+      this.renderHome(metaSave);
+    } else {
+      this.renderMenu(metaSave);
+    }
+  }
+
+  public renderHome(metaSave: MetaSaveData): void {
     this.hudMounted = false;
+    this.cleanupJoystickListeners();
+    this.modalReturnTo = 'home';
 
     if (this.activeSubModal === 'talents') {
       this.renderTalentsModal(metaSave);
@@ -228,6 +246,274 @@ export class GameUI {
     }
     if (this.activeSubModal === 'quests') {
       this.renderQuestsModal(metaSave);
+      return;
+    }
+    if (this.activeSubModal === 'settings') {
+      this.renderSettingsModal(() => this.renderBackFromSubModal(metaSave));
+      return;
+    }
+
+    const settings = getSettings();
+    const completedCount = metaSave.completedQuests.length;
+    const totalStaticQuests = MILESTONE_QUESTS.length + ACHIEVEMENT_QUESTS.length;
+    const clearedMapsCount = metaSave.clearedMaps.length;
+    const floorBg = `${(import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL || './'}sprites/ground_void_sanctum.jpg`;
+
+    this.root.innerHTML = `
+      <div class="screen-overlay home-screen" style="background-image: linear-gradient(180deg, rgba(6,8,16,0.78), rgba(6,8,16,0.92)), url('${floorBg}');">
+        <div class="home-topbar">
+          <div class="home-ver-pill">✦ HD 2.5D · PC & MOBILE EDITION</div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button class="btn btn-sm" id="btn-home-mute" title="${t('开关声音', 'Toggle Audio')}">${settings.muted ? '🔇' : '🔊'}</button>
+            <button class="btn btn-sm" id="btn-home-lang">🌐 ${isEn() ? '中文' : 'English'}</button>
+          </div>
+        </div>
+
+        <div class="home-stage">
+          <div class="home-showcase left">
+            <img class="home-hero-art main" src="${getSpriteDataUrl('hero_paladin')}" alt="Paladin" />
+            <img class="home-hero-art sub" src="${getSpriteDataUrl('hero_seraph')}" alt="Seraph" />
+          </div>
+
+          <div class="home-center-card">
+            <div class="home-kicker">DARK FANTASY ACTION ROGUELIKE</div>
+            <h1 class="home-title">${t('深渊裂隙', 'ABYSS ARENA')}</h1>
+            <div class="home-subtitle">${t('ABYSS ARENA · 暗黑 2.5D 肉鸽动作冒险', 'DARK FANTASY 2.5D ROGUELIKE SURVIVOR')}</div>
+
+            <div class="home-stats-ribbon">
+              <div class="home-stat-chip">💎 <strong>${metaSave.soulShards}</strong> <span>${t('魂晶', 'Shards')}</span></div>
+              <div class="home-stat-chip">🏆 <strong>${clearedMapsCount}/4</strong> <span>${t('已征服', 'Cleared')}</span></div>
+              <div class="home-stat-chip">📜 <strong>${completedCount}/${totalStaticQuests}</strong> <span>${t('任务', 'Quests')}</span></div>
+              <div class="home-stat-chip">💀 <strong>${metaSave.totalKills.toLocaleString()}</strong> <span>${t('总击杀', 'Kills')}</span></div>
+            </div>
+
+            <div class="home-btn-stack">
+              <button class="btn btn-primary home-play-btn" id="btn-home-play">⚔️ ${t('开始冒险 · 踏入深渊', 'PLAY · ENTER THE ABYSS')}</button>
+
+              <div class="home-btn-grid">
+                <button class="btn btn-gold home-sub-btn" id="btn-home-quests">📜 ${t('任务悬赏', 'Quests')}</button>
+                <button class="btn btn-soul home-sub-btn" id="btn-home-talents">✨ ${t('魂晶天赋', 'Talents')}</button>
+                <button class="btn home-sub-btn" id="btn-home-codex">🗡️ ${t('30 神兵图鉴', '30 Weapons')}</button>
+                <button class="btn home-sub-btn" id="btn-home-settings">⚙️ ${t('游戏设置', 'Settings')}</button>
+              </div>
+            </div>
+
+            <div class="home-feature-tags">
+              <span>🛡️ ${t('8 位英雄职业', '8 Heroes')}</span>
+              <span>⚔️ ${t('30 神兵分级附魔', '30 Enchantable Weapons')}</span>
+              <span>🗺️ ${t('4 大 2800×2000 战场', '4 Grand Arenas')}</span>
+              <span>🕹️ ${t('键鼠 / 触屏双端支持', 'PC & Mobile Ready')}</span>
+            </div>
+          </div>
+
+          <div class="home-showcase right">
+            <img class="home-hero-art main boss" src="${getSpriteDataUrl('boss_balrog')}" alt="Balrog" />
+            <img class="home-hero-art sub" src="${getSpriteDataUrl('hero_assassin')}" alt="Assassin" />
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.root.querySelector('#btn-home-play')?.addEventListener('click', () => {
+      sound.buy();
+      this.actions.onEnterLobby();
+    });
+    this.root.querySelector('#btn-home-quests')?.addEventListener('click', () => {
+      this.activeSubModal = 'quests';
+      this.renderHome(metaSave);
+    });
+    this.root.querySelector('#btn-home-talents')?.addEventListener('click', () => {
+      this.activeSubModal = 'talents';
+      this.renderHome(metaSave);
+    });
+    this.root.querySelector('#btn-home-codex')?.addEventListener('click', () => {
+      this.activeSubModal = 'codex';
+      this.renderHome(metaSave);
+    });
+    this.root.querySelector('#btn-home-settings')?.addEventListener('click', () => {
+      this.activeSubModal = 'settings';
+      this.renderHome(metaSave);
+    });
+    this.root.querySelector('#btn-home-lang')?.addEventListener('click', () => this.actions.onToggleLang());
+    this.root.querySelector('#btn-home-mute')?.addEventListener('click', () => this.actions.onToggleMute());
+  }
+
+  public renderSettingsModal(onClose: () => void, isOverlay = false): void {
+    const s = getSettings();
+    const wrap = isOverlay ? document.createElement('div') : null;
+    const html = `
+      <div class="screen-overlay ${isOverlay ? 'transparent-dim' : ''}" id="settings-modal-overlay" style="${isOverlay ? 'z-index:50;' : ''}">
+        <div class="modal-box" style="max-width:620px;border-color:var(--border-gold);">
+          <div class="modal-header" style="margin-bottom:14px;">
+            <div>
+              <div class="modal-title">⚙️ ${t('游戏设置', 'Game Settings')}</div>
+              <div class="card-sub">${t('所有设置自动保存 · 随时可在首页、备战厅或暂停菜单调整', 'Auto-saved · Change anytime from Home, Lobby, or Pause')}</div>
+            </div>
+            <button class="btn btn-primary" id="btn-close-settings" style="padding:7px 18px;font-size:13.5px;">${t('完成返回', 'Done')}</button>
+          </div>
+
+          <div class="settings-sections">
+            <div class="settings-card">
+              <div class="settings-section-title">🔊 ${t('音频与音量', 'Audio & Volume')}</div>
+              <div class="setting-row">
+                <span>${t('总音量', 'Master Volume')}</span>
+                <div class="slider-wrap">
+                  <input type="range" id="set-master-vol" min="0" max="100" value="${s.masterVolume}" />
+                  <strong id="set-master-val">${s.masterVolume}%</strong>
+                </div>
+              </div>
+              <div class="setting-row">
+                <span>${t('战斗音效音量', 'SFX Volume')}</span>
+                <div class="slider-wrap">
+                  <input type="range" id="set-sfx-vol" min="0" max="100" value="${s.sfxVolume}" />
+                  <strong id="set-sfx-val">${s.sfxVolume}%</strong>
+                </div>
+              </div>
+              <div class="setting-row">
+                <span>${t('全局静音 / 试听', 'Mute / Sound Test')}</span>
+                <div style="display:flex;gap:8px;">
+                  <button class="btn btn-sm ${s.muted ? 'btn-danger' : 'btn-gold'}" id="set-toggle-mute">${s.muted ? `🔇 ${t('已静音', 'Muted')}` : `🔊 ${t('已开启', 'On')}`}</button>
+                  <button class="btn btn-sm" id="set-test-sfx">🎵 ${t('测试音效', 'Test SFX')}</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-card">
+              <div class="settings-section-title">🕹️ ${t('虚拟摇杆与操控', 'Virtual Joystick & Controls')}</div>
+              <div class="setting-row col-mobile">
+                <div>
+                  <div>${t('虚拟摇杆模式', 'Virtual Joystick Mode')}</div>
+                  <div class="card-sub" style="font-size:10.5px;">${t('浮动：仅触碰左半屏时出现；固定：左下角常驻不偏移', 'Floating: appears only on touch; Fixed: anchored bottom-left')}</div>
+                </div>
+                <div class="seg-group">
+                  <button class="btn btn-sm ${s.joystickMode === 'floating' ? 'btn-gold' : ''}" data-joy-mode="floating">✨ ${t('浮动(触屏)', 'Floating')}</button>
+                  <button class="btn btn-sm ${s.joystickMode === 'fixed' ? 'btn-gold' : ''}" data-joy-mode="fixed">📍 ${t('固定', 'Fixed')}</button>
+                  <button class="btn btn-sm ${s.joystickMode === 'off' ? 'btn-danger' : ''}" data-joy-mode="off">🚫 ${t('关闭', 'Off')}</button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div>${t('检测到 WASD / 方向键自动隐藏摇杆', 'Auto-Hide Joystick on WASD / Arrows')}</div>
+                  <div class="card-sub" style="font-size:10.5px;">${t('电脑键鼠游玩时自动隐藏屏幕摇杆，触屏时立即恢复', 'Hides joystick on keyboard movement; reappears on touch')}</div>
+                </div>
+                <button class="btn btn-sm ${s.autoHideJoyOnKeyboard ? 'btn-gold' : ''}" id="set-toggle-kb-hide">${s.autoHideJoyOnKeyboard ? `✅ ${t('开启', 'ON')}` : `⬜ ${t('关闭', 'OFF')}`}</button>
+              </div>
+            </div>
+
+            <div class="settings-card">
+              <div class="settings-section-title">🎨 ${t('画面反馈与语言', 'Display & Language')}</div>
+              <div class="setting-row">
+                <span>💥 ${t('战斗打击震屏', 'Screen Shake')}</span>
+                <button class="btn btn-sm ${s.screenShake ? 'btn-gold' : ''}" id="set-toggle-shake">${s.screenShake ? `✅ ${t('开启', 'ON')}` : `⬜ ${t('关闭', 'OFF')}`}</button>
+              </div>
+              <div class="setting-row">
+                <span>🔢 ${t('伤害数字飘字', 'Damage Numbers')}</span>
+                <button class="btn btn-sm ${s.showDamageNumbers ? 'btn-gold' : ''}" id="set-toggle-dmgnum">${s.showDamageNumbers ? `✅ ${t('开启', 'ON')}` : `⬜ ${t('关闭', 'OFF')}`}</button>
+              </div>
+              <div class="setting-row">
+                <span>🌐 ${t('界面语言', 'Language')}</span>
+                <button class="btn btn-sm" id="set-toggle-lang">${isEn() ? 'English → 切换中文' : '简体中文 → Switch to English'}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    let container: HTMLElement;
+    if (isOverlay && wrap) {
+      this.root.querySelector('#settings-modal-overlay')?.remove();
+      wrap.innerHTML = html;
+      container = wrap.firstElementChild as HTMLElement;
+      this.root.appendChild(container);
+    } else {
+      this.root.innerHTML = html;
+      container = this.root;
+    }
+
+    const rerender = () => {
+      if (isOverlay) {
+        this.renderSettingsModal(onClose, true);
+      } else {
+        this.renderSettingsModal(onClose, false);
+      }
+    };
+
+    const masterSlider = container.querySelector<HTMLInputElement>('#set-master-vol');
+    const masterVal = container.querySelector<HTMLElement>('#set-master-val');
+    masterSlider?.addEventListener('input', () => {
+      const v = Number(masterSlider.value);
+      if (masterVal) masterVal.textContent = `${v}%`;
+      updateSettings({ masterVolume: v, muted: v === 0 ? true : getSettings().muted });
+    });
+
+    const sfxSlider = container.querySelector<HTMLInputElement>('#set-sfx-vol');
+    const sfxVal = container.querySelector<HTMLElement>('#set-sfx-val');
+    sfxSlider?.addEventListener('input', () => {
+      const v = Number(sfxSlider.value);
+      if (sfxVal) sfxVal.textContent = `${v}%`;
+      updateSettings({ sfxVolume: v });
+    });
+
+    container.querySelector('#set-toggle-mute')?.addEventListener('click', () => {
+      updateSettings({ muted: !getSettings().muted });
+      rerender();
+    });
+    container.querySelector('#set-test-sfx')?.addEventListener('click', () => {
+      if (getSettings().muted) updateSettings({ muted: false });
+      sound.levelUp();
+    });
+    container.querySelectorAll<HTMLElement>('[data-joy-mode]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const mode = el.dataset.joyMode as JoystickMode;
+        this.keyboardHiddenJoystick = false;
+        updateSettings({ joystickMode: mode });
+        this.syncJoystickModeUI();
+        rerender();
+      });
+    });
+    container.querySelector('#set-toggle-kb-hide')?.addEventListener('click', () => {
+      updateSettings({ autoHideJoyOnKeyboard: !getSettings().autoHideJoyOnKeyboard });
+      this.syncJoystickModeUI();
+      rerender();
+    });
+    container.querySelector('#set-toggle-shake')?.addEventListener('click', () => {
+      updateSettings({ screenShake: !getSettings().screenShake });
+      rerender();
+    });
+    container.querySelector('#set-toggle-dmgnum')?.addEventListener('click', () => {
+      updateSettings({ showDamageNumbers: !getSettings().showDamageNumbers });
+      rerender();
+    });
+    container.querySelector('#set-toggle-lang')?.addEventListener('click', () => {
+      this.actions.onToggleLang();
+      if (isOverlay) rerender();
+    });
+    container.querySelector('#btn-close-settings')?.addEventListener('click', () => {
+      if (isOverlay) container.remove();
+      onClose();
+    });
+  }
+
+  public renderMenu(metaSave: MetaSaveData): void {
+    this.hudMounted = false;
+    this.cleanupJoystickListeners();
+    this.modalReturnTo = 'menu';
+
+    if (this.activeSubModal === 'talents') {
+      this.renderTalentsModal(metaSave);
+      return;
+    }
+    if (this.activeSubModal === 'codex') {
+      this.renderWeaponCodexModal(metaSave);
+      return;
+    }
+    if (this.activeSubModal === 'quests') {
+      this.renderQuestsModal(metaSave);
+      return;
+    }
+    if (this.activeSubModal === 'settings') {
+      this.renderSettingsModal(() => this.renderBackFromSubModal(metaSave));
       return;
     }
 
@@ -311,6 +597,8 @@ export class GameUI {
               )}</div>
             </div>
             <div class="meta-wallet-bar">
+              <button class="btn btn-sm" id="btn-back-home">🏠 ${t('首页', 'Home')}</button>
+              <button class="btn btn-sm" id="btn-open-settings" title="${t('游戏设置', 'Settings')}">⚙️</button>
               <button class="btn btn-sm" id="btn-toggle-lang" title="Switch Language / 切换语言">🌐 ${isEn() ? '中文' : 'EN'}</button>
               <button class="btn btn-sm btn-gold" id="btn-open-quests">📜 ${t('任务悬赏', 'Quests')} <span class="badge-mini">${completedCount}/${totalStaticQuests}</span></button>
               <button class="btn btn-sm" id="btn-open-codex">🗡️ ${t('30 武器', '30 Weapons')}</button>
@@ -427,6 +715,11 @@ export class GameUI {
       });
     });
 
+    this.root.querySelector('#btn-back-home')?.addEventListener('click', () => this.actions.onGoHome());
+    this.root.querySelector('#btn-open-settings')?.addEventListener('click', () => {
+      this.activeSubModal = 'settings';
+      this.renderMenu(metaSave);
+    });
     this.root.querySelector('#btn-toggle-lang')?.addEventListener('click', () => this.actions.onToggleLang());
     this.root.querySelector('#btn-open-quests')?.addEventListener('click', () => {
       this.activeSubModal = 'quests';
@@ -532,8 +825,7 @@ export class GameUI {
       });
     });
     this.root.querySelector('#btn-close-quests')?.addEventListener('click', () => {
-      this.activeSubModal = 'none';
-      this.renderMenu(metaSave);
+      this.renderBackFromSubModal(metaSave);
     });
   }
 
@@ -577,8 +869,7 @@ export class GameUI {
 
     this.root.querySelector('#btn-codex-lang')?.addEventListener('click', () => this.actions.onToggleLang());
     this.root.querySelector('#btn-close-codex')?.addEventListener('click', () => {
-      this.activeSubModal = 'none';
-      this.renderMenu(metaSave);
+      this.renderBackFromSubModal(metaSave);
     });
   }
 
@@ -638,8 +929,7 @@ export class GameUI {
       el.addEventListener('click', () => this.actions.onUpgradeTalent(el.dataset.upgradeTalent!));
     });
     this.root.querySelector('#btn-close-talents')?.addEventListener('click', () => {
-      this.activeSubModal = 'none';
-      this.renderMenu(metaSave);
+      this.renderBackFromSubModal(metaSave);
     });
   }
 
@@ -803,11 +1093,38 @@ export class GameUI {
     this.bindVirtualJoystick();
   }
 
+  private cleanupJoystickListeners(): void {
+    if (this.joyCleanupFn) {
+      this.joyCleanupFn();
+      this.joyCleanupFn = null;
+    }
+  }
+
+  private syncJoystickModeUI(): void {
+    const zone = this.root.querySelector<HTMLElement>('#touch-joy-zone');
+    const base = this.root.querySelector<HTMLElement>('#touch-joy-base');
+    if (!zone || !base) return;
+    const s = getSettings();
+
+    zone.classList.toggle('joy-disabled', s.joystickMode === 'off');
+    zone.classList.toggle('joy-mode-floating', s.joystickMode === 'floating');
+    zone.classList.toggle('joy-mode-fixed', s.joystickMode === 'fixed');
+    zone.classList.toggle('joy-kb-hidden', s.autoHideJoyOnKeyboard && this.keyboardHiddenJoystick);
+
+    if (s.joystickMode === 'fixed') {
+      base.style.left = '';
+      base.style.top = '';
+    }
+  }
+
   private bindVirtualJoystick(): void {
+    this.cleanupJoystickListeners();
     const zone = this.root.querySelector<HTMLElement>('#touch-joy-zone');
     const base = this.root.querySelector<HTMLElement>('#touch-joy-base');
     const knob = this.root.querySelector<HTMLElement>('#touch-joy-knob');
     if (!zone || !base || !knob) return;
+
+    this.syncJoystickModeUI();
 
     let activePointerId: number | null = null;
     let originX = 0;
@@ -817,27 +1134,79 @@ export class GameUI {
     const resetJoy = () => {
       activePointerId = null;
       base.classList.remove('active');
-      base.style.left = '';
-      base.style.top = '';
+      if (getSettings().joystickMode === 'floating') {
+        base.style.left = '';
+        base.style.top = '';
+      }
       knob.style.transform = 'translate(-50%, -50%)';
       this.actions.onVirtualMove(0, 0);
     };
 
+    const onKeyboardMove = () => {
+      if (!getSettings().autoHideJoyOnKeyboard) return;
+      if (!this.keyboardHiddenJoystick) {
+        this.keyboardHiddenJoystick = true;
+        resetJoy();
+        this.syncJoystickModeUI();
+      }
+    };
+
+    const onGlobalTouch = (ev: PointerEvent) => {
+      if (ev.pointerType === 'touch' && this.keyboardHiddenJoystick) {
+        this.keyboardHiddenJoystick = false;
+        this.syncJoystickModeUI();
+      }
+    };
+
+    window.addEventListener('abyss-keyboard-move', onKeyboardMove);
+    window.addEventListener('pointerdown', onGlobalTouch, { passive: true });
+    this.joyCleanupFn = () => {
+      window.removeEventListener('abyss-keyboard-move', onKeyboardMove);
+      window.removeEventListener('pointerdown', onGlobalTouch);
+    };
+
     zone.addEventListener('pointerdown', (e) => {
-      // Only activate floating joystick on touch/pen (or narrow mobile screens), never hijack desktop mouse clicks
-      if (e.pointerType === 'mouse' && window.innerWidth > 900) return;
+      const s = getSettings();
+      if (s.joystickMode === 'off') return;
+      // Only activate floating joystick on touch/pen (or narrow mobile screens), or fixed mode if explicitly chosen
+      if (e.pointerType === 'mouse' && window.innerWidth > 900 && s.joystickMode !== 'fixed') return;
       if (activePointerId !== null) return;
       e.preventDefault();
+
+      if (this.keyboardHiddenJoystick) {
+        this.keyboardHiddenJoystick = false;
+        this.syncJoystickModeUI();
+      }
+
       activePointerId = e.pointerId;
       zone.setPointerCapture(e.pointerId);
       const rect = zone.getBoundingClientRect();
-      originX = e.clientX - rect.left;
-      originY = e.clientY - rect.top;
-      base.style.left = `${originX}px`;
-      base.style.top = `${originY}px`;
-      base.classList.add('active');
-      knob.style.transform = 'translate(-50%, -50%)';
-      this.actions.onVirtualMove(0, 0);
+
+      if (s.joystickMode === 'fixed') {
+        const bRect = base.getBoundingClientRect();
+        originX = bRect.left + bRect.width * 0.5 - rect.left;
+        originY = bRect.top + bRect.height * 0.5 - rect.top;
+        base.classList.add('active');
+        // Immediately steer toward touch point relative to fixed center!
+        const dx = e.clientX - rect.left - originX;
+        const dy = e.clientY - rect.top - originY;
+        const dist = Math.hypot(dx, dy);
+        const clamped = Math.min(maxRadius, dist);
+        const ang = Math.atan2(dy, dx);
+        const kx = Math.cos(ang) * clamped;
+        const ky = Math.sin(ang) * clamped;
+        knob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+        if (dist > 6) this.actions.onVirtualMove(kx / maxRadius, ky / maxRadius);
+      } else {
+        // Floating mode: center joystick right where finger touched!
+        originX = e.clientX - rect.left;
+        originY = e.clientY - rect.top;
+        base.style.left = `${originX}px`;
+        base.style.top = `${originY}px`;
+        base.classList.add('active');
+        knob.style.transform = 'translate(-50%, -50%)';
+        this.actions.onVirtualMove(0, 0);
+      }
     });
 
     zone.addEventListener('pointermove', (e) => {
@@ -1816,14 +2185,20 @@ export class GameUI {
         ${quickStatsHtml}
         <div style="display:flex;flex-direction:column;gap:9px;">
           <button class="btn btn-primary" id="btn-resume">${t('继续战斗', 'Resume')}</button>
+          <button class="btn btn-gold" id="btn-pause-settings">⚙️ ${t('游戏设置（摇杆 / 音量）', 'Settings (Joystick / Audio)')}</button>
           <button class="btn" id="btn-pause-lang">🌐 ${isEn() ? '切换为中文 (Switch to Chinese)' : 'Switch to English (切换英文)'}</button>
           <button class="btn" id="btn-pause-restart">${t('重新开始本局', 'Restart Run')}</button>
-          <button class="btn btn-danger" id="btn-pause-menu">${t('返回英雄与地图大厅', 'Return to Lobby')}</button>
+          <button class="btn btn-danger" id="btn-pause-menu">${t('返回备战大厅', 'Return to Lobby')}</button>
         </div>
       </div>
     `;
     this.root.appendChild(div);
     div.querySelector('#btn-resume')?.addEventListener('click', () => this.actions.onTogglePause());
+    div.querySelector('#btn-pause-settings')?.addEventListener('click', () => {
+      this.renderSettingsModal(() => {
+        this.syncJoystickModeUI();
+      }, true);
+    });
     div.querySelector('#btn-pause-lang')?.addEventListener('click', () => {
       this.actions.onToggleLang();
       this.renderPauseOverlay(false);

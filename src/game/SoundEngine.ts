@@ -1,6 +1,8 @@
 class SoundEngine {
   private ctx: AudioContext | null = null;
   public muted = false;
+  public masterVolume = 0.8;
+  public sfxVolume = 1.0;
   private lastPlayTime: Record<string, number> = {};
   private activeVoices = 0;
   private readonly maxVoices = 16;
@@ -41,7 +43,8 @@ class SoundEngine {
     volume: number,
     delay = 0
   ): void {
-    if (this.activeVoices >= this.maxVoices) return;
+    const effVol = volume * this.masterVolume * this.sfxVolume;
+    if (this.muted || effVol <= 0.001 || this.activeVoices >= this.maxVoices) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -54,7 +57,7 @@ class SoundEngine {
       osc.frequency.setValueAtTime(freqStart, start);
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), start + duration);
 
-      gain.gain.setValueAtTime(volume, start);
+      gain.gain.setValueAtTime(effVol, start);
       gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
 
       osc.connect(gain);

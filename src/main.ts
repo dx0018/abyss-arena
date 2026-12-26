@@ -40,6 +40,7 @@ import {
 import { ArenaScene } from './game/ArenaScene';
 import { GameUI } from './ui/GameUI';
 import { sound } from './game/SoundEngine';
+import { getSettings, updateSettings } from './game/SettingsManager';
 import { getLang, getTierName, locDifficulty, locEnchantInstance, locHero, locMap, setLang, t, toggleLang } from './game/i18n';
 
 class GameApp {
@@ -49,7 +50,7 @@ class GameApp {
   private metaSave: MetaSaveData;
 
   private runState: RunState | null = null;
-  private screenMode: 'menu' | 'combat' | 'wavereport' | 'chest' | 'pact' | 'levelup' | 'shop' | 'gameover' = 'menu';
+  private screenMode: 'home' | 'menu' | 'combat' | 'wavereport' | 'chest' | 'pact' | 'levelup' | 'shop' | 'gameover' = 'home';
   private waveReportPending = false;
   private lastChestReward: { relicId: string; bonusGold: number } | null = null;
   private currentPacts: AbyssPactOption[] = [];
@@ -65,6 +66,8 @@ class GameApp {
     const uiRoot = document.getElementById('ui-root')!;
 
     this.ui = new GameUI(uiRoot, {
+      onEnterLobby: () => this.openLobby(),
+      onGoHome: () => this.returnToHome(),
       onStartRun: (heroId, mapId, diffId, runMode) => this.startNewRun(heroId, mapId, diffId, runMode),
       onUpgradeTalent: (talentId) => this.handleUpgradeTalent(talentId),
       onResetTalents: () => this.handleResetTalents(),
@@ -105,8 +108,8 @@ class GameApp {
 
     this.scene.bindCallbacks({
       onTexturesReady: () => {
-        this.screenMode = 'menu';
-        this.ui.renderMenu(this.metaSave);
+        this.screenMode = 'home';
+        this.ui.renderHome(this.metaSave);
       },
       onHudUpdate: (snap) => {
         this.ui.updateCombatHud(snap, sound.muted);
@@ -150,7 +153,8 @@ class GameApp {
   private handleUpgradeTalent(talentId: string): void {
     if (upgradeTalent(this.metaSave, talentId)) {
       sound.merge();
-      this.ui.renderMenu(this.metaSave);
+      if (this.screenMode === 'home') this.ui.renderHome(this.metaSave);
+      else this.ui.renderMenu(this.metaSave);
     }
   }
 
@@ -158,8 +162,22 @@ class GameApp {
     const refunded = resetAllTalents(this.metaSave);
     if (refunded > 0) {
       sound.pickupGold();
-      this.ui.renderMenu(this.metaSave);
+      if (this.screenMode === 'home') this.ui.renderHome(this.metaSave);
+      else this.ui.renderMenu(this.metaSave);
     }
+  }
+
+  private openLobby(): void {
+    this.isPaused = false;
+    this.screenMode = 'menu';
+    this.ui.renderMenu(this.metaSave);
+  }
+
+  private returnToHome(): void {
+    this.isPaused = false;
+    this.screenMode = 'home';
+    this.scene.stopCombat();
+    this.ui.renderHome(this.metaSave);
   }
 
   private startNewRun(
@@ -375,15 +393,21 @@ class GameApp {
   }
 
   private handleToggleMute(): void {
-    sound.muted = !sound.muted;
-    if (this.runState) this.runState.muted = sound.muted;
+    const nextMuted = !getSettings().muted;
+    updateSettings({ muted: nextMuted });
+    if (this.runState) this.runState.muted = nextMuted;
     const btn = document.querySelector('#hud-mute-btn');
-    if (btn) btn.textContent = sound.muted ? '🔇' : '🔊';
+    if (btn) btn.textContent = nextMuted ? '🔇' : '🔊';
+    if (this.screenMode === 'home') {
+      this.ui.renderHome(this.metaSave);
+    }
   }
 
   private handleToggleLang(): void {
     toggleLang();
-    if (this.screenMode === 'menu') {
+    if (this.screenMode === 'home') {
+      this.ui.renderHome(this.metaSave);
+    } else if (this.screenMode === 'menu') {
       this.ui.renderMenu(this.metaSave);
     } else if (this.screenMode === 'combat' && this.runState) {
       this.ui.mountCombatHud(this.runState);
