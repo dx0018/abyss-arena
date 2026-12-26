@@ -23,7 +23,8 @@ import {
 import {
   drawGrandArenaArchitecture,
   generateAllPixelTextures,
-  generateMapGroundTexture
+  generateMapGroundTexture,
+  preloadAllHdAssets
 } from './PixelTextures';
 import { sound } from './SoundEngine';
 import { locDifficulty, locEnemy, locHero, locMap, t } from './i18n';
@@ -569,6 +570,29 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
+  public preload(): void {
+    const uiRoot = document.getElementById('ui-root');
+    if (uiRoot) {
+      uiRoot.innerHTML = `
+        <div class="screen-overlay">
+          <div style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;">
+            <div class="title-kicker">DARK FANTASY 2.5D HD EDITION</div>
+            <div class="title-main" style="font-size:26px;">深渊裂隙 · ABYSS ARENA</div>
+            <div style="width:260px;height:8px;border-radius:99px;background:rgba(255,255,255,0.1);overflow:hidden;border:1px solid rgba(255,215,87,0.35);">
+              <div id="hd-load-bar" style="width:8%;height:100%;background:linear-gradient(90deg,#c97f14,#ffd757);transition:width 0.1s linear;"></div>
+            </div>
+            <div class="card-sub" id="hd-load-txt">Loading HD 2.5D Art Assets...</div>
+          </div>
+        </div>
+      `;
+    }
+    this.load.on('progress', (val: number) => {
+      const bar = document.getElementById('hd-load-bar');
+      if (bar) bar.style.width = `${Math.max(8, Math.round(val * 100))}%`;
+    });
+    preloadAllHdAssets(this);
+  }
+
   public create(): void {
     generateAllPixelTextures(this);
 
@@ -836,14 +860,14 @@ export class ArenaScene extends Phaser.Scene {
 
     const hero = getHeroById(state.heroId);
     const heroColor = Phaser.Display.Color.HexStringToColor(hero.accentColor).color;
-    this.playerShadow = this.add.ellipse(this.playerX, this.playerY + 30, 44, 16, 0x000000, 0.55).setDepth(16);
-    this.playerRing = this.add.circle(this.playerX, this.playerY + 26, 25, heroColor, 0.1).setDepth(16);
-    this.playerRing.setStrokeStyle(1.8, heroColor, 0.55);
+    this.playerShadow = this.add.ellipse(this.playerX, this.playerY + 34, 48, 18, 0x000000, 0.58).setDepth(16);
+    this.playerRing = this.add.circle(this.playerX, this.playerY + 28, 28, heroColor, 0.18).setDepth(16);
+    this.playerRing.setStrokeStyle(2.2, heroColor, 0.72);
 
     this.playerSprite = this.add
       .image(this.playerX, this.playerY, `${hero.spriteKey}_0`)
       .setDepth(this.yDepth(this.playerY))
-      .setScale(0.72);
+      .setScale(0.86);
     this.cameras.main.startFollow(this.playerSprite, true, 0.13, 0.13);
 
     this.weapons = [];
@@ -3611,7 +3635,7 @@ export class ArenaScene extends Phaser.Scene {
       aura.setStrokeStyle(2.6, auraColor, 0.85);
     }
 
-    const renderScale = def.scale * (def.role === 'boss' ? 0.78 : def.role === 'elite' ? 0.82 : 0.84);
+    const renderScale = def.scale * (def.role === 'boss' ? 0.9 : def.role === 'elite' ? 0.9 : 0.92);
     const sprite = this.add.image(x, y, `${def.spriteKey}_0`).setDepth(this.yDepth(y)).setScale(renderScale);
 
     this.enemies.push({
