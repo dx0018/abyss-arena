@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import {
   DifficultyDef,
+  ENCHANTS,
   EnemyDef,
   getDifficultyById,
   MapDef,
@@ -19,7 +20,11 @@ import {
   grantXp,
   hasRelicSpecial
 } from './RunStateManager';
-import { generateAllPixelTextures, generateMapGroundTexture } from './PixelTextures';
+import {
+  drawGrandArenaArchitecture,
+  generateAllPixelTextures,
+  generateMapGroundTexture
+} from './PixelTextures';
 import { sound } from './SoundEngine';
 import { locDifficulty, locEnemy, locHero, locMap, t } from './i18n';
 
@@ -28,12 +33,27 @@ export type WaveEventId = 'none' | 'bounty' | 'mana_storm' | 'twin_shrines' | 'v
 export interface RadarBlip {
   x: number;
   y: number;
-  kind: 'enemy' | 'elite' | 'boss' | 'goblin' | 'shrine' | 'barrel' | 'crystal' | 'chest' | 'pillar' | 'wind';
+  kind:
+    | 'enemy'
+    | 'elite'
+    | 'boss'
+    | 'goblin'
+    | 'shrine'
+    | 'barrel'
+    | 'crystal'
+    | 'chest'
+    | 'pillar'
+    | 'wind'
+    | 'gold'
+    | 'seal'
+    | 'alchemist'
+    | 'ally';
 }
 
 export interface HudSnapshot {
   hp: number;
   maxHp: number;
+  shield: number;
   mp: number;
   maxMp: number;
   mpRegen: number;
@@ -44,8 +64,13 @@ export interface HudSnapshot {
   gold: number;
   wave: number;
   totalWaves: number;
+  isEndless: boolean;
   waveTimeLeft: number;
   isBossWave: boolean;
+  isFinalFiveSec: boolean;
+  lowHpWarning: boolean;
+  uncollectedGold: number;
+  uncollectedChests: number;
   difficultyName: string;
   difficultyColor: string;
   waveEventLabel?: string;
@@ -119,6 +144,7 @@ interface EnemyEntity {
   lastFrame: number;
   lastTextTime: number;
   hitFlash: number;
+  squashTimer: number;
   stunTimer: number;
   slowTimer: number;
   slowFactor: number;
@@ -134,9 +160,25 @@ interface EnemyEntity {
   telegraphGfx?: Phaser.GameObjects.Graphics;
 }
 
+interface AlliedUnit {
+  alive: boolean;
+  kind: 'skeleton' | 'turret' | 'totem';
+  x: number;
+  y: number;
+  damage: number;
+  lifeLeft: number;
+  fireCd: number;
+  lastFrame: number;
+  animOffset: number;
+  sourceKey: string;
+  sprite: Phaser.GameObjects.Image;
+  shadow: Phaser.GameObjects.Ellipse;
+}
+
 interface ProjectileEntity {
   alive: boolean;
   fromPlayer: boolean;
+  sourceKey: string;
   x: number;
   y: number;
   prevX: number;
@@ -153,6 +195,7 @@ interface ProjectileEntity {
   boomerangMaxLife?: number;
   blackholeTick?: number;
   soulManaGain?: number;
+  spawnAcidPool?: boolean;
   spinSpeed?: number;
   hitIds: Set<number>;
   life: number;
@@ -171,6 +214,7 @@ interface OrbitingChakram {
   damage: number;
   crit: boolean;
   lifeLeft: number;
+  sourceKey: string;
   hitMap: Map<number, number>;
 }
 
@@ -189,6 +233,8 @@ interface GroundZone {
   alive: boolean;
   kind:
     | 'player_fire'
+    | 'player_acid'
+    | 'player_sanctuary'
     | 'player_trap'
     | 'hazard_spores'
     | 'hazard_lava'
@@ -204,6 +250,7 @@ interface GroundZone {
   activeLeft: number;
   tickAccum: number;
   damage: number;
+  sourceKey: string;
   triggered: boolean;
   gfx: Phaser.GameObjects.Graphics;
 }
@@ -259,7 +306,32 @@ interface AbyssShrine {
   label: Phaser.GameObjects.Text;
 }
 
-// Zero-allocation pure-data VFX primitives (rendered onto this.fxGfx!)
+interface CursedSeal {
+  x: number;
+  y: number;
+  radius: number;
+  state: 'idle' | 'active' | 'done';
+  charge: number;
+  surviveLeft: number;
+  spawnAccum: number;
+  sprite: Phaser.GameObjects.Image;
+  gfx: Phaser.GameObjects.Graphics;
+  label: Phaser.GameObjects.Text;
+}
+
+interface WanderingAlchemist {
+  x: number;
+  y: number;
+  radius: number;
+  cost: number;
+  lifeLeft: number;
+  charge: number;
+  used: boolean;
+  sprite: Phaser.GameObjects.Image;
+  gfx: Phaser.GameObjects.Graphics;
+  label: Phaser.GameObjects.Text;
+}
+
 interface VfxRing {
   x: number;
   y: number;
@@ -318,10 +390,11 @@ interface PooledFloatingText {
   duration: number;
 }
 
-const MAX_FLOATING_TEXTS = 44;
-const MAX_GROUND_PICKUPS = 140;
-const MAX_PROJECTILES = 180;
-const MAX_VFX_PARTICLES = 160;
+const MAX_FLOATING_TEXTS = 48;
+const MAX_GROUND_PICKUPS = 160;
+const MAX_PROJECTILES = 190;
+const MAX_VFX_PARTICLES = 175;
+const MAX_ALLIES = 16;
 
 export class ArenaScene extends Phaser.Scene {
   private callbacks!: ArenaCallbacks;
@@ -336,6 +409,7 @@ export class ArenaScene extends Phaser.Scene {
   private endWaveDelay = 0;
   private waveVictory = false;
   private reactionDepth = 0;
+  private hitstopTimer = 0;
 
   // Player
   private playerSprite!: Phaser.GameObjects.Image;
@@ -343,8 +417,8 @@ export class ArenaScene extends Phaser.Scene {
   private playerRing!: Phaser.GameObjects.Arc;
   private playerAuraGfx!: Phaser.GameObjects.Graphics;
   private aimReticle!: Phaser.GameObjects.Graphics;
-  private playerX = 880;
-  private playerY = 590;
+  private playerX = 1400;
+  private playerY = 1000;
   private playerLastFrame = -1;
   private playerInvuln = 0;
   private playerDashTimer = 0;
@@ -368,6 +442,8 @@ export class ArenaScene extends Phaser.Scene {
   private rangerVolleyAccum = 0;
   private bloodMoonTimer = 0;
   private bloodMoonPulseAccum = 0;
+  private undyingTimer = 0;
+  private turretOverdriveTimer = 0;
   private shrineFrenzyTimer = 0;
   private windBoostTimer = 0;
 
@@ -375,10 +451,15 @@ export class ArenaScene extends Phaser.Scene {
   private playerSlowTimer = 0;
   private lifestealCooldown = 0;
 
-  // Combo Streak
+  // Combo Streak & Wave Loot Ledger Counters
   private combo = 0;
   private comboTimer = 0;
   private readonly comboMaxTime = 3.2;
+  private waveGoldCollected = 0;
+  private waveXpCollected = 0;
+  private waveChestsCollected = 0;
+  private waveBankedReturned = 0;
+  private finalFiveAlerted = false;
 
   // World layers
   private groundTile?: Phaser.GameObjects.TileSprite;
@@ -388,6 +469,8 @@ export class ArenaScene extends Phaser.Scene {
   private pillars: ObstaclePillar[] = [];
   private interactables: InteractableObject[] = [];
   private windPads: WindPad[] = [];
+  private cursedSeal: CursedSeal | null = null;
+  private alchemist: WanderingAlchemist | null = null;
   private nextInteractableUid = 1;
   private spawnMarkerGfx!: Phaser.GameObjects.Graphics;
   private fxGfx!: Phaser.GameObjects.Graphics;
@@ -406,6 +489,7 @@ export class ArenaScene extends Phaser.Scene {
   // Entities
   private weapons: ActiveWeaponVisual[] = [];
   private chakrams: OrbitingChakram[] = [];
+  private allies: AlliedUnit[] = [];
   private enemies: EnemyEntity[] = [];
   private projectiles: ProjectileEntity[] = [];
   private pickups: PickupEntity[] = [];
@@ -415,8 +499,8 @@ export class ArenaScene extends Phaser.Scene {
   private nextEnemyUid = 1;
 
   // Timers & Wave management
-  private waveDuration = 25;
-  private waveTimeLeft = 25;
+  private waveDuration = 28;
+  private waveTimeLeft = 28;
   private waveEvent: WaveEventId = 'none';
   private spawnTimer = 0;
   private hazardTimer = 4.5;
@@ -426,6 +510,8 @@ export class ArenaScene extends Phaser.Scene {
   private goblinsSpawnedCount = 0;
   private goblinsToSpawn = 0;
   private shrineSpawned = false;
+  private sealSpawned = false;
+  private alchemistSpawned = false;
   private bossSpawned = false;
   private bannerText = '';
   private bannerTimer = 0;
@@ -451,6 +537,38 @@ export class ArenaScene extends Phaser.Scene {
     this.callbacks = callbacks;
   }
 
+  private yDepth(y: number): number {
+    const h = this.mapDef ? this.mapDef.arenaHeight : 2000;
+    return 20 + Phaser.Math.Clamp(y / h, 0, 1) * 18;
+  }
+
+  private recordDamage(sourceKey: string, amount: number): void {
+    if (!this.runState || amount <= 0) return;
+    this.runState.damageDealt += amount;
+    this.runState.damageBySource[sourceKey] = (this.runState.damageBySource[sourceKey] ?? 0) + amount;
+    this.runState.waveDamageBySource[sourceKey] = (this.runState.waveDamageBySource[sourceKey] ?? 0) + amount;
+  }
+
+  private healPlayer(amount: number, showText = false, label = ''): void {
+    if (!this.runState || !this.effStats || amount <= 0) return;
+    const hero = getHeroById(this.runState.heroId);
+    const maxHp = this.effStats.maxHp;
+    const prevHp = this.runState.hp;
+    const newHp = Math.min(maxHp, prevHp + amount);
+    const overflow = Math.max(0, prevHp + amount - maxHp);
+    this.runState.hp = newHp;
+
+    if (overflow > 0 && hero.specialTrait === 'seraph_shield') {
+      const maxShield = Math.round(maxHp * 0.45);
+      this.runState.shield = Math.min(maxShield, this.runState.shield + overflow);
+    }
+
+    if (showText) {
+      const txt = label || `+${Math.round(amount)} HP`;
+      this.spawnFloatingText(this.playerX, this.playerY - 30, txt, '#6bff9c', 15, true);
+    }
+  }
+
   public create(): void {
     generateAllPixelTextures(this);
 
@@ -459,10 +577,9 @@ export class ArenaScene extends Phaser.Scene {
     this.fxGfx = this.add.graphics().setDepth(45);
     this.enemyHpGfx = this.add.graphics().setDepth(49);
     this.playerAuraGfx = this.add.graphics().setDepth(17);
-    this.ambientGfx = this.add.graphics().setDepth(38);
+    this.ambientGfx = this.add.graphics().setDepth(41);
     this.aimReticle = this.add.graphics().setDepth(60);
 
-    // Pre-allocate reusable Floating Damage Text Pool (ZERO WebGL texture allocation mid-combat!)
     this.textPool = [];
     for (let i = 0; i < MAX_FLOATING_TEXTS; i++) {
       const obj = this.add
@@ -477,19 +594,12 @@ export class ArenaScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setDepth(55)
         .setVisible(false);
-      this.textPool.push({
-        obj,
-        inUse: false,
-        x: 0,
-        y: 0,
-        elapsed: 0,
-        duration: 0.55
-      });
+      this.textPool.push({ obj, inUse: false, x: 0, y: 0, elapsed: 0, duration: 0.55 });
     }
 
     this.input.mouse?.disableContextMenu();
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (!this.active || this.paused) return;
+      if (!this.active || this.paused || this.endingWave) return;
       if (pointer.rightButtonDown()) {
         this.tryCastUltimate();
       }
@@ -583,6 +693,12 @@ export class ArenaScene extends Phaser.Scene {
     for (const s of this.shrines) {
       s.label.setText(t(`${names[s.blessing]} (站入充能)`, `${names[s.blessing]} (Stand to charge)`));
     }
+    if (this.cursedSeal && this.cursedSeal.state === 'idle') {
+      this.cursedSeal.label.setText(t('🗿 封印魔碑 (靠近开启精英试炼)', '🗿 Cursed Seal (Stand to activate)'));
+    }
+    if (this.alchemist && !this.alchemist.used) {
+      this.alchemist.label.setText(t(`🧪 流浪炼金师 (-${this.alchemist.cost}金 回血+回蓝)`, `🧪 Alchemist (-${this.alchemist.cost}g Heal)`));
+    }
     this.pushHudSnapshot();
   }
 
@@ -624,6 +740,14 @@ export class ArenaScene extends Phaser.Scene {
     this.ambientGfx.clear();
   }
 
+  private isCurrentWaveBoss(state: RunState): boolean {
+    if (state.isEndless) return state.wave % 10 === 0;
+    if (state.runMode === 'expedition_20') {
+      return state.wave === 10 || state.wave >= 20;
+    }
+    return state.wave >= state.totalWaves;
+  }
+
   public startWave(state: RunState): void {
     this.clearArenaEntities();
 
@@ -637,6 +761,14 @@ export class ArenaScene extends Phaser.Scene {
     this.endWaveDelay = 0;
     this.waveVictory = false;
     this.reactionDepth = 0;
+    this.hitstopTimer = 0;
+
+    state.waveDamageBySource = {};
+    this.waveGoldCollected = 0;
+    this.waveXpCollected = 0;
+    this.waveChestsCollected = 0;
+    this.waveBankedReturned = 0;
+    this.finalFiveAlerted = false;
 
     const map = this.mapDef;
     this.cameras.main.setBackgroundColor(map.palette.bgHex);
@@ -649,18 +781,18 @@ export class ArenaScene extends Phaser.Scene {
       .setDepth(0);
 
     this.borderGfx = this.add.graphics().setDepth(4);
-    this.drawArenaBorders(map);
+    drawGrandArenaArchitecture(this.borderGfx, map);
     this.buildTacticalArenaLayout(map);
 
     this.ambientDots = [];
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < 68; i++) {
       this.ambientDots.push({
         x: Math.random() * map.arenaWidth,
         y: Math.random() * map.arenaHeight,
-        vx: map.hazardType === 'frost' ? -24 - Math.random() * 20 : (Math.random() - 0.5) * 18,
-        vy: map.hazardType === 'lava' ? -22 - Math.random() * 26 : map.hazardType === 'frost' ? 26 + Math.random() * 20 : (Math.random() - 0.5) * 16,
-        size: 2 + Math.random() * 2.6,
-        alpha: 0.25 + Math.random() * 0.45,
+        vx: map.hazardType === 'frost' ? -28 - Math.random() * 22 : (Math.random() - 0.5) * 20,
+        vy: map.hazardType === 'lava' ? -24 - Math.random() * 28 : map.hazardType === 'frost' ? 28 + Math.random() * 22 : (Math.random() - 0.5) * 18,
+        size: 2 + Math.random() * 2.8,
+        alpha: 0.25 + Math.random() * 0.48,
         color: map.palette.particleColor
       });
     }
@@ -668,12 +800,14 @@ export class ArenaScene extends Phaser.Scene {
     this.playerX = map.arenaWidth / 2;
     this.playerY = map.arenaHeight / 2;
     this.playerLastFrame = 0;
-    this.playerInvuln = 0.8;
+    this.playerInvuln = 0.85;
     this.playerDashTimer = 0;
     this.shadowDanceTimer = 0;
     this.paladinSwordsTimer = 0;
     this.rangerVolleyTimer = 0;
     this.bloodMoonTimer = 0;
+    this.undyingTimer = 0;
+    this.turretOverdriveTimer = 0;
     this.shrineFrenzyTimer = 0;
     this.windBoostTimer = 0;
     this.dodgeCooldownLeft = 0;
@@ -687,20 +821,29 @@ export class ArenaScene extends Phaser.Scene {
     if (state.wave === 1) {
       state.hp = this.effStats.maxHp;
       state.mp = this.effStats.maxMp;
+      state.shield = getHeroById(state.heroId).specialTrait === 'seraph_shield' ? Math.round(this.effStats.maxHp * 0.2) : 0;
     } else {
       const missingHp = Math.max(0, this.effStats.maxHp - state.hp);
       state.hp = Math.min(this.effStats.maxHp, state.hp + Math.round(missingHp * 0.35));
       const missingMp = Math.max(0, this.effStats.maxMp - state.mp);
       state.mp = Math.min(this.effStats.maxMp, state.mp + Math.round(missingMp * 0.65));
+      if (getHeroById(state.heroId).specialTrait === 'seraph_shield') {
+        state.shield = Math.max(state.shield, Math.round(this.effStats.maxHp * 0.18));
+      } else {
+        state.shield = 0;
+      }
     }
 
     const hero = getHeroById(state.heroId);
     const heroColor = Phaser.Display.Color.HexStringToColor(hero.accentColor).color;
-    this.playerShadow = this.add.ellipse(this.playerX, this.playerY + 28, 42, 15, 0x000000, 0.52).setDepth(18);
-    this.playerRing = this.add.circle(this.playerX, this.playerY + 24, 24, heroColor, 0.1).setDepth(19);
-    this.playerRing.setStrokeStyle(1.8, heroColor, 0.5);
+    this.playerShadow = this.add.ellipse(this.playerX, this.playerY + 30, 44, 16, 0x000000, 0.55).setDepth(16);
+    this.playerRing = this.add.circle(this.playerX, this.playerY + 26, 25, heroColor, 0.1).setDepth(16);
+    this.playerRing.setStrokeStyle(1.8, heroColor, 0.55);
 
-    this.playerSprite = this.add.image(this.playerX, this.playerY, `${hero.spriteKey}_0`).setDepth(22).setScale(0.88);
+    this.playerSprite = this.add
+      .image(this.playerX, this.playerY, `${hero.spriteKey}_0`)
+      .setDepth(this.yDepth(this.playerY))
+      .setScale(0.72);
     this.cameras.main.startFollow(this.playerSprite, true, 0.13, 0.13);
 
     this.weapons = [];
@@ -708,8 +851,11 @@ export class ArenaScene extends Phaser.Scene {
     state.weapons.forEach((inst, idx) => {
       const def = getWeaponById(inst.defId);
       const baseAngle = (idx / Math.max(1, totalW)) * Math.PI * 2;
-      const shadow = this.add.ellipse(this.playerX, this.playerY + 22, 22, 8, 0x000000, 0.32).setDepth(18);
-      const sprite = this.add.image(this.playerX, this.playerY, def.spriteKey).setDepth(25).setScale(0.76 + (inst.tier - 1) * 0.04);
+      const shadow = this.add.ellipse(this.playerX, this.playerY + 22, 22, 8, 0x000000, 0.32).setDepth(16);
+      const sprite = this.add
+        .image(this.playerX, this.playerY, def.spriteKey)
+        .setDepth(39)
+        .setScale(0.74 + (inst.tier - 1) * 0.04);
       this.weapons.push({
         instance: inst,
         def,
@@ -721,15 +867,20 @@ export class ArenaScene extends Phaser.Scene {
       });
     });
 
-    const isBossWave = state.wave >= state.totalWaves;
-    this.waveDuration = isBossWave ? 999 : 25 + state.wave * 2.6;
+    const isBossWave = this.isCurrentWaveBoss(state);
+    this.waveDuration = isBossWave ? 999 : Math.min(55, 28 + Math.min(14, state.wave) * 2.2);
     this.waveTimeLeft = this.waveDuration;
     this.spawnTimer = 0.35;
     this.hazardTimer = 4.6;
     this.interactableRespawnTimer = 7.5;
     this.eliteSpawnedCount = 0;
-    this.elitesToSpawn =
-      state.wave === 3 ? 1 : state.wave === 5 ? 1 : state.wave === 7 ? 1 : state.wave === 9 ? 2 : 0;
+    this.elitesToSpawn = isBossWave
+      ? 0
+      : state.wave === 3 || state.wave === 5 || state.wave === 7 || state.wave === 12 || state.wave === 14
+      ? 1
+      : state.wave === 9 || state.wave >= 16
+      ? 2
+      : 0;
 
     this.waveEvent = 'none';
     if (!isBossWave && state.wave >= 2 && state.wave % 2 === 0) {
@@ -740,13 +891,15 @@ export class ArenaScene extends Phaser.Scene {
     this.goblinsSpawnedCount = 0;
     this.goblinsToSpawn = isBossWave ? 0 : state.wave >= 2 ? (this.waveEvent === 'bounty' ? 2 : 1) : 0;
     this.shrineSpawned = false;
+    this.sealSpawned = false;
+    this.alchemistSpawned = false;
     this.bossSpawned = false;
 
-    const initialBarrels = this.waveEvent === 'volatile_arena' ? 8 : 5;
+    const initialBarrels = this.waveEvent === 'volatile_arena' ? 12 : 8;
     for (let i = 0; i < initialBarrels; i++) {
       this.spawnInteractable('barrel');
     }
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       this.spawnInteractable('crystal');
     }
 
@@ -761,12 +914,16 @@ export class ArenaScene extends Phaser.Scene {
     const localizedMap = locMap(map);
     const localizedDiff = locDifficulty(this.diffDef);
     if (isBossWave) {
+      const isMidBoss = state.runMode === 'expedition_20' && state.wave === 10 && !state.isEndless;
+      const bossName = locEnemy(ENEMIES[map.bossId]).name;
       this.showBanner(
-        t(`👑 终极波次 · 击败 ${locEnemy(ENEMIES[map.bossId]).name}！`, `👑 BOSS WAVE · Defeat ${locEnemy(ENEMIES[map.bossId]).name}!`),
+        isMidBoss
+          ? t(`👑 第 10 波中期首领 · 击败 ${bossName} 迈向深渊深层！`, `👑 WAVE 10 MID-BOSS · Defeat ${bossName}!`)
+          : t(`👑 终极波次 · 击败 ${bossName}！`, `👑 BOSS WAVE · Defeat ${bossName}!`),
         3.6
       );
       sound.eliteAlert();
-      const bossPos = this.pickSafeSpawnPos(320, 420);
+      const bossPos = this.pickSafeSpawnPos(360, 480);
       this.scheduleEnemySpawn(map.bossId, bossPos.x, bossPos.y);
       this.bossSpawned = true;
     } else if (this.elitesToSpawn > 0) {
@@ -775,12 +932,15 @@ export class ArenaScene extends Phaser.Scene {
       this.showBanner(eventBannerMap[this.waveEvent], 3.2);
     } else {
       this.showBanner(
-        t(`⚔️ 第 ${state.wave} / ${state.totalWaves} 波 · ${localizedMap.name} (${localizedDiff.name})`, `⚔️ Wave ${state.wave} / ${state.totalWaves} · ${localizedMap.name} (${localizedDiff.name})`),
+        t(
+          `⚔️ 第 ${state.wave} ${state.isEndless ? '(无尽)' : `/ ${state.totalWaves}`} 波 · ${localizedMap.name} (${localizedDiff.name})`,
+          `⚔️ Wave ${state.wave} ${state.isEndless ? '(Endless)' : `/ ${state.totalWaves}`} · ${localizedMap.name} (${localizedDiff.name})`
+        ),
         2.2
       );
     }
 
-    const openingCount = Math.round((5 + state.wave * 1.4) * this.diffDef.spawnRateMult);
+    const openingCount = Math.round((7 + Math.min(12, state.wave) * 1.4) * this.diffDef.spawnRateMult);
     for (let i = 0; i < openingCount; i++) {
       this.spawnWaveEnemyFromPool();
     }
@@ -788,120 +948,64 @@ export class ArenaScene extends Phaser.Scene {
     this.pushHudSnapshot();
   }
 
-  private drawArenaBorders(map: MapDef): void {
-    if (!this.borderGfx) return;
-    const g = this.borderGfx;
-    g.clear();
-
-    const w = map.arenaWidth;
-    const h = map.arenaHeight;
-    const pad = 34;
-    const accent = Phaser.Display.Color.HexStringToColor(map.palette.accentHex).color;
-    const wallCol = Phaser.Display.Color.HexStringToColor(map.palette.wallColor).color;
-    const cx = w / 2;
-    const cy = h / 2;
-
-    // 1. Sunken Ancient Courtyard Avenues
-    g.fillStyle(0x000000, 0.18);
-    g.fillRoundedRect(cx - 88, pad + 24, 176, h - (pad + 24) * 2, 16);
-    g.fillRoundedRect(pad + 24, cy - 82, w - (pad + 24) * 2, 164, 16);
-    g.lineStyle(1.5, accent, 0.14);
-    g.strokeRoundedRect(cx - 88, pad + 24, 176, h - (pad + 24) * 2, 16);
-    g.strokeRoundedRect(pad + 24, cy - 82, w - (pad + 24) * 2, 164, 16);
-
-    // 2. Grand Central Sacred Astrolabe / Ritual Seal
-    g.fillStyle(map.palette.glowHex, 0.05);
-    g.fillCircle(cx, cy, 185);
-    g.lineStyle(2.5, accent, 0.28);
-    g.strokeCircle(cx, cy, 185);
-    g.lineStyle(1.5, accent, 0.18);
-    g.strokeCircle(cx, cy, 138);
-    g.strokeCircle(cx, cy, 410);
-
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      g.lineStyle(1.4, accent, 0.16);
-      g.lineBetween(
-        cx + Math.cos(a) * 58,
-        cy + Math.sin(a) * 58,
-        cx + Math.cos(a) * 182,
-        cy + Math.sin(a) * 182
-      );
-    }
-
-    // 3. Four Outer Quadrant Ruin Plazas
-    for (const [qx, qy] of [
-      [cx - 480, cy - 340],
-      [cx + 480, cy - 340],
-      [cx - 480, cy + 340],
-      [cx + 480, cy + 340]
-    ]) {
-      g.fillStyle(0x000000, 0.16);
-      g.fillCircle(qx, qy, 88);
-      g.lineStyle(1.6, accent, 0.22);
-      g.strokeCircle(qx, qy, 88);
-    }
-
-    // 4. Fortress Perimeter Walls & Glowing Watch-Beacons
-    g.lineStyle(pad * 2, wallCol, 1);
-    g.strokeRect(0, 0, w, h);
-
-    g.lineStyle(4, accent, 0.68);
-    g.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
-    g.lineStyle(1.5, accent, 0.26);
-    g.strokeRect(pad + 10, pad + 10, w - (pad + 10) * 2, h - (pad + 10) * 2);
-
-    const beaconPts: Array<[number, number]> = [
-      [pad + 6, pad + 6], [w / 2, pad + 4], [w - pad - 6, pad + 6],
-      [pad + 6, h - pad - 6], [w / 2, h - pad - 4], [w - pad - 6, h - pad - 6],
-      [pad + 4, h / 2], [w - pad - 4, h / 2]
-    ];
-    for (const [bx, by] of beaconPts) {
-      g.fillStyle(map.palette.glowHex, 0.22);
-      g.fillCircle(bx, by, 28);
-      g.fillStyle(accent, 0.9);
-      g.fillCircle(bx, by, 6);
-    }
-  }
-
   private buildTacticalArenaLayout(map: MapDef): void {
     const cx = map.arenaWidth / 2;
     const cy = map.arenaHeight / 2;
-    const pillarKey = `pillar_${map.hazardType}`;
+    const keyA = `pillar_${map.hazardType}_a`;
+    const keyB = `pillar_${map.hazardType}_b`;
 
+    // 14 spacious 2.5D architectural obstacles across 2800x2000 arena!
     const pillarCoords: Array<[number, number]> = [
-      [cx - 320, cy - 205],
-      [cx + 320, cy - 205],
-      [cx - 320, cy + 205],
-      [cx + 320, cy + 205],
-      [cx - 610, cy],
-      [cx + 610, cy],
-      [cx, cy - 365],
-      [cx, cy + 365]
+      // Inner sanctuary ring (4 pillars)
+      [cx - 380, cy - 260],
+      [cx + 380, cy - 260],
+      [cx - 380, cy + 260],
+      [cx + 380, cy + 260],
+      // Cardinal boulevard pillars (4)
+      [cx - 860, cy],
+      [cx + 860, cy],
+      [cx, cy - 580],
+      [cx, cy + 580],
+      // Outer biome zone landmarks (6)
+      [cx - 980, cy - 640],
+      [cx + 980, cy - 640],
+      [cx - 980, cy + 640],
+      [cx + 980, cy + 640],
+      [cx - 560, cy - 720],
+      [cx + 560, cy + 720]
     ];
 
     this.pillars = [];
-    for (const [px, py] of pillarCoords) {
-      const shadow = this.add.ellipse(px, py + 28, 60, 22, 0x000000, 0.48).setDepth(6);
-      const glow = this.add.circle(px, py + 12, 34, map.palette.glowHex, 0.11).setDepth(7);
-      glow.setStrokeStyle(1.5, map.palette.glowHex, 0.32);
-      const sprite = this.add.image(px, py - 4, pillarKey).setDepth(20);
-      this.pillars.push({ x: px, y: py + 12, radius: 27, sprite, shadow, glow });
-    }
+    pillarCoords.forEach(([px, py], idx) => {
+      const texKey = idx % 2 === 0 ? keyA : keyB;
+      const shadow = this.add.ellipse(px, py + 32, 74, 26, 0x000000, 0.5).setDepth(6);
+      const glow = this.add.circle(px, py + 16, 40, map.palette.glowHex, 0.1).setDepth(7);
+      glow.setStrokeStyle(1.5, map.palette.glowHex, 0.28);
+      // Anchor near base so Y-Sorting creates crisp 2.5D overlap when walking behind canopy/column top!
+      const sprite = this.add
+        .image(px, py + 28, texKey)
+        .setOrigin(0.5, 0.84)
+        .setDepth(this.yDepth(py + 16));
+      this.pillars.push({ x: px, y: py + 16, radius: 31, sprite, shadow, glow });
+    });
 
+    // 6 Wind Dash Rune Pads across the 2800x2000 battlefield!
     this.windPads = [
-      { x: cx - 480, y: cy - 340, radius: 38, cooldown: 0, maxCooldown: 9.5 },
-      { x: cx + 480, y: cy - 340, radius: 38, cooldown: 0, maxCooldown: 9.5 },
-      { x: cx - 480, y: cy + 340, radius: 38, cooldown: 0, maxCooldown: 9.5 },
-      { x: cx + 480, y: cy + 340, radius: 38, cooldown: 0, maxCooldown: 9.5 }
+      { x: cx - 760, y: cy - 520, radius: 42, cooldown: 0, maxCooldown: 9 },
+      { x: cx + 760, y: cy - 520, radius: 42, cooldown: 0, maxCooldown: 9 },
+      { x: cx - 760, y: cy + 520, radius: 42, cooldown: 0, maxCooldown: 9 },
+      { x: cx + 760, y: cy + 520, radius: 42, cooldown: 0, maxCooldown: 9 },
+      { x: cx - 440, y: cy, radius: 38, cooldown: 0, maxCooldown: 10 },
+      { x: cx + 440, y: cy, radius: 38, cooldown: 0, maxCooldown: 10 }
     ];
 
     if (map.hazardType === 'spores') {
       for (const [mx, my] of [
-        [135, 130], [map.arenaWidth - 135, 130],
-        [135, map.arenaHeight - 130], [map.arenaWidth - 135, map.arenaHeight - 130]
+        [200, 190], [map.arenaWidth - 200, 190],
+        [200, map.arenaHeight - 190], [map.arenaWidth - 200, map.arenaHeight - 190],
+        [cx - 260, cy - 420], [cx + 260, cy + 420]
       ]) {
-        const m = this.add.image(mx, my, 'prop_forest_mushrooms').setDepth(6).setAlpha(0.85);
+        const m = this.add.image(mx, my, 'prop_forest_mushrooms').setDepth(6).setAlpha(0.88);
         this.mapProps.push(m);
       }
     }
@@ -936,6 +1040,20 @@ export class ArenaScene extends Phaser.Scene {
     this.windPads = [];
     this.padGfx?.clear();
 
+    if (this.cursedSeal) {
+      this.cursedSeal.sprite.destroy();
+      this.cursedSeal.gfx.destroy();
+      this.cursedSeal.label.destroy();
+      this.cursedSeal = null;
+    }
+
+    if (this.alchemist) {
+      this.alchemist.sprite.destroy();
+      this.alchemist.gfx.destroy();
+      this.alchemist.label.destroy();
+      this.alchemist = null;
+    }
+
     this.playerSprite?.destroy();
     this.playerShadow?.destroy();
     this.playerRing?.destroy();
@@ -946,6 +1064,13 @@ export class ArenaScene extends Phaser.Scene {
 
     this.chakrams.forEach((c) => c.sprite.destroy());
     this.chakrams = [];
+
+    this.allies.forEach((a) => {
+      a.alive = false;
+      a.sprite.destroy();
+      a.shadow.destroy();
+    });
+    this.allies = [];
 
     this.weapons.forEach((w) => {
       w.sprite.destroy();
@@ -1008,6 +1133,11 @@ export class ArenaScene extends Phaser.Scene {
 
     try {
       const dt = Math.min(0.05, deltaMs / 1000);
+      if (this.hitstopTimer > 0) {
+        this.hitstopTimer -= dt;
+        return;
+      }
+
       this.runState.elapsedSeconds += dt;
       this.reactionDepth = 0;
 
@@ -1028,7 +1158,7 @@ export class ArenaScene extends Phaser.Scene {
       }
 
       if (this.endingWave) {
-        this.updatePickups(dt, true);
+        // V5 Brotato-style: uncollected pickups already dissipated on wave clear!
         this.updatePooledVfxAndTexts(dt);
         this.endWaveDelay -= dt;
         if (this.endWaveDelay <= 0) {
@@ -1039,9 +1169,17 @@ export class ArenaScene extends Phaser.Scene {
         return;
       }
 
-      const isBossWave = this.runState.wave >= this.runState.totalWaves;
+      const isBossWave = this.isCurrentWaveBoss(this.runState);
       if (!isBossWave) {
         this.waveTimeLeft -= dt;
+        if (this.waveTimeLeft <= 5.0 && !this.finalFiveAlerted) {
+          this.finalFiveAlerted = true;
+          sound.pickupGold();
+          this.showBanner(
+            t('⏰ 最后 5 秒！快抢收地上金币、经验与宝箱（未捡将损失）！', '⏰ Final 5s! Grab ground Gold, XP & Chests before they vanish!'),
+            2.4
+          );
+        }
         if (this.waveTimeLeft <= 0) {
           this.waveTimeLeft = 0;
           this.beginWaveClear(false);
@@ -1054,6 +1192,7 @@ export class ArenaScene extends Phaser.Scene {
 
       this.updateActiveUltimates(dt);
       this.updateChakrams(dt);
+      this.updateAllies(dt);
       this.updateWeapons(dt);
       this.updateSpawning(dt, isBossWave);
       this.updateSpawnMarkers(dt);
@@ -1068,9 +1207,11 @@ export class ArenaScene extends Phaser.Scene {
       if (!this.active) return;
 
       this.updateShrines(dt);
+      this.updateCursedSeal(dt);
+      this.updateAlchemist(dt);
       this.updateWindPads(dt);
       this.updateInteractables(dt);
-      this.updatePickups(dt, false);
+      this.updatePickups(dt);
       this.updatePooledVfxAndTexts(dt);
       this.drawOffscreenObjectivePointers();
       this.drawAimReticle();
@@ -1080,7 +1221,11 @@ export class ArenaScene extends Phaser.Scene {
           this.enemies.some((e) => e.alive && e.def.role === 'boss') ||
           this.spawnMarkers.some((m) => ENEMIES[m.enemyId]?.role === 'boss');
         if (!bossAlive) {
-          this.beginWaveClear(true);
+          const isFinalClear =
+            !this.runState.isEndless &&
+            ((this.runState.runMode === 'standard_10' && this.runState.wave >= 10) ||
+              (this.runState.runMode === 'expedition_20' && this.runState.wave >= 20));
+          this.beginWaveClear(isFinalClear);
           return;
         }
       }
@@ -1091,7 +1236,6 @@ export class ArenaScene extends Phaser.Scene {
         this.pushHudSnapshot();
       }
     } catch (err) {
-      // Resilience safety net: never let a single frame glitch kill Phaser's RAF loop!
       console.error('[ArenaScene] Recovered from frame error:', err);
     }
   }
@@ -1115,6 +1259,18 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
+  private getBerserkerRageBonuses(): { dmgPct: number; aspdPct: number } {
+    if (!this.runState || !this.effStats) return { dmgPct: 0, aspdPct: 0 };
+    if (getHeroById(this.runState.heroId).specialTrait !== 'berserker_rage') {
+      return { dmgPct: 0, aspdPct: 0 };
+    }
+    const missingPct = Math.max(0, Math.min(95, ((this.effStats.maxHp - this.runState.hp) / Math.max(1, this.effStats.maxHp)) * 100));
+    return {
+      dmgPct: Math.round(missingPct * 0.75),
+      aspdPct: Math.round(missingPct * 0.85)
+    };
+  }
+
   private updatePlayer(dt: number): void {
     const state = this.runState!;
     const stats = this.effStats!;
@@ -1130,14 +1286,16 @@ export class ArenaScene extends Phaser.Scene {
     if (this.lifestealCooldown > 0) this.lifestealCooldown -= dt;
     if (this.shrineFrenzyTimer > 0) this.shrineFrenzyTimer = Math.max(0, this.shrineFrenzyTimer - dt);
     if (this.windBoostTimer > 0) this.windBoostTimer = Math.max(0, this.windBoostTimer - dt);
+    if (this.undyingTimer > 0) this.undyingTimer = Math.max(0, this.undyingTimer - dt);
+    if (this.turretOverdriveTimer > 0) this.turretOverdriveTimer = Math.max(0, this.turretOverdriveTimer - dt);
     if (this.afterimageAccum > 0) this.afterimageAccum -= dt;
 
-    if (stats.hpRegen > 0 && state.hp < stats.maxHp) {
+    if (stats.hpRegen > 0) {
       this.regenAccum += stats.hpRegen * dt;
       if (this.regenAccum >= 1) {
         const heal = Math.floor(this.regenAccum);
         this.regenAccum -= heal;
-        state.hp = Math.min(stats.maxHp, state.hp + heal);
+        this.healPlayer(heal, false);
       }
     }
 
@@ -1178,6 +1336,7 @@ export class ArenaScene extends Phaser.Scene {
       if (this.combo >= 15) speed *= 1.09;
       if (this.shrineFrenzyTimer > 0) speed *= 1.18;
       if (this.windBoostTimer > 0) speed *= 1.32;
+      if (this.undyingTimer > 0) speed *= 1.3;
       if (this.playerSlowTimer > 0) speed *= 0.65;
       if (this.shadowDanceTimer > 0) speed *= 1.72;
       this.playerX += ix * speed * dt;
@@ -1199,6 +1358,7 @@ export class ArenaScene extends Phaser.Scene {
           const a = angle + k * Math.PI;
           const dmg = Math.round((16 + stats.meleeDamage * 1.3 + stats.rangedDamage) * (1 + stats.damagePct / 100));
           this.spawnPlayerProjectile({
+            sourceKey: 'skill',
             x: this.playerX,
             y: this.playerY,
             angle: a,
@@ -1216,18 +1376,18 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    const pad = 48;
+    const pad = 54;
     const resolved = this.resolvePillarCollisions(this.playerX, this.playerY, 17);
     this.playerX = Phaser.Math.Clamp(resolved.x, pad, map.arenaWidth - pad);
     this.playerY = Phaser.Math.Clamp(resolved.y, pad, map.arenaHeight - pad);
 
-    // Only swap texture when animation frame actually changes!
     const frameIdx = Math.floor(this.walkAnimTime) % 4;
     if (frameIdx !== this.playerLastFrame) {
       this.playerLastFrame = frameIdx;
       this.playerSprite.setTexture(`${hero.spriteKey}_${frameIdx}`);
     }
     this.playerSprite.setPosition(this.playerX, this.playerY);
+    this.playerSprite.setDepth(this.yDepth(this.playerY));
     if (ix !== 0) this.playerSprite.setFlipX(ix < 0);
 
     if (this.playerInvuln > 0) {
@@ -1236,16 +1396,26 @@ export class ArenaScene extends Phaser.Scene {
       this.playerSprite.setAlpha(1);
     }
 
-    this.playerShadow.setPosition(this.playerX, this.playerY + 28);
-    this.playerRing.setPosition(this.playerX, this.playerY + 24);
+    this.playerShadow.setPosition(this.playerX, this.playerY + 30);
+    this.playerRing.setPosition(this.playerX, this.playerY + 26);
 
+    if (state.shield > 0) {
+      this.playerAuraGfx.lineStyle(2.6, 0xffe570, 0.72);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 34);
+    }
+    if (this.undyingTimer > 0) {
+      this.playerAuraGfx.fillStyle(0xff2e2e, 0.14);
+      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, 44);
+      this.playerAuraGfx.lineStyle(3, 0xff4d3b, 0.85);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 44 + Math.sin(this.time.now / 65) * 4);
+    }
     if (this.shrineFrenzyTimer > 0) {
       this.playerAuraGfx.lineStyle(2.5, 0xffd54a, 0.65);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 36 + Math.sin(this.time.now / 90) * 3);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 38 + Math.sin(this.time.now / 90) * 3);
     }
     if (this.windBoostTimer > 0) {
       this.playerAuraGfx.lineStyle(2.2, 0x66f3ff, 0.65);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 31 + Math.cos(this.time.now / 75) * 3);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 32 + Math.cos(this.time.now / 75) * 3);
     }
   }
 
@@ -1285,11 +1455,155 @@ export class ArenaScene extends Phaser.Scene {
 
     this.lastMoveX = dx;
     this.lastMoveY = dy;
-    this.playerDashVx = dx * 810;
-    this.playerDashVy = dy * 810;
+    this.playerDashVx = dx * 830;
+    this.playerDashVy = dy * 830;
 
     sound.dash();
     this.spawnRingEffect(this.playerX, this.playerY, 54, 0x78f4ff, 0.18);
+  }
+
+  private spawnAlly(kind: AlliedUnit['kind'], x: number, y: number, damage: number, lifeSec: number, sourceKey: string): void {
+    const cap = kind === 'turret' ? (this.turretOverdriveTimer > 0 ? 5 : 3) : kind === 'totem' ? 3 : MAX_ALLIES;
+    const sameKind = this.allies.filter((a) => a.alive && a.kind === kind);
+    if (sameKind.length >= cap) {
+      const oldest = sameKind[0];
+      oldest.alive = false;
+      oldest.sprite.destroy();
+      oldest.shadow.destroy();
+      const idx = this.allies.indexOf(oldest);
+      if (idx !== -1) this.allies.splice(idx, 1);
+    }
+
+    const tex = kind === 'skeleton' ? 'summon_skeleton' : kind === 'turret' ? 'summon_turret' : 'summon_totem';
+    const shadow = this.add.ellipse(x, y + 18, 30, 11, 0x000000, 0.4).setDepth(15);
+    const sprite = this.add.image(x, y, `${tex}_0`).setDepth(this.yDepth(y)).setScale(0.84);
+    this.allies.push({
+      alive: true,
+      kind,
+      x,
+      y,
+      damage,
+      lifeLeft: lifeSec,
+      fireCd: 0.25,
+      lastFrame: 0,
+      animOffset: Math.random() * 8,
+      sourceKey,
+      sprite,
+      shadow
+    });
+  }
+
+  private updateAllies(dt: number): void {
+    if (!this.runState || !this.effStats) return;
+    const nowSec = this.time.now / 1000;
+    const ocStacks = hasRelicSpecial(this.runState, 'summon_overclock');
+    const dmgMult = 1 + ocStacks * 0.4;
+    const cdMult = ocStacks > 0 ? 0.78 : 1;
+
+    for (let i = this.allies.length - 1; i >= 0; i--) {
+      const a = this.allies[i];
+      if (!a || !a.alive) {
+        this.allies.splice(i, 1);
+        continue;
+      }
+
+      a.lifeLeft -= dt;
+      if (a.lifeLeft <= 0) {
+        a.alive = false;
+        a.sprite.destroy();
+        a.shadow.destroy();
+        this.allies.splice(i, 1);
+        continue;
+      }
+
+      const frame = Math.floor((nowSec + a.animOffset) * 8) % 4;
+      if (frame !== a.lastFrame) {
+        a.lastFrame = frame;
+        const tex = a.kind === 'skeleton' ? 'summon_skeleton' : a.kind === 'turret' ? 'summon_turret' : 'summon_totem';
+        a.sprite.setTexture(`${tex}_${frame}`);
+      }
+
+      if (a.kind === 'skeleton') {
+        const target = this.findNearestEnemy(a.x, a.y, 700);
+        if (target) {
+          const ang = Math.atan2(target.y - a.y, target.x - a.x);
+          a.x += Math.cos(ang) * 320 * dt;
+          a.y += Math.sin(ang) * 320 * dt;
+          a.sprite.setFlipX(target.x < a.x);
+
+          if (Phaser.Math.Distance.Between(a.x, a.y, target.x, target.y) <= target.def.radius + 20) {
+            const boomDmg = Math.round(a.damage * dmgMult);
+            this.spawnRingEffect(a.x, a.y, 82, 0x5effa1, 0.25);
+            sound.explosion();
+            for (const e of [...this.enemies]) {
+              if (!e.alive) continue;
+              if (Phaser.Math.Distance.Between(a.x, a.y, e.x, e.y) <= 82 + e.def.radius) {
+                this.damageEnemy(e, boomDmg, Math.random() < 0.28, 120, Math.atan2(e.y - a.y, e.x - a.x), false, a.sourceKey);
+              }
+            }
+            this.damageInteractablesInRadius(a.x, a.y, 82, boomDmg);
+            a.alive = false;
+            a.sprite.destroy();
+            a.shadow.destroy();
+            this.allies.splice(i, 1);
+            continue;
+          }
+        } else {
+          // Orbit gently around player when no enemy nearby
+          const orbitA = nowSec * 2 + a.animOffset;
+          const tx = this.playerX + Math.cos(orbitA) * 78;
+          const ty = this.playerY + Math.sin(orbitA) * 78;
+          a.x = Phaser.Math.Linear(a.x, tx, 4 * dt);
+          a.y = Phaser.Math.Linear(a.y, ty, 4 * dt);
+        }
+      } else if (a.kind === 'turret') {
+        a.fireCd -= dt;
+        const overdrive = this.turretOverdriveTimer > 0;
+        if (a.fireCd <= 0) {
+          const target = this.findNearestEnemy(a.x, a.y, 440);
+          if (target) {
+            a.fireCd = (overdrive ? 0.16 : 0.36) * cdMult;
+            const ang = Math.atan2(target.y - a.y, target.x - a.x);
+            a.sprite.setFlipX(target.x < a.x);
+            sound.shoot();
+            this.spawnPlayerProjectile({
+              sourceKey: a.sourceKey,
+              x: a.x,
+              y: a.y - 6,
+              angle: ang,
+              speed: overdrive ? 860 : 680,
+              radius: overdrive ? 6.5 : 5,
+              damage: Math.round(a.damage * dmgMult * (overdrive ? 1.25 : 1)),
+              crit: Math.random() * 100 < this.effStats.critChance + 10,
+              knockback: 55,
+              pierce: overdrive ? 3 : 0,
+              life: 0.72,
+              color: overdrive ? 0xffdf59 : 0x5ce8ff
+            });
+          }
+        }
+      } else if (a.kind === 'totem') {
+        a.fireCd -= dt;
+        if (a.fireCd <= 0) {
+          a.fireCd = 1.05 * cdMult;
+          const rad = 135 * (1 + this.effStats.rangePct / 100);
+          const dmg = Math.round(a.damage * dmgMult);
+          this.spawnRingEffect(a.x, a.y, rad, 0x63f5d0, 0.28);
+          sound.magic();
+          this.damageInteractablesInRadius(a.x, a.y, rad, dmg);
+          for (const e of [...this.enemies]) {
+            if (!e.alive) continue;
+            if (Phaser.Math.Distance.Between(a.x, a.y, e.x, e.y) <= rad + e.def.radius) {
+              this.damageEnemy(e, dmg, Math.random() * 100 < this.effStats.critChance, 90, Math.atan2(e.y - a.y, e.x - a.x), false, a.sourceKey);
+            }
+          }
+        }
+      }
+
+      a.sprite.setPosition(a.x, a.y);
+      a.sprite.setDepth(this.yDepth(a.y));
+      a.shadow.setPosition(a.x, a.y + 18);
+    }
   }
 
   private tryCastPrimarySkill(): void {
@@ -1297,6 +1611,7 @@ export class ArenaScene extends Phaser.Scene {
     const state = this.runState;
     const stats = this.effStats;
     const hero = getHeroById(state.heroId);
+    const rage = this.getBerserkerRageBonuses();
 
     if (this.skillCooldownLeft > 0) return;
     if (state.mp < hero.skillManaCost) {
@@ -1311,13 +1626,13 @@ export class ArenaScene extends Phaser.Scene {
     sound.skill();
 
     this.triggerManaSurgeRelic(hero.skillManaCost);
+    const totalDmgMult = 1 + (stats.damagePct + rage.dmgPct) / 100;
 
     if (hero.specialTrait === 'paladin_thorns') {
-      const radius = 210 * (1 + stats.rangePct / 100);
-      const dmg = Math.round((44 + stats.meleeDamage * 2.4 + stats.armor * 3) * (1 + stats.damagePct / 100));
+      const radius = 215 * (1 + stats.rangePct / 100);
+      const dmg = Math.round((44 + stats.meleeDamage * 2.4 + stats.armor * 3) * totalDmgMult);
       const heal = Math.round(stats.maxHp * 0.1 + stats.armor * 0.6);
-      state.hp = Math.min(stats.maxHp, state.hp + heal);
-      this.spawnFloatingText(this.playerX, this.playerY - 34, `+${heal} 圣光审判`, '#6bff9c', 16, true);
+      this.healPlayer(heal, true, `+${heal} ${locHero(hero).skillName}`);
       this.spawnRingEffect(this.playerX, this.playerY, radius, 0xffd54f, 0.36);
       this.cameras.main.shake(150, 0.008);
       this.damageInteractablesInRadius(this.playerX, this.playerY, radius, dmg);
@@ -1325,10 +1640,8 @@ export class ArenaScene extends Phaser.Scene {
       for (const e of [...this.enemies]) {
         if (!e.alive) continue;
         if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= radius + e.def.radius) {
-          this.damageEnemy(e, dmg, true, 310, Math.atan2(e.y - this.playerY, e.x - this.playerX));
-          if (e.alive) {
-            e.stunTimer = Math.max(e.stunTimer, e.def.role === 'boss' ? 0.45 : 1.15);
-          }
+          this.damageEnemy(e, dmg, true, 310, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+          if (e.alive) e.stunTimer = Math.max(e.stunTimer, e.def.role === 'boss' ? 0.45 : 1.15);
         }
       }
     } else if (hero.specialTrait === 'mage_arcana') {
@@ -1336,12 +1649,12 @@ export class ArenaScene extends Phaser.Scene {
         .filter((e) => e.alive)
         .sort((a, b) => (b.def.role === 'boss' ? 9999 : b.maxHp) - (a.def.role === 'boss' ? 9999 : a.maxHp))
         .slice(0, 3);
-      const dmg = Math.round((58 + stats.magicDamage * 3.2) * (1 + stats.damagePct / 100));
-      const radius = 108 * (1 + stats.rangePct / 100);
+      const dmg = Math.round((58 + stats.magicDamage * 3.2) * totalDmgMult);
+      const radius = 112 * (1 + stats.rangePct / 100);
       for (let i = 0; i < 3; i++) {
-        const t = targets[i];
-        const tx = t ? t.x + (Math.random() - 0.5) * 40 : this.playerX + Math.cos(i * 2.1) * 195;
-        const ty = t ? t.y + (Math.random() - 0.5) * 40 : this.playerY + Math.sin(i * 2.1) * 195;
+        const tg = targets[i];
+        const tx = tg ? tg.x + (Math.random() - 0.5) * 40 : this.playerX + Math.cos(i * 2.1) * 195;
+        const ty = tg ? tg.y + (Math.random() - 0.5) * 40 : this.playerY + Math.sin(i * 2.1) * 195;
         this.zones.push({
           alive: true,
           kind: 'player_meteor',
@@ -1353,17 +1666,18 @@ export class ArenaScene extends Phaser.Scene {
           activeLeft: 3.2,
           tickAccum: 0,
           damage: dmg,
+          sourceKey: 'skill',
           triggered: false,
           gfx: this.add.graphics().setDepth(14)
         });
       }
-      this.spawnFloatingText(this.playerX, this.playerY - 34, '☄️ 陨星秘爆！', '#d585ff', 17, true);
+      this.spawnFloatingText(this.playerX, this.playerY - 34, `☄️ ${locHero(hero).skillName}!`, '#d585ff', 17, true);
     } else if (hero.specialTrait === 'ranger_haste') {
       this.playerDashTimer = 0.25;
       this.playerInvuln = Math.max(this.playerInvuln, 0.48);
-      this.playerDashVx = this.lastMoveX * 780;
-      this.playerDashVy = this.lastMoveY * 780;
-      const dmg = Math.round((48 + stats.rangedDamage * 2.8) * (1 + stats.damagePct / 100));
+      this.playerDashVx = this.lastMoveX * 790;
+      this.playerDashVy = this.lastMoveY * 790;
+      const dmg = Math.round((48 + stats.rangedDamage * 2.8) * totalDmgMult);
       for (let i = 0; i < 3; i++) {
         this.time.delayedCall(i * 70, () => {
           if (!this.active || this.endingWave) return;
@@ -1372,22 +1686,97 @@ export class ArenaScene extends Phaser.Scene {
             kind: 'player_trap',
             x: this.playerX,
             y: this.playerY,
-            radius: 82 * (1 + stats.rangePct / 100),
+            radius: 84 * (1 + stats.rangePct / 100),
             warnLeft: 0.32,
             warnTotal: 0.32,
             activeLeft: 0.1,
             tickAccum: 0,
             damage: dmg,
+            sourceKey: 'skill',
             triggered: false,
             gfx: this.add.graphics().setDepth(14)
           });
         });
       }
-      this.spawnFloatingText(this.playerX, this.playerY - 34, '💨 疾风幻步！', '#5effa1', 16, true);
+      this.spawnFloatingText(this.playerX, this.playerY - 34, `💨 ${locHero(hero).skillName}!`, '#5effa1', 16, true);
     } else if (hero.specialTrait === 'assassin_crit') {
       this.shadowDanceTimer = 1.25;
       this.shadowDanceFireAccum = 0;
-      this.spawnFloatingText(this.playerX, this.playerY - 34, '🗡️ 影舞千刃！', '#ff4f79', 17, true);
+      this.spawnFloatingText(this.playerX, this.playerY - 34, `🗡️ ${locHero(hero).skillName}!`, '#ff4f79', 17, true);
+    } else if (hero.specialTrait === 'necro_summon') {
+      const dmg = Math.round((62 + stats.magicDamage * 3.0) * totalDmgMult);
+      const blastR = 135 * (1 + stats.rangePct / 100);
+      sound.explosion();
+      this.spawnRingEffect(this.playerX, this.playerY, blastR, 0x5effa1, 0.34);
+      // Detonate active skeletons AND erupt dark fire around player!
+      const skels = this.allies.filter((a) => a.alive && a.kind === 'skeleton');
+      for (const sk of skels) {
+        this.spawnRingEffect(sk.x, sk.y, 120, 0x5effa1, 0.28);
+        for (const e of [...this.enemies]) {
+          if (!e.alive) continue;
+          if (Phaser.Math.Distance.Between(sk.x, sk.y, e.x, e.y) <= 120 + e.def.radius) {
+            this.damageEnemy(e, dmg, true, 160, Math.atan2(e.y - sk.y, e.x - sk.x), false, 'skill');
+          }
+        }
+        sk.alive = false;
+        sk.sprite.destroy();
+        sk.shadow.destroy();
+      }
+      for (const e of [...this.enemies]) {
+        if (!e.alive) continue;
+        if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= blastR + e.def.radius) {
+          this.damageEnemy(e, dmg, true, 190, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+        }
+      }
+      state.mp = Math.min(stats.maxMp, state.mp + 12);
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `💀 ${locHero(hero).skillName}!`, '#7df5a8', 17, true);
+    } else if (hero.specialTrait === 'berserker_rage') {
+      this.playerDashTimer = 0.22;
+      this.playerInvuln = Math.max(this.playerInvuln, 0.42);
+      this.playerDashVx = this.lastMoveX * 760;
+      this.playerDashVy = this.lastMoveY * 760;
+      const dmg = Math.round((64 + stats.meleeDamage * 3.1) * totalDmgMult);
+      const rad = 175 * (1 + stats.rangePct / 100);
+      this.time.delayedCall(190, () => {
+        if (!this.active || this.endingWave) return;
+        sound.explosion();
+        this.cameras.main.shake(170, 0.01);
+        this.spawnRingEffect(this.playerX, this.playerY, rad, 0xff4d3b, 0.32);
+        this.damageInteractablesInRadius(this.playerX, this.playerY, rad, dmg);
+        let hits = 0;
+        for (const e of [...this.enemies]) {
+          if (!e.alive) continue;
+          if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+            hits += 1;
+            this.damageEnemy(e, dmg, true, 260, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+          }
+        }
+        if (hits > 0) this.healPlayer(Math.min(Math.round(stats.maxHp * 0.16), 5 + hits * 3), true);
+      });
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `🪓 ${locHero(hero).skillName}!`, '#ff684d', 17, true);
+    } else if (hero.specialTrait === 'artificer_turret') {
+      const dmg = Math.round((22 + stats.rangedDamage * 1.9) * totalDmgMult);
+      this.spawnAlly('turret', this.playerX, this.playerY, dmg, 16, 'skill');
+      this.spawnRingEffect(this.playerX, this.playerY, 72, 0x5ce8ff, 0.26);
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `⚙️ ${locHero(hero).skillName}!`, '#6befff', 16, true);
+    } else if (hero.specialTrait === 'seraph_shield') {
+      const dmg = Math.round((46 + stats.magicDamage * 2.5 + stats.meleeDamage * 1.4) * totalDmgMult);
+      this.zones.push({
+        alive: true,
+        kind: 'player_sanctuary',
+        x: this.playerX,
+        y: this.playerY,
+        radius: 155 * (1 + stats.rangePct / 100),
+        warnLeft: 0,
+        warnTotal: 0.1,
+        activeLeft: 4.2,
+        tickAccum: 0,
+        damage: dmg,
+        sourceKey: 'skill',
+        triggered: true,
+        gfx: this.add.graphics().setDepth(13)
+      });
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `✨ ${locHero(hero).skillName}!`, '#ffe570', 17, true);
     }
   }
 
@@ -1396,6 +1785,7 @@ export class ArenaScene extends Phaser.Scene {
     const state = this.runState;
     const stats = this.effStats;
     const hero = getHeroById(state.heroId);
+    const rage = this.getBerserkerRageBonuses();
 
     if (this.ultCooldownLeft > 0) return;
     if (state.mp < hero.ultManaCost) {
@@ -1409,29 +1799,29 @@ export class ArenaScene extends Phaser.Scene {
     this.ultCooldownLeft = Number((hero.ultCooldown * cdrMult).toFixed(2));
     sound.ultimate();
     this.cameras.main.shake(220, 0.011);
-
     this.triggerManaSurgeRelic(hero.ultManaCost);
+    const totalDmgMult = 1 + (stats.damagePct + rage.dmgPct) / 100;
 
     if (hero.specialTrait === 'paladin_thorns') {
       this.paladinSwordsTimer = 4.8;
       this.paladinSwordSprites.forEach((s) => s.destroy());
       this.paladinSwordSprites = [];
       for (let i = 0; i < 6; i++) {
-        const s = this.add.image(this.playerX, this.playerY, 'wpn_broadsword').setDepth(28).setScale(0.88).setTint(0xffe169);
+        const s = this.add.image(this.playerX, this.playerY, 'wpn_broadsword').setDepth(40).setScale(0.88).setTint(0xffe169);
         this.paladinSwordSprites.push(s);
       }
       this.spawnRingEffect(this.playerX, this.playerY, 165, 0xffd54a, 0.38);
-      this.spawnFloatingText(this.playerX, this.playerY - 42, '⚔️ 天罚圣剑阵！', '#ffe066', 20, true);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `⚔️ ${locHero(hero).ultName}!`, '#ffe066', 20, true);
     } else if (hero.specialTrait === 'mage_arcana') {
-      const radius = 310 * (1 + stats.rangePct / 100);
-      const dmg = Math.round((82 + stats.magicDamage * 4.2) * (1 + stats.damagePct / 100));
-      this.spawnFloatingText(this.playerX, this.playerY - 42, '🌌 三重元素超新星！', '#78f0ff', 20, true);
+      const radius = 320 * (1 + stats.rangePct / 100);
+      const dmg = Math.round((82 + stats.magicDamage * 4.2) * totalDmgMult);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `🌌 ${locHero(hero).ultName}!`, '#78f0ff', 20, true);
 
       this.spawnRingEffect(this.playerX, this.playerY, radius, 0x70ecff, 0.4);
       for (const e of [...this.enemies]) {
         if (!e.alive) continue;
         if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= radius) {
-          this.damageEnemy(e, Math.round(dmg * 0.55), false, 80, Math.atan2(e.y - this.playerY, e.x - this.playerX));
+          this.damageEnemy(e, Math.round(dmg * 0.55), false, 80, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
           if (e.alive && e.sprite.active) {
             e.slowTimer = Math.max(e.slowTimer, 3.8);
             e.slowFactor = 0.36;
@@ -1442,19 +1832,18 @@ export class ArenaScene extends Phaser.Scene {
       this.time.delayedCall(160, () => {
         if (!this.active || this.endingWave) return;
         const first = this.findNearestEnemy(this.playerX, this.playerY, radius * 1.2);
-        if (first) {
-          this.castChainLightning(this.playerX, this.playerY, first, Math.round(dmg * 0.75), true, 12, 0x70d4ff);
-        }
+        if (first) this.castChainLightning(this.playerX, this.playerY, first, Math.round(dmg * 0.75), true, 12, 0x70d4ff, 'skill');
       });
       this.time.delayedCall(340, () => {
         if (!this.active || this.endingWave) return;
         sound.explosion();
         this.cameras.main.shake(180, 0.01);
         this.spawnRingEffect(this.playerX, this.playerY, radius * 0.9, 0xff6224, 0.42);
+        this.damageInteractablesInRadius(this.playerX, this.playerY, radius * 0.9, dmg);
         for (const e of [...this.enemies]) {
           if (!e.alive) continue;
           if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= radius * 0.9) {
-            this.damageEnemy(e, dmg, true, 230, Math.atan2(e.y - this.playerY, e.x - this.playerX));
+            this.damageEnemy(e, dmg, true, 230, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
           }
         }
       });
@@ -1462,12 +1851,51 @@ export class ArenaScene extends Phaser.Scene {
       this.rangerVolleyTimer = 2.8;
       this.rangerVolleyAccum = 0;
       this.spawnRingEffect(this.playerX, this.playerY, 150, 0x4be892, 0.32);
-      this.spawnFloatingText(this.playerX, this.playerY - 42, '🏹 星陨追踪箭雨！', '#6bffab', 20, true);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `🏹 ${locHero(hero).ultName}!`, '#6bffab', 20, true);
     } else if (hero.specialTrait === 'assassin_crit') {
       this.bloodMoonTimer = 5.0;
       this.bloodMoonPulseAccum = 0;
       this.spawnRingEffect(this.playerX, this.playerY, 220, 0xff2e63, 0.42);
-      this.spawnFloatingText(this.playerX, this.playerY - 42, '🌑 绯红血月领域！', '#ff4778', 20, true);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `🌑 ${locHero(hero).ultName}!`, '#ff4778', 20, true);
+    } else if (hero.specialTrait === 'necro_summon') {
+      const skelDmg = Math.round((56 + stats.magicDamage * 3.1) * totalDmgMult);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        this.spawnAlly('skeleton', this.playerX + Math.cos(a) * 58, this.playerY + Math.sin(a) * 58, skelDmg, 11, 'skill');
+      }
+      this.spawnRingEffect(this.playerX, this.playerY, 180, 0x5effa1, 0.38);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `💀 ${locHero(hero).ultName}!`, '#7df5a8', 20, true);
+    } else if (hero.specialTrait === 'berserker_rage') {
+      this.undyingTimer = 5.0;
+      this.spawnRingEffect(this.playerX, this.playerY, 210, 0xff3b24, 0.4);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `🔥 ${locHero(hero).ultName}!`, '#ff5c42', 20, true);
+    } else if (hero.specialTrait === 'artificer_turret') {
+      this.turretOverdriveTimer = 5.2;
+      const dmg = Math.round((28 + stats.rangedDamage * 2.2) * totalDmgMult);
+      this.spawnAlly('turret', this.playerX - 58, this.playerY, dmg, 15, 'skill');
+      this.spawnAlly('turret', this.playerX + 58, this.playerY, dmg, 15, 'skill');
+      this.spawnRingEffect(this.playerX, this.playerY, 175, 0x5ce8ff, 0.36);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `⚡ ${locHero(hero).ultName}!`, '#6befff', 20, true);
+    } else if (hero.specialTrait === 'seraph_shield') {
+      state.shield = Math.round(stats.maxHp * 0.45);
+      const dmg = Math.round((78 + stats.magicDamage * 3.4 + stats.meleeDamage * 2) * totalDmgMult);
+      this.spawnRingEffect(this.playerX, this.playerY, 260, 0xffe570, 0.42);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `👼 ${locHero(hero).ultName}!`, '#ffe570', 20, true);
+      const targets = [...this.enemies].filter((e) => e.alive).slice(0, 12);
+      targets.forEach((tg, idx) => {
+        this.time.delayedCall(idx * 65, () => {
+          if (!this.active || this.endingWave || !tg.alive) return;
+          this.spawnLineSlash(tg.x, tg.y - 260, Math.PI / 2, 260, 0xffe570, 14);
+          this.spawnRingEffect(tg.x, tg.y, 92, 0xffe570, 0.25);
+          sound.explosion();
+          for (const e of [...this.enemies]) {
+            if (!e.alive) continue;
+            if (Phaser.Math.Distance.Between(tg.x, tg.y, e.x, e.y) <= 92 + e.def.radius) {
+              this.damageEnemy(e, dmg, true, 160, Math.atan2(e.y - tg.y, e.x - tg.x), false, 'skill');
+            }
+          }
+        });
+      });
     }
   }
 
@@ -1482,7 +1910,7 @@ export class ArenaScene extends Phaser.Scene {
     for (const e of [...this.enemies]) {
       if (!e.alive) continue;
       if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= 160 + e.def.radius) {
-        this.damageEnemy(e, dmg, false, 140, Math.atan2(e.y - this.playerY, e.x - this.playerX));
+        this.damageEnemy(e, dmg, false, 140, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'relic');
       }
     }
   }
@@ -1493,7 +1921,7 @@ export class ArenaScene extends Phaser.Scene {
 
     if (this.paladinSwordsTimer > 0) {
       this.paladinSwordsTimer -= dt;
-      const orbitR = 116 * (1 + stats.rangePct / 100);
+      const orbitR = 118 * (1 + stats.rangePct / 100);
       const swordDmg = Math.round((34 + stats.meleeDamage * 2.1 + stats.armor * 2) * (1 + stats.damagePct / 100));
 
       this.playerAuraGfx.lineStyle(2.5, 0xffd54a, 0.45);
@@ -1515,7 +1943,7 @@ export class ArenaScene extends Phaser.Scene {
           if (!e.alive || this.paladinSwordHitMap.has(e.id)) continue;
           if (Phaser.Math.Distance.Between(sx, sy, e.x, e.y) <= 28 + e.def.radius) {
             this.paladinSwordHitMap.set(e.id, 0.3);
-            this.damageEnemy(e, swordDmg, Math.random() < 0.35, 185, Math.atan2(e.y - this.playerY, e.x - this.playerX));
+            this.damageEnemy(e, swordDmg, Math.random() < 0.35, 185, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
           }
         }
       });
@@ -1539,10 +1967,11 @@ export class ArenaScene extends Phaser.Scene {
             : Math.random() * Math.PI * 2;
         const dmg = Math.round((26 + stats.rangedDamage * 2.1) * (1 + stats.damagePct / 100));
         this.spawnPlayerProjectile({
+          sourceKey: 'skill',
           x: this.playerX + (Math.random() - 0.5) * 20,
           y: this.playerY + (Math.random() - 0.5) * 20,
           angle,
-          speed: 690,
+          speed: 700,
           radius: 6,
           damage: dmg,
           crit: Math.random() * 100 < stats.critChance + 24,
@@ -1571,7 +2000,7 @@ export class ArenaScene extends Phaser.Scene {
         for (const e of [...this.enemies]) {
           if (!e.alive) continue;
           if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= radius + e.def.radius) {
-            this.damageEnemy(e, pulseDmg, true, 65, Math.atan2(e.y - this.playerY, e.x - this.playerX));
+            this.damageEnemy(e, pulseDmg, true, 65, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
           }
         }
       }
@@ -1597,7 +2026,7 @@ export class ArenaScene extends Phaser.Scene {
         if (!e.alive || c.hitMap.has(e.id)) continue;
         if (Phaser.Math.Distance.Between(cx, cy, e.x, e.y) <= 24 + e.def.radius) {
           c.hitMap.set(e.id, 0.35);
-          this.damageEnemy(e, c.damage, c.crit, 95, Math.atan2(e.y - this.playerY, e.x - this.playerX));
+          this.damageEnemy(e, c.damage, c.crit, 95, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, c.sourceKey);
         }
       }
 
@@ -1644,13 +2073,16 @@ export class ArenaScene extends Phaser.Scene {
   private updateWeapons(dt: number): void {
     const state = this.runState!;
     const stats = this.effStats!;
-    const orbitRadius = 46;
+    const rage = this.getBerserkerRageBonuses();
+    const orbitRadius = 48;
     const frenzyAspd =
       (this.bloodMoonTimer > 0 ? 50 : 0) +
       (this.shrineFrenzyTimer > 0 ? 40 : 0) +
-      (this.windBoostTimer > 0 ? 22 : 0);
+      (this.windBoostTimer > 0 ? 22 : 0) +
+      (this.undyingTimer > 0 ? 45 : 0) +
+      rage.aspdPct;
     const atkSpeedMult = Math.max(0.35, 1 + (stats.attackSpeedPct + frenzyAspd) / 100);
-    const rangeMult = Math.max(0.5, 1 + stats.rangePct / 100);
+    const baseRangeMult = Math.max(0.5, 1 + stats.rangePct / 100);
     const nowSec = this.time.now / 1000;
 
     for (const w of this.weapons) {
@@ -1662,7 +2094,8 @@ export class ArenaScene extends Phaser.Scene {
       const anchorX = this.playerX + Math.cos(orbitAngle) * orbitRadius;
       const anchorY = this.playerY + Math.sin(orbitAngle) * (orbitRadius * 0.84) + hoverBob;
 
-      const effRange = w.def.range * rangeMult;
+      const enchRange = w.instance.enchant ? ENCHANTS[w.instance.enchant].rangeMult ?? 1 : 1;
+      const effRange = w.def.range * baseRangeMult * enchRange;
       let aimAngle = orbitAngle;
       let targetEnemy: EnemyEntity | null = null;
       let targetInteractable: InteractableObject | null = null;
@@ -1675,7 +2108,10 @@ export class ArenaScene extends Phaser.Scene {
           targetInteractable = this.findInteractableInRange(anchorX, anchorY, effRange, true);
         }
       } else {
-        targetEnemy = this.findNearestEnemy(anchorX, anchorY, effRange);
+        targetEnemy =
+          w.def.behavior === 'sniper'
+            ? this.findPriorityBossOrNearest(anchorX, anchorY, effRange)
+            : this.findNearestEnemy(anchorX, anchorY, effRange);
         if (targetEnemy) {
           aimAngle = Math.atan2(targetEnemy.y - anchorY, targetEnemy.x - anchorX);
         } else {
@@ -1695,9 +2131,11 @@ export class ArenaScene extends Phaser.Scene {
       w.sprite.setRotation(aimAngle);
       w.sprite.setFlipY(Math.cos(aimAngle) < 0);
 
-      if (w.instance.tier >= 3) {
-        const tierCol = Phaser.Display.Color.HexStringToColor(TIER_META[w.instance.tier].color).color;
-        this.fxGfx.fillStyle(tierCol, 0.14);
+      if (w.instance.tier >= 3 || w.instance.enchant) {
+        const tierCol = w.instance.enchant
+          ? Phaser.Display.Color.HexStringToColor(ENCHANTS[w.instance.enchant].color).color
+          : Phaser.Display.Color.HexStringToColor(TIER_META[w.instance.tier].color).color;
+        this.fxGfx.fillStyle(tierCol, 0.16);
         this.fxGfx.fillCircle(wx, wy, 15);
       }
 
@@ -1705,11 +2143,11 @@ export class ArenaScene extends Phaser.Scene {
         w.cooldown <= 0 &&
         (state.aimMode === 'manual'
           ? this.enemies.length > 0 || this.interactables.length > 0 || this.input.activePointer.leftButtonDown()
-          : targetEnemy !== null || targetInteractable !== null);
+          : targetEnemy !== null || targetInteractable !== null || w.def.behavior === 'storm_totem');
 
       if (shouldFire) {
-        const baseCd = getWeaponTierCooldown(w.def, w.instance.tier);
-        w.cooldown = Math.max(0.12, baseCd / atkSpeedMult);
+        const baseCd = getWeaponTierCooldown(w.def, w.instance.tier, w.instance.enchant);
+        w.cooldown = Math.max(0.11, baseCd / atkSpeedMult);
         w.recoil = 1;
         this.fireWeapon(w, anchorX, anchorY, aimAngle, targetEnemy, effRange);
       }
@@ -1718,7 +2156,8 @@ export class ArenaScene extends Phaser.Scene {
 
   private rollWeaponDamage(w: ActiveWeaponVisual): { damage: number; crit: boolean } {
     const stats = this.effStats!;
-    const base = getWeaponTierDamage(w.def, w.instance.tier);
+    const rage = this.getBerserkerRageBonuses();
+    const base = getWeaponTierDamage(w.def, w.instance.tier, w.instance.enchant);
     const catBonus =
       w.def.category === 'melee'
         ? stats.meleeDamage
@@ -1727,9 +2166,10 @@ export class ArenaScene extends Phaser.Scene {
         : stats.magicDamage;
 
     const comboBonus = this.combo >= 40 ? 15 : 0;
-    const raw = (base + catBonus) * (1 + (stats.damagePct + comboBonus) / 100);
+    const raw = (base + catBonus) * (1 + (stats.damagePct + comboBonus + rage.dmgPct) / 100);
     const bloodMoonCrit = this.bloodMoonTimer > 0 ? 38 : 0;
-    const critChance = Math.min(98, stats.critChance + w.def.critBonus + bloodMoonCrit);
+    const enchCrit = w.instance.enchant ? ENCHANTS[w.instance.enchant].critBonus ?? 0 : 0;
+    const critChance = Math.min(98, stats.critChance + w.def.critBonus + bloodMoonCrit + enchCrit);
     const crit = Math.random() * 100 < critChance;
     const finalDmg = Math.max(1, Math.round(raw * (crit ? stats.critDamage / 100 : 1)));
     return { damage: finalDmg, crit };
@@ -1747,9 +2187,10 @@ export class ArenaScene extends Phaser.Scene {
     const color = Phaser.Display.Color.HexStringToColor(w.def.color).color;
     const tier = w.instance.tier;
     const stats = this.effStats!;
+    const src = w.def.id;
 
     if (w.def.category === 'melee') {
-      if (w.def.behavior === 'spin') {
+      if (w.def.behavior === 'spin' || w.def.behavior === 'shield_bash') {
         this.damageInteractablesInRadius(this.playerX, this.playerY, effRange, damage);
       } else if (w.def.behavior === 'hammer') {
         const hx = originX + Math.cos(angle) * Math.min(effRange * 0.72, 95);
@@ -1769,9 +2210,75 @@ export class ArenaScene extends Phaser.Scene {
           const d = Phaser.Math.Distance.Between(originX, originY, e.x, e.y);
           if (d <= effRange + e.def.radius) {
             const diff = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(e.y - originY, e.x - originX) - angle));
-            if (diff <= 0.88 || d < 42) {
-              this.damageEnemy(e, damage, crit, w.def.knockback, angle);
+            if (diff <= 0.88 || d < 42) this.damageEnemy(e, damage, crit, w.def.knockback, angle, false, src);
+          }
+        }
+        break;
+      }
+
+      case 'greatsword': {
+        sound.swing();
+        this.spawnArcSlash(originX, originY, angle, effRange, 1.95, color);
+        for (const e of [...this.enemies]) {
+          if (!e.alive) continue;
+          const d = Phaser.Math.Distance.Between(originX, originY, e.x, e.y);
+          if (d <= effRange + e.def.radius) {
+            const diff = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(e.y - originY, e.x - originX) - angle));
+            if (diff <= 1.05 || d < 46) this.damageEnemy(e, damage, crit, w.def.knockback, angle, false, src);
+          }
+        }
+        this.spawnPlayerProjectile({
+          sourceKey: src,
+          x: originX + Math.cos(angle) * 26,
+          y: originY + Math.sin(angle) * 26,
+          angle,
+          speed: w.def.projectileSpeed ?? 490,
+          radius: 14,
+          damage: Math.round(damage * 0.8),
+          crit,
+          knockback: 140,
+          pierce: (w.def.pierce ?? 5) + tier,
+          life: 0.65,
+          color
+        });
+        break;
+      }
+
+      case 'claws': {
+        sound.swing();
+        this.spawnArcSlash(originX, originY, angle, effRange, 1.15, color);
+        const poisonVal = Math.round((w.def.poisonDps ?? 11) * TIER_META[tier].mult);
+        for (const e of [...this.enemies]) {
+          if (!e.alive) continue;
+          const d = Phaser.Math.Distance.Between(originX, originY, e.x, e.y);
+          if (d <= effRange + e.def.radius) {
+            const diff = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(e.y - originY, e.x - originX) - angle));
+            if (diff <= 0.72 || d < 42) {
+              this.damageEnemy(e, damage, crit, w.def.knockback, angle, false, src);
+              if (e.alive) {
+                const second = this.rollWeaponDamage(w);
+                this.damageEnemy(e, Math.round(second.damage * 0.75), second.crit, 25, angle, false, src);
+                if (e.alive) {
+                  e.poisonTimer = 3.2;
+                  e.poisonDps = Math.max(e.poisonDps, poisonVal);
+                }
+              }
             }
+          }
+        }
+        break;
+      }
+
+      case 'shield_bash': {
+        sound.explosion();
+        const aoe = (w.def.aoeRadius ?? 88) * (1 + stats.rangePct / 100);
+        const shieldDmg = damage + Math.round(Math.max(0, stats.armor) * 2.4);
+        this.spawnRingEffect(this.playerX, this.playerY, aoe, color, 0.24);
+        for (const e of [...this.enemies]) {
+          if (!e.alive) continue;
+          if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= aoe + e.def.radius) {
+            this.damageEnemy(e, shieldDmg, crit, w.def.knockback, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, src);
+            if (e.alive) e.stunTimer = Math.max(e.stunTimer, e.def.role === 'boss' ? 0.2 : w.def.stunSec ?? 0.5);
           }
         }
         break;
@@ -1787,7 +2294,7 @@ export class ArenaScene extends Phaser.Scene {
             const diff = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(e.y - originY, e.x - originX) - angle));
             if (diff <= 1.2 || d < 48) {
               const harvestDmg = e.hp / e.maxHp <= 0.35 ? Math.round(damage * 1.4) : damage;
-              this.damageEnemy(e, harvestDmg, crit, w.def.knockback, angle);
+              this.damageEnemy(e, harvestDmg, crit, w.def.knockback, angle, false, src);
             }
           }
         }
@@ -1804,10 +2311,8 @@ export class ArenaScene extends Phaser.Scene {
         for (const e of [...this.enemies]) {
           if (!e.alive) continue;
           if (Phaser.Math.Distance.Between(impactX, impactY, e.x, e.y) <= aoe + e.def.radius) {
-            this.damageEnemy(e, damage, crit, w.def.knockback, Math.atan2(e.y - impactY, e.x - impactX));
-            if (e.alive) {
-              e.stunTimer = Math.max(e.stunTimer, e.def.role === 'boss' ? 0.25 : w.def.stunSec ?? 0.65);
-            }
+            this.damageEnemy(e, damage, crit, w.def.knockback, Math.atan2(e.y - impactY, e.x - impactX), false, src);
+            if (e.alive) e.stunTimer = Math.max(e.stunTimer, e.def.role === 'boss' ? 0.25 : w.def.stunSec ?? 0.65);
           }
         }
         break;
@@ -1821,12 +2326,11 @@ export class ArenaScene extends Phaser.Scene {
           const d = Phaser.Math.Distance.Between(originX, originY, e.x, e.y);
           if (d <= effRange + e.def.radius) {
             const diff = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(e.y - originY, e.x - originX) - angle));
-            if (diff <= 0.8 || d < 40) {
-              this.damageEnemy(e, damage, crit, w.def.knockback, angle);
-            }
+            if (diff <= 0.8 || d < 40) this.damageEnemy(e, damage, crit, w.def.knockback, angle, false, src);
           }
         }
         this.spawnPlayerProjectile({
+          sourceKey: src,
           x: originX + Math.cos(angle) * 20,
           y: originY + Math.sin(angle) * 20,
           angle,
@@ -1857,7 +2361,7 @@ export class ArenaScene extends Phaser.Scene {
         for (const e of [...this.enemies]) {
           if (!e.alive) continue;
           if (Phaser.Math.Distance.Between(bx, by, e.x, e.y) <= aoe + e.def.radius) {
-            this.damageEnemy(e, flailDmg, crit, w.def.knockback, angle);
+            this.damageEnemy(e, flailDmg, crit, w.def.knockback, angle, false, src);
           }
         }
         break;
@@ -1871,9 +2375,7 @@ export class ArenaScene extends Phaser.Scene {
           const d = Phaser.Math.Distance.Between(originX, originY, e.x, e.y);
           if (d <= effRange + e.def.radius) {
             const diff = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(e.y - originY, e.x - originX) - angle));
-            if (diff <= 0.56 || d < 38) {
-              this.damageEnemy(e, damage, crit, w.def.knockback, angle);
-            }
+            if (diff <= 0.56 || d < 38) this.damageEnemy(e, damage, crit, w.def.knockback, angle, false, src);
           }
         }
         break;
@@ -1885,7 +2387,7 @@ export class ArenaScene extends Phaser.Scene {
         for (const e of [...this.enemies]) {
           if (!e.alive) continue;
           if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= effRange + e.def.radius) {
-            this.damageEnemy(e, damage, crit, w.def.knockback, Math.atan2(e.y - this.playerY, e.x - this.playerX));
+            this.damageEnemy(e, damage, crit, w.def.knockback, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, src);
           }
         }
         break;
@@ -1899,26 +2401,70 @@ export class ArenaScene extends Phaser.Scene {
         for (const e of [...this.enemies]) {
           if (!e.alive) continue;
           if (this.pointToSegmentDistance(e.x, e.y, originX, originY, endX, endY) <= e.def.radius + 17) {
-            this.damageEnemy(e, damage, crit, w.def.knockback, angle);
+            this.damageEnemy(e, damage, crit, w.def.knockback, angle, false, src);
           }
         }
         break;
       }
 
-      case 'arrow': {
+      case 'arrow':
+      case 'gatling': {
         sound.shoot();
+        const spread = w.def.behavior === 'gatling' ? (Math.random() - 0.5) * 0.12 : 0;
         this.spawnPlayerProjectile({
+          sourceKey: src,
           x: originX,
           y: originY,
-          angle,
+          angle: angle + spread,
           speed: w.def.projectileSpeed ?? 680,
-          radius: 6,
+          radius: w.def.behavior === 'gatling' ? 4.5 : 6,
           damage,
           crit,
           knockback: w.def.knockback,
-          pierce: (w.def.pierce ?? 2) + (tier >= 3 ? 1 : 0),
-          life: 0.9,
+          pierce: (w.def.pierce ?? 0) + (tier >= 3 && w.def.behavior === 'arrow' ? 1 : 0),
+          life: w.def.behavior === 'gatling' ? 0.62 : 0.9,
           color
+        });
+        break;
+      }
+
+      case 'sniper': {
+        sound.explosion();
+        this.spawnPlayerProjectile({
+          sourceKey: src,
+          x: originX,
+          y: originY,
+          angle,
+          speed: w.def.projectileSpeed ?? 1050,
+          radius: 7,
+          damage,
+          crit,
+          knockback: w.def.knockback,
+          pierce: (w.def.pierce ?? 4) + tier,
+          life: 0.72,
+          color
+        });
+        break;
+      }
+
+      case 'acid_cannon': {
+        sound.magic();
+        this.spawnPlayerProjectile({
+          sourceKey: src,
+          x: originX,
+          y: originY,
+          angle,
+          speed: w.def.projectileSpeed ?? 480,
+          radius: 9,
+          damage,
+          crit,
+          knockback: w.def.knockback,
+          pierce: 0,
+          life: 0.95,
+          color,
+          aoeRadius: (w.def.aoeRadius ?? 84) * (1 + stats.rangePct / 100),
+          poisonDps: Math.round((w.def.poisonDps ?? 14) * TIER_META[tier].mult),
+          spawnAcidPool: true
         });
         break;
       }
@@ -1931,6 +2477,7 @@ export class ArenaScene extends Phaser.Scene {
           const offset = (i - (bolts - 1) / 2) * spread;
           const rolled = i === 0 ? { damage, crit } : this.rollWeaponDamage(w);
           this.spawnPlayerProjectile({
+            sourceKey: src,
             x: originX,
             y: originY,
             angle: angle + offset,
@@ -1954,6 +2501,7 @@ export class ArenaScene extends Phaser.Scene {
           const spread = (Math.random() - 0.5) * 0.56;
           const rolled = i === 0 ? { damage, crit } : this.rollWeaponDamage(w);
           this.spawnPlayerProjectile({
+            sourceKey: src,
             x: originX,
             y: originY,
             angle: angle + spread,
@@ -1973,6 +2521,7 @@ export class ArenaScene extends Phaser.Scene {
       case 'boomerang': {
         sound.shoot();
         this.spawnPlayerProjectile({
+          sourceKey: src,
           x: originX,
           y: originY,
           angle,
@@ -1995,6 +2544,7 @@ export class ArenaScene extends Phaser.Scene {
       case 'shuriken': {
         sound.shoot();
         this.spawnPlayerProjectile({
+          sourceKey: src,
           x: originX,
           y: originY,
           angle,
@@ -2016,6 +2566,7 @@ export class ArenaScene extends Phaser.Scene {
       case 'ballista': {
         sound.explosion();
         this.spawnPlayerProjectile({
+          sourceKey: src,
           x: originX,
           y: originY,
           angle,
@@ -2034,6 +2585,7 @@ export class ArenaScene extends Phaser.Scene {
       case 'poison_dagger': {
         sound.shoot();
         this.spawnPlayerProjectile({
+          sourceKey: src,
           x: originX,
           y: originY,
           angle,
@@ -2053,6 +2605,7 @@ export class ArenaScene extends Phaser.Scene {
       case 'fireball': {
         sound.magic();
         this.spawnPlayerProjectile({
+          sourceKey: src,
           x: originX,
           y: originY,
           angle,
@@ -2072,6 +2625,7 @@ export class ArenaScene extends Phaser.Scene {
       case 'ice_orb': {
         sound.magic();
         this.spawnPlayerProjectile({
+          sourceKey: src,
           x: originX,
           y: originY,
           angle,
@@ -2092,6 +2646,7 @@ export class ArenaScene extends Phaser.Scene {
       case 'blackhole': {
         sound.magic();
         this.spawnPlayerProjectile({
+          sourceKey: src,
           x: originX,
           y: originY,
           angle,
@@ -2114,6 +2669,7 @@ export class ArenaScene extends Phaser.Scene {
       case 'soul_wand': {
         sound.magic();
         this.spawnPlayerProjectile({
+          sourceKey: src,
           x: originX,
           y: originY,
           angle,
@@ -2131,13 +2687,41 @@ export class ArenaScene extends Phaser.Scene {
         break;
       }
 
+      case 'necro_staff': {
+        sound.magic();
+        this.spawnPlayerProjectile({
+          sourceKey: src,
+          x: originX,
+          y: originY,
+          angle,
+          speed: 540,
+          radius: 7,
+          damage: Math.round(damage * 0.75),
+          crit,
+          knockback: 60,
+          pierce: 1,
+          life: 0.85,
+          color
+        });
+        this.spawnAlly('skeleton', originX, originY, Math.round(damage * 1.35), 9.5, src);
+        break;
+      }
+
+      case 'storm_totem': {
+        sound.magic();
+        const tx = Phaser.Math.Clamp(this.playerX + Math.cos(angle) * 65, 80, this.mapDef!.arenaWidth - 80);
+        const ty = Phaser.Math.Clamp(this.playerY + Math.sin(angle) * 65, 80, this.mapDef!.arenaHeight - 80);
+        this.spawnAlly('totem', tx, ty, damage, 9.5, src);
+        break;
+      }
+
       case 'chakram': {
         sound.magic();
         if (this.chakrams.length >= 12) {
           const oldest = this.chakrams.shift();
           oldest?.sprite.destroy();
         }
-        const spr = this.add.image(this.playerX, this.playerY, 'wpn_chakram').setDepth(27).setScale(0.75);
+        const spr = this.add.image(this.playerX, this.playerY, 'wpn_chakram').setDepth(40).setScale(0.75);
         this.chakrams.push({
           sprite: spr,
           angle,
@@ -2145,6 +2729,7 @@ export class ArenaScene extends Phaser.Scene {
           damage,
           crit,
           lifeLeft: 2.5,
+          sourceKey: src,
           hitMap: new Map<number, number>()
         });
         break;
@@ -2155,6 +2740,7 @@ export class ArenaScene extends Phaser.Scene {
         for (let i = 0; i < 3; i++) {
           const spread = (i - 1) * 0.22 + (Math.random() - 0.5) * 0.14;
           this.spawnPlayerProjectile({
+            sourceKey: src,
             x: originX + Math.cos(angle) * 14,
             y: originY + Math.sin(angle) * 14,
             angle: angle + spread,
@@ -2177,22 +2763,13 @@ export class ArenaScene extends Phaser.Scene {
         if (!first) {
           const obj = this.findInteractableInRange(originX, originY, effRange, true);
           if (obj) {
-            this.vfxLines.push({
-              x1: originX,
-              y1: originY,
-              x2: obj.x,
-              y2: obj.y,
-              color,
-              width: 3.5,
-              elapsed: 0,
-              duration: 0.16
-            });
+            this.vfxLines.push({ x1: originX, y1: originY, x2: obj.x, y2: obj.y, color, width: 3.5, elapsed: 0, duration: 0.16 });
             this.damageInteractable(obj, damage);
           }
           return;
         }
         const maxChains = (w.def.chainCount ?? 4) + (tier - 1);
-        this.castChainLightning(originX, originY, first, damage, crit, maxChains, color);
+        this.castChainLightning(originX, originY, first, damage, crit, maxChains, color, src);
         break;
       }
     }
@@ -2205,7 +2782,8 @@ export class ArenaScene extends Phaser.Scene {
     damage: number,
     crit: boolean,
     maxJumps: number,
-    color: number
+    color: number,
+    sourceKey = 'thunder_scepter'
   ): void {
     const hitSet = new Set<number>();
     let currX = startX;
@@ -2219,23 +2797,22 @@ export class ArenaScene extends Phaser.Scene {
       const tx = currTarget.x;
       const ty = currTarget.y;
 
-      // Subdivide jagged lightning points into pure-data bolt array
       for (let s = 1; s < 4; s++) {
-        const t = s / 4;
+        const frac = s / 4;
         points.push([
-          Phaser.Math.Linear(currX, tx, t) + (Math.random() - 0.5) * 16,
-          Phaser.Math.Linear(currY, ty, t) + (Math.random() - 0.5) * 16
+          Phaser.Math.Linear(currX, tx, frac) + (Math.random() - 0.5) * 16,
+          Phaser.Math.Linear(currY, ty, frac) + (Math.random() - 0.5) * 16
         ]);
       }
       points.push([tx, ty]);
 
       const jumpDmg = Math.max(1, Math.round(damage * Math.pow(0.89, jump)));
-      this.damageEnemy(currTarget, jumpDmg, crit && jump === 0, 35, Math.atan2(ty - currY, tx - currX));
+      this.damageEnemy(currTarget, jumpDmg, crit && jump === 0, 35, Math.atan2(ty - currY, tx - currX), false, sourceKey);
 
       currX = tx;
       currY = ty;
       let nextBest: EnemyEntity | null = null;
-      let bestDist = 215;
+      let bestDist = 230;
       for (const cand of this.enemies) {
         if (!cand.alive || hitSet.has(cand.id) || cand.hp <= 0) continue;
         const d = Phaser.Math.Distance.Between(currX, currY, cand.x, cand.y);
@@ -2253,6 +2830,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private spawnPlayerProjectile(opts: {
+    sourceKey: string;
     x: number;
     y: number;
     angle: number;
@@ -2271,6 +2849,7 @@ export class ArenaScene extends Phaser.Scene {
     boomerangMaxLife?: number;
     blackholeTick?: number;
     soulManaGain?: number;
+    spawnAcidPool?: boolean;
     homing?: boolean;
     aoeRadius?: number;
     slowPct?: number;
@@ -2286,9 +2865,9 @@ export class ArenaScene extends Phaser.Scene {
 
     let sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Arc;
     if (opts.spriteKey) {
-      sprite = this.add.image(opts.x, opts.y, opts.spriteKey).setDepth(32).setScale(0.62);
+      sprite = this.add.image(opts.x, opts.y, opts.spriteKey).setDepth(39).setScale(0.62);
     } else {
-      const arc = this.add.circle(opts.x, opts.y, opts.radius, opts.color, 1).setDepth(32);
+      const arc = this.add.circle(opts.x, opts.y, opts.radius, opts.color, 1).setDepth(39);
       arc.setStrokeStyle(2, 0xffffff, 0.85);
       sprite = arc;
     }
@@ -2296,6 +2875,7 @@ export class ArenaScene extends Phaser.Scene {
     this.projectiles.push({
       alive: true,
       fromPlayer: true,
+      sourceKey: opts.sourceKey,
       x: opts.x,
       y: opts.y,
       prevX: opts.x,
@@ -2312,6 +2892,7 @@ export class ArenaScene extends Phaser.Scene {
       boomerangMaxLife: opts.boomerangMaxLife,
       blackholeTick: opts.blackholeTick,
       soulManaGain: opts.soulManaGain,
+      spawnAcidPool: opts.spawnAcidPool,
       spinSpeed: opts.spinSpeed,
       hitIds: new Set<number>(),
       life: opts.life,
@@ -2333,11 +2914,12 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    const sprite = this.add.circle(x, y, 7.5, color, 0.96).setDepth(31);
+    const sprite = this.add.circle(x, y, 7.5, color, 0.96).setDepth(39);
     sprite.setStrokeStyle(2, 0xffffff, 0.85);
     this.projectiles.push({
       alive: true,
       fromPlayer: false,
+      sourceKey: 'enemy',
       x,
       y,
       prevX: x,
@@ -2350,7 +2932,7 @@ export class ArenaScene extends Phaser.Scene {
       knockback: 0,
       pierceLeft: 0,
       hitIds: new Set<number>(),
-      life: 2.8,
+      life: 3.1,
       color,
       sprite
     });
@@ -2365,7 +2947,7 @@ export class ArenaScene extends Phaser.Scene {
       const triggerTime = this.waveDuration * (this.eliteSpawnedCount === 0 ? 0.72 : 0.42);
       if (this.waveTimeLeft <= triggerTime) {
         this.eliteSpawnedCount += 1;
-        const pos = this.pickSafeSpawnPos(320, 470);
+        const pos = this.pickSafeSpawnPos(360, 560);
         this.scheduleEnemySpawn(map.eliteId, pos.x, pos.y);
         sound.eliteAlert();
         this.showBanner(
@@ -2379,7 +2961,7 @@ export class ArenaScene extends Phaser.Scene {
       const triggerFrac = this.goblinsSpawnedCount === 0 ? 0.62 : 0.34;
       if (this.waveTimeLeft <= this.waveDuration * triggerFrac) {
         this.goblinsSpawnedCount += 1;
-        const pos = this.pickSafeSpawnPos(250, 410);
+        const pos = this.pickSafeSpawnPos(300, 480);
         this.scheduleEnemySpawn('treasure_goblin', pos.x, pos.y);
         sound.pickupGold();
         this.showBanner(
@@ -2389,7 +2971,7 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    if (!this.shrineSpawned && (isBossWave ? state.elapsedSeconds > 8 : this.waveTimeLeft <= this.waveDuration * 0.78)) {
+    if (!this.shrineSpawned && (isBossWave ? state.elapsedSeconds > 8 : this.waveTimeLeft <= this.waveDuration * 0.8)) {
       this.shrineSpawned = true;
       this.spawnAbyssShrine();
       if (this.waveEvent === 'twin_shrines') {
@@ -2397,27 +2979,33 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
+    // Large-Map Random Encounters: Cursed Seal (Wave 3+) & Wandering Alchemist (Wave 2+)!
+    if (!isBossWave && state.wave >= 3 && !this.sealSpawned && this.waveTimeLeft <= this.waveDuration * 0.84) {
+      this.sealSpawned = true;
+      if (Math.random() < 0.78) this.spawnCursedSeal();
+    }
+    if (!isBossWave && state.wave >= 2 && !this.alchemistSpawned && this.waveTimeLeft <= this.waveDuration * 0.68) {
+      this.alchemistSpawned = true;
+      if (Math.random() < 0.65) this.spawnWanderingAlchemist();
+    }
+
     this.interactableRespawnTimer -= dt;
     if (this.interactableRespawnTimer <= 0) {
-      this.interactableRespawnTimer = this.waveEvent === 'volatile_arena' ? 5.2 : 8.5;
-      const maxBarrels = this.waveEvent === 'volatile_arena' ? 8 : 5;
+      this.interactableRespawnTimer = this.waveEvent === 'volatile_arena' ? 5.0 : 8.2;
+      const maxBarrels = this.waveEvent === 'volatile_arena' ? 12 : 8;
       const activeBarrels = this.interactables.filter((o) => o.alive && o.kind === 'barrel').length;
       const activeCrystals = this.interactables.filter((o) => o.alive && o.kind === 'crystal').length;
-      if (activeBarrels < maxBarrels) {
-        this.spawnInteractable('barrel');
-      }
-      if (activeCrystals < 2) {
-        this.spawnInteractable('crystal');
-      }
+      if (activeBarrels < maxBarrels) this.spawnInteractable('barrel');
+      if (activeCrystals < 4) this.spawnInteractable('crystal');
     }
 
     this.spawnTimer -= dt;
-    const maxEnemies = Math.min(82, Math.round((26 + state.wave * 6.5) * diff.spawnRateMult));
+    const maxEnemies = Math.min(92, Math.round((30 + Math.min(18, state.wave) * 5.8) * diff.spawnRateMult));
     if (this.spawnTimer <= 0 && this.enemies.length + this.spawnMarkers.length < maxEnemies) {
-      const baseInterval = isBossWave ? 1.85 : Math.max(0.28, 1.04 - state.wave * 0.072);
+      const baseInterval = isBossWave ? 1.85 : Math.max(0.26, 1.0 - Math.min(14, state.wave) * 0.055);
       this.spawnTimer = baseInterval / diff.spawnRateMult;
 
-      const batch = isBossWave ? 2 : state.wave >= 7 ? 4 : state.wave >= 4 ? 3 : 2;
+      const batch = isBossWave ? 2 : state.wave >= 10 ? 5 : state.wave >= 6 ? 4 : state.wave >= 3 ? 3 : 2;
       for (let i = 0; i < batch; i++) {
         this.spawnWaveEnemyFromPool();
       }
@@ -2425,14 +3013,168 @@ export class ArenaScene extends Phaser.Scene {
 
     this.hazardTimer -= dt;
     if (this.hazardTimer <= 0) {
-      this.hazardTimer = Math.max(3.3, 6.2 - state.wave * 0.25);
+      this.hazardTimer = Math.max(3.2, 6.2 - Math.min(14, state.wave) * 0.2);
       this.spawnMapHazard();
+    }
+  }
+
+  private spawnCursedSeal(): void {
+    const map = this.mapDef!;
+    const pos = this.pickSafeSpawnPos(440, 760);
+    const x = Phaser.Math.Clamp(pos.x, 180, map.arenaWidth - 180);
+    const y = Phaser.Math.Clamp(pos.y, 180, map.arenaHeight - 180);
+    const gfx = this.add.graphics().setDepth(10);
+    const sprite = this.add.image(x, y, 'prop_cursed_seal').setDepth(this.yDepth(y));
+    const label = this.add
+      .text(x, y - 62, t('🗿 封印魔碑 (靠近开启精英试炼)', '🗿 Cursed Seal (Stand to activate)'), {
+        fontFamily: '"Microsoft YaHei", system-ui, sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#ff708d',
+        stroke: '#090b10',
+        strokeThickness: 4
+      })
+      .setOrigin(0.5)
+      .setDepth(42);
+    this.cursedSeal = { x, y, radius: 64, state: 'idle', charge: 0, surviveLeft: 7.5, spawnAccum: 0, sprite, gfx, label };
+  }
+
+  private updateCursedSeal(dt: number): void {
+    const s = this.cursedSeal;
+    if (!s || s.state === 'done' || !this.mapDef || !this.runState) return;
+    const g = s.gfx;
+    g.clear();
+
+    if (s.state === 'idle') {
+      const inside = Phaser.Math.Distance.Between(this.playerX, this.playerY, s.x, s.y) <= s.radius;
+      if (inside) s.charge = Math.min(1, s.charge + dt / 1.1);
+      else s.charge = Math.max(0, s.charge - dt * 0.4);
+
+      g.fillStyle(0xff2e55, inside ? 0.2 : 0.08);
+      g.fillCircle(s.x, s.y, s.radius);
+      g.lineStyle(2.4, 0xff4d6d, 0.8);
+      g.strokeCircle(s.x, s.y, s.radius);
+
+      if (s.charge > 0) {
+        g.lineStyle(4.5, 0xffd54a, 0.95);
+        g.beginPath();
+        g.arc(s.x, s.y, s.radius + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.charge);
+        g.strokePath();
+      }
+      if (s.charge >= 1) {
+        s.state = 'active';
+        sound.eliteAlert();
+        this.spawnRingEffect(s.x, s.y, 180, 0xff2e55, 0.35);
+        this.showBanner(t('🗿 封印魔碑已开启！坚持 7.5 秒击退伏兵赢取黄金宝箱！', '🗿 Cursed Seal Activated! Survive 7.5s for a Golden Chest!'), 2.6);
+        const pool = this.mapDef.enemyPool;
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          this.scheduleEnemySpawn(
+            pool[Math.min(pool.length - 1, 1 + (i % 3))],
+            Phaser.Math.Clamp(s.x + Math.cos(a) * 185, 80, this.mapDef.arenaWidth - 80),
+            Phaser.Math.Clamp(s.y + Math.sin(a) * 185, 80, this.mapDef.arenaHeight - 80)
+          );
+        }
+      }
+    } else if (s.state === 'active') {
+      s.surviveLeft -= dt;
+      s.label.setText(t(`🗿 试炼进行中：${Math.max(0, s.surviveLeft).toFixed(1)}s`, `🗿 Seal Trial: ${Math.max(0, s.surviveLeft).toFixed(1)}s`));
+      g.lineStyle(3, 0xff4d6d, 0.78);
+      g.strokeCircle(s.x, s.y, 130);
+      g.lineStyle(4.5, 0xffd54a, 0.95);
+      g.beginPath();
+      g.arc(s.x, s.y, 136, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - Math.max(0, s.surviveLeft) / 7.5));
+      g.strokePath();
+
+      if (s.surviveLeft <= 0) {
+        s.state = 'done';
+        this.runState.sealsCompleted += 1;
+        sound.shrine();
+        this.spawnRingEffect(s.x, s.y, 200, 0xffd54a, 0.4);
+        this.spawnPickup('chest', s.x, s.y, 1);
+        for (let k = 0; k < 5; k++) {
+          this.spawnPickup('gold', s.x + (Math.random() - 0.5) * 60, s.y + (Math.random() - 0.5) * 60, 5 + this.runState.wave);
+        }
+        this.showBanner(t('🏆 封印试炼完成！快拾取黄金秘宝箱与金币！', '🏆 Cursed Seal Cleared! Grab the Golden Chest!'), 2.6);
+        s.sprite.destroy();
+        s.gfx.destroy();
+        s.label.destroy();
+        this.cursedSeal = null;
+      }
+    }
+  }
+
+  private spawnWanderingAlchemist(): void {
+    const map = this.mapDef!;
+    const pos = this.pickSafeSpawnPos(420, 740);
+    const x = Phaser.Math.Clamp(pos.x, 180, map.arenaWidth - 180);
+    const y = Phaser.Math.Clamp(pos.y, 180, map.arenaHeight - 180);
+    const cost = 12 + this.runState!.wave * 2;
+    const gfx = this.add.graphics().setDepth(10);
+    const sprite = this.add.image(x, y, 'prop_alchemist').setDepth(this.yDepth(y));
+    const label = this.add
+      .text(x, y - 58, t(`🧪 流浪炼金师 (-${cost}金 回血+回蓝)`, `🧪 Alchemist (-${cost}g Heal)`), {
+        fontFamily: '"Microsoft YaHei", system-ui, sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#75ffba',
+        stroke: '#090b10',
+        strokeThickness: 4
+      })
+      .setOrigin(0.5)
+      .setDepth(42);
+    this.alchemist = { x, y, radius: 58, cost, lifeLeft: 24, charge: 0, used: false, sprite, gfx, label };
+  }
+
+  private updateAlchemist(dt: number): void {
+    const a = this.alchemist;
+    if (!a || a.used || !this.runState || !this.effStats) return;
+    a.lifeLeft -= dt;
+    if (a.lifeLeft <= 0) {
+      a.sprite.destroy();
+      a.gfx.destroy();
+      a.label.destroy();
+      this.alchemist = null;
+      return;
+    }
+
+    const g = a.gfx;
+    g.clear();
+    const inside = Phaser.Math.Distance.Between(this.playerX, this.playerY, a.x, a.y) <= a.radius;
+    const canAfford = this.runState.gold >= a.cost;
+    if (inside && canAfford) a.charge = Math.min(1, a.charge + dt / 0.85);
+    else a.charge = Math.max(0, a.charge - dt * 0.5);
+
+    g.fillStyle(0x4be892, inside ? 0.22 : 0.1);
+    g.fillCircle(a.x, a.y, a.radius);
+    g.lineStyle(2.2, 0x5effa1, 0.8);
+    g.strokeCircle(a.x, a.y, a.radius);
+
+    if (a.charge > 0) {
+      g.lineStyle(4.5, 0xffd54a, 0.95);
+      g.beginPath();
+      g.arc(a.x, a.y, a.radius + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * a.charge);
+      g.strokePath();
+    }
+
+    if (a.charge >= 1) {
+      a.used = true;
+      this.runState.gold -= a.cost;
+      const heal = Math.round(this.effStats.maxHp * 0.38);
+      this.healPlayer(heal, true, `🧪 +${heal} HP`);
+      this.runState.mp = Math.min(this.effStats.maxMp, this.runState.mp + 45);
+      sound.shrine();
+      this.spawnRingEffect(a.x, a.y, 130, 0x5effa1, 0.34);
+      a.sprite.destroy();
+      a.gfx.destroy();
+      a.label.destroy();
+      this.alchemist = null;
     }
   }
 
   private spawnAbyssShrine(): void {
     const map = this.mapDef!;
-    const pos = this.pickSafeSpawnPos(210, 370);
+    const pos = this.pickSafeSpawnPos(280, 560);
     const blessings: Array<'thunder' | 'frenzy' | 'restore'> = ['thunder', 'frenzy', 'restore'];
     const blessing = blessings[Math.floor(Math.random() * blessings.length)];
     const names = {
@@ -2441,8 +3183,10 @@ export class ArenaScene extends Phaser.Scene {
       restore: t('💧 圣泉祭坛', '💧 Spring Shrine')
     };
     const gfx = this.add.graphics().setDepth(10);
+    const sx = Phaser.Math.Clamp(pos.x, 150, map.arenaWidth - 150);
+    const sy = Phaser.Math.Clamp(pos.y, 150, map.arenaHeight - 150);
     const label = this.add
-      .text(pos.x, pos.y - 54, t(`${names[blessing]} (站入充能)`, `${names[blessing]} (Stand to charge)`), {
+      .text(sx, sy - 54, t(`${names[blessing]} (站入充能)`, `${names[blessing]} (Stand to charge)`), {
         fontFamily: '"Microsoft YaHei", system-ui, sans-serif',
         fontSize: '12px',
         fontStyle: 'bold',
@@ -2451,18 +3195,9 @@ export class ArenaScene extends Phaser.Scene {
         strokeThickness: 4
       })
       .setOrigin(0.5)
-      .setDepth(35);
+      .setDepth(42);
 
-    this.shrines.push({
-      x: Phaser.Math.Clamp(pos.x, 130, map.arenaWidth - 130),
-      y: Phaser.Math.Clamp(pos.y, 130, map.arenaHeight - 130),
-      radius: 52,
-      progress: 0,
-      blessing,
-      claimed: false,
-      gfx,
-      label
-    });
+    this.shrines.push({ x: sx, y: sy, radius: 54, progress: 0, blessing, claimed: false, gfx, label });
   }
 
   private updateShrines(dt: number): void {
@@ -2471,11 +3206,8 @@ export class ArenaScene extends Phaser.Scene {
       if (!s || s.claimed) continue;
 
       const inside = Phaser.Math.Distance.Between(this.playerX, this.playerY, s.x, s.y) <= s.radius + 14;
-      if (inside) {
-        s.progress = Math.min(1, s.progress + dt / 2.1);
-      } else if (s.progress > 0) {
-        s.progress = Math.max(0, s.progress - dt * 0.25);
-      }
+      if (inside) s.progress = Math.min(1, s.progress + dt / 2.0);
+      else if (s.progress > 0) s.progress = Math.max(0, s.progress - dt * 0.25);
 
       const pulse = 1 + Math.sin(this.time.now / 200) * 0.06;
       const g = s.gfx;
@@ -2497,6 +3229,7 @@ export class ArenaScene extends Phaser.Scene {
         s.gfx.destroy();
         s.label.destroy();
         this.shrines.splice(i, 1);
+        if (this.runState) this.runState.shrinesActivated += 1;
         sound.shrine();
         this.spawnRingEffect(s.x, s.y, 180, 0xffd54a, 0.38);
 
@@ -2505,14 +3238,14 @@ export class ArenaScene extends Phaser.Scene {
           const dmg = Math.round((75 + this.runState!.wave * 24) * (1 + this.effStats!.damagePct / 100));
           for (const e of [...this.enemies]) {
             if (!e.alive) continue;
-            this.damageEnemy(e, dmg, true, 120, 0);
+            this.damageEnemy(e, dmg, true, 120, 0, false, 'shrine');
           }
         } else if (s.blessing === 'frenzy') {
           this.shrineFrenzyTimer = 8.0;
           this.showBanner(t('🔥 祭坛祝福：8 秒狂暴（攻速+40% · 移速+18%）！', '🔥 Shrine Blessing: 8s Frenzy (+40% AtkSpd · +18% Spd)!'), 2.6);
         } else {
           const heal = Math.round(this.effStats!.maxHp * 0.45);
-          this.runState!.hp = Math.min(this.effStats!.maxHp, this.runState!.hp + heal);
+          this.healPlayer(heal, false);
           this.runState!.mp = this.effStats!.maxMp;
           this.showBanner(t(`💧 祭坛祝福：恢复 +${heal} 生命并回满法力！`, `💧 Shrine Blessing: +${heal} HP & Full MP!`), 2.4);
         }
@@ -2529,27 +3262,27 @@ export class ArenaScene extends Phaser.Scene {
     if (wave >= 2) maxIdx = 2;
     if (wave >= 3) maxIdx = 3;
     const chosenId = pool[Math.floor(Math.random() * Math.min(pool.length, maxIdx + 1))];
-    const pos = this.pickSafeSpawnPos(235, 560);
+    const pos = this.pickSafeSpawnPos(260, 680);
     this.scheduleEnemySpawn(chosenId, pos.x, pos.y);
   }
 
   private pickSafeSpawnPos(minDist: number, maxDist: number): { x: number; y: number } {
     const map = this.mapDef!;
-    const pad = 74;
-    for (let attempt = 0; attempt < 14; attempt++) {
+    const pad = 84;
+    for (let attempt = 0; attempt < 16; attempt++) {
       const a = Math.random() * Math.PI * 2;
       const r = minDist + Math.random() * (maxDist - minDist);
       const x = Phaser.Math.Clamp(this.playerX + Math.cos(a) * r, pad, map.arenaWidth - pad);
       const y = Phaser.Math.Clamp(this.playerY + Math.sin(a) * r, pad, map.arenaHeight - pad);
-      const clearOfPillars = !this.pillars.some((p) => Phaser.Math.Distance.Between(x, y, p.x, p.y) < p.radius + 42);
+      const clearOfPillars = !this.pillars.some((p) => Phaser.Math.Distance.Between(x, y, p.x, p.y) < p.radius + 48);
       if (clearOfPillars && Phaser.Math.Distance.Between(x, y, this.playerX, this.playerY) >= minDist * 0.72) {
         return { x, y };
       }
     }
     return this.resolvePillarCollisions(
-      Phaser.Math.Clamp(this.playerX + 280, pad, map.arenaWidth - pad),
+      Phaser.Math.Clamp(this.playerX + 320, pad, map.arenaWidth - pad),
       Phaser.Math.Clamp(this.playerY, pad, map.arenaHeight - pad),
-      28
+      32
     );
   }
 
@@ -2574,15 +3307,15 @@ export class ArenaScene extends Phaser.Scene {
   private spawnInteractable(kind: 'barrel' | 'crystal'): void {
     if (!this.mapDef || !this.runState) return;
     const map = this.mapDef;
-    const pad = 110;
-    let x = 220;
-    let y = 220;
-    for (let attempt = 0; attempt < 16; attempt++) {
+    const pad = 130;
+    let x = 280;
+    let y = 280;
+    for (let attempt = 0; attempt < 18; attempt++) {
       const cx = pad + Math.random() * (map.arenaWidth - pad * 2);
       const cy = pad + Math.random() * (map.arenaHeight - pad * 2);
-      const awayFromCenter = Phaser.Math.Distance.Between(cx, cy, map.arenaWidth / 2, map.arenaHeight / 2) > 115;
-      const clearPillar = !this.pillars.some((p) => Phaser.Math.Distance.Between(cx, cy, p.x, p.y) < p.radius + 54);
-      const clearOthers = !this.interactables.some((o) => o.alive && Phaser.Math.Distance.Between(cx, cy, o.x, o.y) < 130);
+      const awayFromCenter = Phaser.Math.Distance.Between(cx, cy, map.arenaWidth / 2, map.arenaHeight / 2) > 135;
+      const clearPillar = !this.pillars.some((p) => Phaser.Math.Distance.Between(cx, cy, p.x, p.y) < p.radius + 62);
+      const clearOthers = !this.interactables.some((o) => o.alive && Phaser.Math.Distance.Between(cx, cy, o.x, o.y) < 150);
       if (awayFromCenter && clearPillar && clearOthers) {
         x = cx;
         y = cy;
@@ -2603,10 +3336,10 @@ export class ArenaScene extends Phaser.Scene {
         ? 0x63e6ff
         : 0xd975ff;
 
-    const shadow = this.add.ellipse(x, y + 20, 40, 14, 0x000000, 0.42).setDepth(13);
-    const ring = this.add.circle(x, y + 8, 26, ringCol, 0.1).setDepth(13);
+    const shadow = this.add.ellipse(x, y + 20, 42, 15, 0x000000, 0.42).setDepth(13);
+    const ring = this.add.circle(x, y + 8, 28, ringCol, 0.1).setDepth(13);
     ring.setStrokeStyle(1.6, ringCol, 0.52);
-    const sprite = this.add.image(x, y, texKey).setDepth(19).setScale(0.92);
+    const sprite = this.add.image(x, y, texKey).setDepth(this.yDepth(y)).setScale(0.92);
 
     this.interactables.push({
       id: this.nextInteractableUid++,
@@ -2614,7 +3347,7 @@ export class ArenaScene extends Phaser.Scene {
       kind,
       x,
       y,
-      radius: 23,
+      radius: 24,
       hp: maxHp,
       maxHp,
       hitFlash: 0,
@@ -2631,9 +3364,7 @@ export class ArenaScene extends Phaser.Scene {
     const now = this.time.now / 240;
 
     for (const pad of this.windPads) {
-      if (pad.cooldown > 0) {
-        pad.cooldown = Math.max(0, pad.cooldown - dt);
-      }
+      if (pad.cooldown > 0) pad.cooldown = Math.max(0, pad.cooldown - dt);
       const ready = pad.cooldown <= 0;
       const col = ready ? 0x63f2ff : 0x475569;
       const pulse = ready ? 1 + Math.sin(now) * 0.06 : 1;
@@ -2668,9 +3399,7 @@ export class ArenaScene extends Phaser.Scene {
       if (!obj.alive) continue;
       if (obj.hitFlash > 0) {
         obj.hitFlash -= dt;
-        if (obj.hitFlash <= 0 && obj.sprite.active) {
-          obj.sprite.clearTint();
-        }
+        if (obj.hitFlash <= 0 && obj.sprite.active) obj.sprite.clearTint();
       }
       const bob = Math.sin(now + obj.bobOffset) * 2.2;
       obj.sprite.setPosition(obj.x, obj.y + bob);
@@ -2687,12 +3416,7 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private findInteractableInRange(
-    x: number,
-    y: number,
-    maxRange: number,
-    allowEmptyBarrels: boolean
-  ): InteractableObject | null {
+  private findInteractableInRange(x: number, y: number, maxRange: number, allowEmptyBarrels: boolean): InteractableObject | null {
     let best: InteractableObject | null = null;
     let bestD = maxRange;
     for (const obj of this.interactables) {
@@ -2700,9 +3424,7 @@ export class ArenaScene extends Phaser.Scene {
       const d = Phaser.Math.Distance.Between(x, y, obj.x, obj.y) - obj.radius;
       if (d > bestD) continue;
       if (obj.kind === 'barrel' && !allowEmptyBarrels) {
-        const hasEnemyNear = this.enemies.some(
-          (e) => e.alive && Phaser.Math.Distance.Between(obj.x, obj.y, e.x, e.y) <= 165
-        );
+        const hasEnemyNear = this.enemies.some((e) => e.alive && Phaser.Math.Distance.Between(obj.x, obj.y, e.x, e.y) <= 170);
         if (!hasEnemyNear) continue;
       }
       bestD = d;
@@ -2720,22 +3442,13 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private damageInteractablesInCone(
-    ox: number,
-    oy: number,
-    angle: number,
-    range: number,
-    halfSpread: number,
-    dmg: number
-  ): void {
+  private damageInteractablesInCone(ox: number, oy: number, angle: number, range: number, halfSpread: number, dmg: number): void {
     for (const obj of [...this.interactables]) {
       if (!obj.alive) continue;
       const d = Phaser.Math.Distance.Between(ox, oy, obj.x, obj.y);
       if (d <= range + obj.radius) {
         const diff = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(obj.y - oy, obj.x - ox) - angle));
-        if (diff <= halfSpread || d < 42) {
-          this.damageInteractable(obj, dmg);
-        }
+        if (diff <= halfSpread || d < 42) this.damageInteractable(obj, dmg);
       }
     }
   }
@@ -2766,24 +3479,16 @@ export class ArenaScene extends Phaser.Scene {
           this.spawnPickup('mana', obj.x + (Math.random() - 0.5) * 38, obj.y + (Math.random() - 0.5) * 38, 18);
         }
         this.spawnPickup('xp', obj.x, obj.y, 10 + this.runState.wave * 2);
-        if (Math.random() < 0.28) {
-          this.spawnPickup('heart', obj.x, obj.y, 12);
-        }
+        if (Math.random() < 0.28) this.spawnPickup('heart', obj.x, obj.y, 12);
       } else {
+        this.runState.barrelsExploded += 1;
         sound.explosion();
         this.cameras.main.shake(170, 0.009);
         const map = this.mapDef;
-        const blastR = 175;
-        const baseBlastDmg = Math.round((95 + this.runState.wave * 32) * (1 + this.effStats.damagePct / 100));
-
+        const blastR = 185;
+        const baseBlastDmg = Math.round((98 + this.runState.wave * 34) * (1 + this.effStats.damagePct / 100));
         const col =
-          map.hazardType === 'spores'
-            ? 0x6bff7b
-            : map.hazardType === 'lava'
-            ? 0xff5e24
-            : map.hazardType === 'frost'
-            ? 0x63ecff
-            : 0xd975ff;
+          map.hazardType === 'spores' ? 0x6bff7b : map.hazardType === 'lava' ? 0xff5e24 : map.hazardType === 'frost' ? 0x63ecff : 0xd975ff;
 
         this.spawnRingEffect(obj.x, obj.y, blastR, col, 0.34);
         this.spawnDeathBurst(obj.x, obj.y, col, 16);
@@ -2797,12 +3502,13 @@ export class ArenaScene extends Phaser.Scene {
             kind: 'player_meteor',
             x: obj.x,
             y: obj.y,
-            radius: 105,
+            radius: 108,
             warnLeft: 0,
             warnTotal: 0.1,
             activeLeft: 2.8,
             tickAccum: 0,
             damage: Math.round(baseBlastDmg * 0.7),
+            sourceKey: 'barrel',
             triggered: true,
             gfx: this.add.graphics().setDepth(14)
           });
@@ -2821,11 +3527,11 @@ export class ArenaScene extends Phaser.Scene {
               const toCenter = Math.atan2(obj.y - e.y, obj.x - e.x);
               e.x += Math.cos(toCenter) * Math.min(dist * 0.65, 95);
               e.y += Math.sin(toCenter) * Math.min(dist * 0.65, 95);
-              this.damageEnemy(e, baseBlastDmg, true, 40, toCenter);
+              this.damageEnemy(e, baseBlastDmg, true, 40, toCenter, false, 'barrel');
             } else {
               const finalDmg = map.hazardType === 'lava' ? Math.round(baseBlastDmg * 1.28) : baseBlastDmg;
               const kb = map.hazardType === 'lava' ? 270 : 160;
-              this.damageEnemy(e, finalDmg, true, kb, Math.atan2(e.y - obj.y, e.x - obj.x));
+              this.damageEnemy(e, finalDmg, true, kb, Math.atan2(e.y - obj.y, e.x - obj.x), false, 'barrel');
               if (e.alive && e.sprite.active) {
                 if (map.hazardType === 'spores') {
                   e.poisonTimer = 5.0;
@@ -2844,7 +3550,7 @@ export class ArenaScene extends Phaser.Scene {
 
         if (this.reactionDepth < 2) {
           this.reactionDepth += 1;
-          this.damageInteractablesInRadius(obj.x, obj.y, 130, 999);
+          this.damageInteractablesInRadius(obj.x, obj.y, 140, 999);
           this.reactionDepth -= 1;
         }
       }
@@ -2873,7 +3579,7 @@ export class ArenaScene extends Phaser.Scene {
       if (!def) continue;
       const isSpecial = def.role === 'elite' || def.role === 'boss' || def.role === 'goblin_loot';
       const pulse = 1 + Math.sin(m.timer * 18) * 0.14;
-      const r = (isSpecial ? 32 : 16) * pulse;
+      const r = (isSpecial ? 34 : 16) * pulse;
       const col = def.role === 'goblin_loot' ? 0xffe047 : isSpecial ? 0xffbe3d : 0xff4252;
 
       g.lineStyle(isSpecial ? 3 : 2, col, 0.88);
@@ -2886,19 +3592,27 @@ export class ArenaScene extends Phaser.Scene {
   private createEnemy(def: EnemyDef, x: number, y: number): void {
     const state = this.runState!;
     const diff = this.diffDef!;
-    const waveScaleHp = 1 + (state.wave - 1) * 0.34 + Math.pow(state.wave - 1, 1.7) * 0.075;
-    const rawHp = def.hp * (def.role === 'boss' ? 1.15 : waveScaleHp);
-    const maxHp = Math.round(rawHp * diff.enemyHpMult);
+    const waveScaleHp = 1 + (state.wave - 1) * 0.34 + Math.pow(state.wave - 1, 1.65) * 0.068;
+    const bossScale =
+      def.role === 'boss'
+        ? state.wave >= 20
+          ? 2.15 + (state.wave - 20) * 0.25
+          : state.runMode === 'expedition_20' && state.wave === 10
+          ? 0.85
+          : 1.15
+        : waveScaleHp;
+    const maxHp = Math.round(def.hp * bossScale * diff.enemyHpMult);
 
     const shadow = this.add.ellipse(x, y + def.radius * 0.9, def.radius * 1.9, def.radius * 0.72, 0x000000, 0.46).setDepth(16);
     let aura: Phaser.GameObjects.Arc | undefined;
     if (def.role === 'elite' || def.role === 'boss' || def.role === 'goblin_loot') {
       const auraColor = def.role === 'boss' ? 0xff3b4d : 0xffcf40;
-      aura = this.add.circle(x, y + 10, def.radius * 1.25, auraColor, 0.16).setDepth(17);
+      aura = this.add.circle(x, y + 10, def.radius * 1.25, auraColor, 0.16).setDepth(16);
       aura.setStrokeStyle(2.6, auraColor, 0.85);
     }
 
-    const sprite = this.add.image(x, y, `${def.spriteKey}_0`).setDepth(21).setScale(def.scale);
+    const renderScale = def.scale * (def.role === 'boss' ? 0.78 : def.role === 'elite' ? 0.82 : 0.84);
+    const sprite = this.add.image(x, y, `${def.spriteKey}_0`).setDepth(this.yDepth(y)).setScale(renderScale);
 
     this.enemies.push({
       id: this.nextEnemyUid++,
@@ -2919,6 +3633,7 @@ export class ArenaScene extends Phaser.Scene {
       lastFrame: 0,
       lastTextTime: 0,
       hitFlash: 0,
+      squashTimer: 0,
       stunTimer: 0,
       slowTimer: 0,
       slowFactor: 1,
@@ -2926,7 +3641,7 @@ export class ArenaScene extends Phaser.Scene {
       poisonDps: 0,
       poisonTickAccum: 0,
       aiTimer: 1.2 + Math.random() * 1.4,
-      lifeLeft: def.role === 'goblin_loot' ? 15 : undefined,
+      lifeLeft: def.role === 'goblin_loot' ? 17 : undefined,
       state: 'chase',
       stateTimer: 0,
       chargeDirX: 0,
@@ -2940,11 +3655,8 @@ export class ArenaScene extends Phaser.Scene {
 
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      if (e.displayHp > e.hp) {
-        e.displayHp = Math.max(e.hp, e.displayHp - e.maxHp * 1.4 * dt);
-      } else {
-        e.displayHp = e.hp;
-      }
+      if (e.displayHp > e.hp) e.displayHp = Math.max(e.hp, e.displayHp - e.maxHp * 1.4 * dt);
+      else e.displayHp = e.hp;
 
       const alwaysShow = e.def.role === 'tank' || e.def.role === 'elite' || e.def.role === 'boss' || e.def.role === 'goblin_loot';
       if (!alwaysShow && e.hp >= e.maxHp) continue;
@@ -2952,7 +3664,7 @@ export class ArenaScene extends Phaser.Scene {
       const bw = Math.max(30, e.def.radius * 2.2);
       const bh = e.def.role === 'boss' ? 7 : e.def.role === 'elite' ? 6 : 5;
       const bx = e.x - bw / 2;
-      const by = e.y - e.def.radius - 18;
+      const by = e.y - e.def.radius - 20;
 
       g.fillStyle(0x090b12, 0.9);
       g.fillRoundedRect(bx - 1.5, by - 1.5, bw + 3, bh + 3, 2);
@@ -2993,11 +3705,10 @@ export class ArenaScene extends Phaser.Scene {
   private updateEnemies(dt: number): void {
     const map = this.mapDef!;
     const diff = this.diffDef!;
-    const waveDmgScale = (1 + (this.runState!.wave - 1) * 0.14) * diff.enemyDmgMult;
+    const state = this.runState!;
+    const waveDmgScale = (1 + (state.wave - 1) * 0.13) * diff.enemyDmgMult * (1 + state.pactEnemyDmgBonus);
+    const speedPactMult = 1 + state.pactEnemySpeedBonus;
     const nowSec = this.time.now / 1000;
-
-    // CRITICAL STABILITY FIX: Iterate over a shallow snapshot `[...this.enemies]` and guard `e.alive`!
-    // Nested thorns / explosive_death / skills splicing `this.enemies` can NEVER cause out-of-bounds undefined crashes!
     const snapshot = [...this.enemies];
 
     for (let idx = 0; idx < snapshot.length; idx++) {
@@ -3016,7 +3727,7 @@ export class ArenaScene extends Phaser.Scene {
       if (!e.enraged && (e.def.role === 'elite' || e.def.role === 'boss') && e.hp <= e.maxHp * 0.5) {
         e.enraged = true;
         sound.eliteAlert();
-        this.spawnRingEffect(e.x, e.y, 145, 0xff2946, 0.34);
+        this.spawnRingEffect(e.x, e.y, 150, 0xff2946, 0.34);
         this.spawnFloatingText(e.x, e.y - e.def.radius - 20, t('💢 狂暴二阶段！', '💢 ENRAGED!'), '#ff425b', 18, true);
         e.aura?.setStrokeStyle(3.5, 0xff1f44, 1);
         if (e.def.role === 'boss' && this.mapDef) {
@@ -3025,8 +3736,8 @@ export class ArenaScene extends Phaser.Scene {
             const pool = this.mapDef.enemyPool;
             this.scheduleEnemySpawn(
               pool[Math.min(pool.length - 1, k + 1)],
-              Phaser.Math.Clamp(e.x + Math.cos(sa) * 110, 70, this.mapDef.arenaWidth - 70),
-              Phaser.Math.Clamp(e.y + Math.sin(sa) * 110, 70, this.mapDef.arenaHeight - 70)
+              Phaser.Math.Clamp(e.x + Math.cos(sa) * 120, 80, this.mapDef.arenaWidth - 80),
+              Phaser.Math.Clamp(e.y + Math.sin(sa) * 120, 80, this.mapDef.arenaHeight - 80)
             );
           }
         }
@@ -3038,7 +3749,7 @@ export class ArenaScene extends Phaser.Scene {
         if (e.poisonTickAccum >= 0.5) {
           e.poisonTickAccum -= 0.5;
           const tickDmg = Math.max(1, Math.round(e.poisonDps * 0.5));
-          this.damageEnemy(e, tickDmg, false, 0, 0, true);
+          this.damageEnemy(e, tickDmg, false, 0, 0, true, 'poison');
           if (!e.alive || e.hp <= 0) continue;
         }
       }
@@ -3057,6 +3768,15 @@ export class ArenaScene extends Phaser.Scene {
         }
       }
 
+      const baseScale = e.def.scale * (e.def.role === 'boss' ? 0.78 : e.def.role === 'elite' ? 0.82 : 0.84);
+      if (e.squashTimer > 0) {
+        e.squashTimer = Math.max(0, e.squashTimer - dt);
+        const sq = (e.squashTimer / 0.1) * 0.16;
+        e.sprite.setScale(baseScale * (1 + sq), baseScale * (1 - sq * 0.8));
+      } else {
+        e.sprite.setScale(baseScale, baseScale);
+      }
+
       e.vx *= Math.pow(0.06, dt);
       e.vy *= Math.pow(0.06, dt);
 
@@ -3070,7 +3790,7 @@ export class ArenaScene extends Phaser.Scene {
         e.stunTimer -= dt;
       } else {
         const enrageSpd = e.enraged ? 1.22 : 1.0;
-        const effSpeed = e.def.speed * diff.enemySpeedMult * enrageSpd * e.slowFactor;
+        const effSpeed = e.def.speed * diff.enemySpeedMult * speedPactMult * enrageSpd * e.slowFactor;
         e.aiTimer -= dt;
 
         if (e.def.role === 'goblin_loot') {
@@ -3082,7 +3802,7 @@ export class ArenaScene extends Phaser.Scene {
           if (e.telegraphGfx) {
             e.telegraphGfx.clear();
             e.telegraphGfx.lineStyle(4, 0xff3b4d, 0.82);
-            e.telegraphGfx.lineBetween(e.x, e.y, e.x + e.chargeDirX * 310, e.y + e.chargeDirY * 310);
+            e.telegraphGfx.lineBetween(e.x, e.y, e.x + e.chargeDirX * 320, e.y + e.chargeDirY * 320);
           }
           if (e.stateTimer <= 0) {
             e.telegraphGfx?.destroy();
@@ -3101,28 +3821,21 @@ export class ArenaScene extends Phaser.Scene {
           }
         } else {
           if (e.def.role === 'shooter') {
-            if (dist > 265) {
+            if (dist > 280) {
               e.x += dirX * effSpeed * dt;
               e.y += dirY * effSpeed * dt;
-            } else if (dist < 155) {
+            } else if (dist < 165) {
               e.x -= dirX * effSpeed * 0.6 * dt;
               e.y -= dirY * effSpeed * 0.6 * dt;
             }
-            if (e.aiTimer <= 0 && dist < 470) {
+            if (e.aiTimer <= 0 && dist < 500) {
               e.aiTimer = 2.1 + Math.random() * 0.7;
-              this.spawnEnemyProjectile(
-                e.x,
-                e.y,
-                Math.atan2(dy, dx),
-                275 * diff.enemySpeedMult,
-                Math.round(e.def.damage * waveDmgScale),
-                e.def.projectileColor ?? 0xd46bff
-              );
+              this.spawnEnemyProjectile(e.x, e.y, Math.atan2(dy, dx), 275 * diff.enemySpeedMult, Math.round(e.def.damage * waveDmgScale), e.def.projectileColor ?? 0xd46bff);
             }
           } else if (e.def.role === 'charger') {
             e.x += dirX * effSpeed * dt;
             e.y += dirY * effSpeed * dt;
-            if (e.aiTimer <= 0 && dist < 285 && dist > 72) {
+            if (e.aiTimer <= 0 && dist < 295 && dist > 72) {
               e.state = 'telegraph';
               e.stateTimer = 0.5;
               e.chargeDirX = dirX;
@@ -3155,33 +3868,27 @@ export class ArenaScene extends Phaser.Scene {
                 const baseA = Math.atan2(dy, dx);
                 for (let k = 0; k < count; k++) {
                   const a = baseA + (k / count) * Math.PI * 2;
-                  this.spawnEnemyProjectile(
-                    e.x,
-                    e.y,
-                    a,
-                    (e.def.role === 'boss' ? 265 : 235) * diff.enemySpeedMult,
-                    Math.round(e.def.damage * waveDmgScale),
-                    e.def.projectileColor ?? 0xff5a36
-                  );
+                  this.spawnEnemyProjectile(e.x, e.y, a, (e.def.role === 'boss' ? 265 : 235) * diff.enemySpeedMult, Math.round(e.def.damage * waveDmgScale), e.def.projectileColor ?? 0xff5a36);
                 }
                 this.spawnRingEffect(e.x, e.y, 78, e.def.color, 0.26);
                 e.aiTimer = (e.def.role === 'boss' ? 2.2 : 3.1) * cdScale;
               } else {
                 const rings = (e.def.role === 'boss' ? 4 : 2) + (e.enraged ? 2 : 0);
                 for (let k = 0; k < rings; k++) {
-                  const ox = k === 0 ? 0 : (Math.random() - 0.5) * 210;
-                  const oy = k === 0 ? 0 : (Math.random() - 0.5) * 210;
+                  const ox = k === 0 ? 0 : (Math.random() - 0.5) * 220;
+                  const oy = k === 0 ? 0 : (Math.random() - 0.5) * 220;
                   this.zones.push({
                     alive: true,
                     kind: 'enemy_slam',
-                    x: Phaser.Math.Clamp(this.playerX + ox, 75, map.arenaWidth - 75),
-                    y: Phaser.Math.Clamp(this.playerY + oy, 75, map.arenaHeight - 75),
-                    radius: e.def.role === 'boss' ? 78 : 66,
+                    x: Phaser.Math.Clamp(this.playerX + ox, 85, map.arenaWidth - 85),
+                    y: Phaser.Math.Clamp(this.playerY + oy, 85, map.arenaHeight - 85),
+                    radius: e.def.role === 'boss' ? 80 : 66,
                     warnLeft: e.enraged ? 0.88 : 1.02,
                     warnTotal: e.enraged ? 0.88 : 1.02,
                     activeLeft: 0.12,
                     tickAccum: 0,
                     damage: Math.round(e.def.damage * 1.2 * waveDmgScale),
+                    sourceKey: 'enemy',
                     triggered: false,
                     gfx: this.add.graphics().setDepth(14)
                   });
@@ -3199,7 +3906,6 @@ export class ArenaScene extends Phaser.Scene {
       e.x += e.vx * dt;
       e.y += e.vy * dt;
 
-      // Soft separation against alive neighbors in snapshot
       for (let j = Math.max(0, idx - 6); j < idx; j++) {
         const other = snapshot[j];
         if (!other || !other.alive) continue;
@@ -3216,16 +3922,16 @@ export class ArenaScene extends Phaser.Scene {
       }
 
       const resolvedE = this.resolvePillarCollisions(e.x, e.y, e.def.radius * 0.85);
-      e.x = Phaser.Math.Clamp(resolvedE.x, 46, map.arenaWidth - 46);
-      e.y = Phaser.Math.Clamp(resolvedE.y, 46, map.arenaHeight - 46);
+      e.x = Phaser.Math.Clamp(resolvedE.x, 54, map.arenaWidth - 54);
+      e.y = Phaser.Math.Clamp(resolvedE.y, 54, map.arenaHeight - 54);
 
-      // Only update texture when frame actually changes!
       const frame = Math.floor((nowSec + e.animOffset) * 7.5) % 4;
       if (frame !== e.lastFrame) {
         e.lastFrame = frame;
         e.sprite.setTexture(`${e.def.spriteKey}_${frame}`);
       }
       e.sprite.setPosition(e.x, e.y);
+      e.sprite.setDepth(this.yDepth(e.y));
       e.sprite.setFlipX(this.playerX < e.x);
       e.shadow.setPosition(e.x, e.y + e.def.radius * 0.92);
       e.aura?.setPosition(e.x, e.y + 10);
@@ -3239,7 +3945,7 @@ export class ArenaScene extends Phaser.Scene {
   private triggerBomberExplosion(e: EnemyEntity): void {
     const x = e.x;
     const y = e.y;
-    const dmg = Math.round(e.def.damage * (1 + (this.runState!.wave - 1) * 0.14) * this.diffDef!.enemyDmgMult);
+    const dmg = Math.round(e.def.damage * (1 + (this.runState!.wave - 1) * 0.13) * this.diffDef!.enemyDmgMult);
     this.removeEnemyAt(e);
     this.zones.push({
       alive: true,
@@ -3252,6 +3958,7 @@ export class ArenaScene extends Phaser.Scene {
       activeLeft: 0.1,
       tickAccum: 0,
       damage: dmg,
+      sourceKey: 'enemy',
       triggered: false,
       gfx: this.add.graphics().setDepth(14)
     });
@@ -3263,7 +3970,8 @@ export class ArenaScene extends Phaser.Scene {
     crit: boolean,
     knockback: number,
     angle: number,
-    isDot = false
+    isDot = false,
+    sourceKey = 'skill'
   ): void {
     if (!e.alive || e.hp <= 0 || !this.runState || !this.effStats) return;
 
@@ -3280,11 +3988,13 @@ export class ArenaScene extends Phaser.Scene {
       executed = true;
     }
 
+    const dealt = Math.min(e.hp, Math.max(1, dmg));
     e.hp -= dmg;
-    this.runState.damageDealt += dmg;
+    this.recordDamage(sourceKey, dealt);
 
     if (!isDot) {
       e.hitFlash = 0.085;
+      e.squashTimer = 0.1;
       if (e.sprite.active) e.sprite.setTintFill(0xffffff);
       sound.hit(crit);
 
@@ -3300,28 +4010,23 @@ export class ArenaScene extends Phaser.Scene {
         e.vy += Math.sin(angle) * knockback * kbResist;
       }
 
-      const lsRate = this.bloodMoonTimer > 0 ? this.effStats.lifesteal * 2 : this.effStats.lifesteal;
-      if (lsRate > 0 && this.lifestealCooldown <= 0 && this.runState.hp < this.effStats.maxHp) {
+      const lsMult = this.bloodMoonTimer > 0 || this.undyingTimer > 0 ? 2 : 1;
+      const lsRate = this.effStats.lifesteal * lsMult;
+      if (lsRate > 0 && this.lifestealCooldown <= 0) {
         if (Math.random() * 100 < lsRate) {
-          this.lifestealCooldown = 0.36;
-          this.runState.hp = Math.min(this.effStats.maxHp, this.runState.hp + (this.bloodMoonTimer > 0 ? 2 : 1));
+          this.lifestealCooldown = 0.34;
+          this.healPlayer(lsMult, false);
         }
       }
 
-      if (
-        this.reactionDepth < 2 &&
-        crit &&
-        hasRelicSpecial(this.runState, 'chain_spark') > 0 &&
-        Math.random() < 0.38
-      ) {
+      if (this.reactionDepth < 2 && crit && hasRelicSpecial(this.runState, 'chain_spark') > 0 && Math.random() < 0.38) {
         this.reactionDepth += 1;
         const sparkDmg = Math.max(6, Math.round(dmg * 0.45));
-        this.castChainLightning(e.x, e.y, e, sparkDmg, false, 3, 0x73e0ff);
+        this.castChainLightning(e.x, e.y, e, sparkDmg, false, 3, 0x73e0ff, 'relic');
         this.reactionDepth -= 1;
       }
     }
 
-    // Throttle minor non-crit/DOT damage popups per enemy so screen & GPU stay buttery smooth!
     const now = this.time.now;
     if (executed) {
       this.spawnFloatingText(e.x, e.y - e.def.radius, t('斩杀!', 'EXEC!'), '#d580ff', 16, true);
@@ -3338,25 +4043,29 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private killEnemy(e: EnemyEntity): void {
-    if (!e.alive || !this.runState) return;
+    if (!e.alive || !this.runState || !this.effStats) return;
     const x = e.x;
     const y = e.y;
     const def = e.def;
 
-    // Mark dead & remove FIRST so no recursive explosion can ever re-kill the same enemy!
     this.removeEnemyAt(e);
 
     this.runState.kills += 1;
     this.combo += 1;
     this.comboTimer = this.comboMaxTime;
-    if (this.combo > this.runState.maxCombo) {
-      this.runState.maxCombo = this.combo;
-    }
+    if (this.combo > this.runState.maxCombo) this.runState.maxCombo = this.combo;
 
     if (def.role === 'elite' || def.role === 'boss') {
       this.runState.elitesKilled += 1;
+      this.hitstopTimer = 0.022;
       this.cameras.main.shake(240, 0.012);
       sound.explosion();
+    }
+
+    // Necromancer passive: 24% chance to raise explosive spectral skeleton!
+    if (getHeroById(this.runState.heroId).specialTrait === 'necro_summon' && Math.random() < 0.24) {
+      const skelDmg = Math.round((34 + this.effStats.magicDamage * 2.1) * (1 + this.effStats.damagePct / 100));
+      this.spawnAlly('skeleton', x, y, skelDmg, 8.5, 'skill');
     }
 
     this.spawnDeathBurst(x, y, def.color, def.role === 'elite' || def.role === 'boss' || def.role === 'goblin_loot' ? 16 : 6);
@@ -3371,15 +4080,16 @@ export class ArenaScene extends Phaser.Scene {
       for (const other of [...this.enemies]) {
         if (!other.alive || other.hp <= 0) continue;
         if (Phaser.Math.Distance.Between(x, y, other.x, other.y) <= boomR + other.def.radius) {
-          this.damageEnemy(other, boomDmg, false, 90, Math.atan2(other.y - y, other.x - x), true);
+          this.damageEnemy(other, boomDmg, false, 90, Math.atan2(other.y - y, other.x - x), true, 'relic');
         }
       }
       this.reactionDepth -= 1;
     }
 
     if (def.role === 'goblin_loot') {
+      this.runState.goblinsKilled += 1;
       sound.shrine();
-      this.spawnFloatingText(x, y - 30, '💰 宝藏爆仓！', '#ffe047', 19, true);
+      this.spawnFloatingText(x, y - 30, t('💰 宝藏爆仓！', '💰 Jackpot!'), '#ffe047', 19, true);
       for (let k = 0; k < 8; k++) {
         this.spawnPickup('gold', x + (Math.random() - 0.5) * 65, y + (Math.random() - 0.5) * 65, 6);
       }
@@ -3388,7 +4098,15 @@ export class ArenaScene extends Phaser.Scene {
       }
       this.spawnPickup('heart', x, y, 18);
     } else {
-      const goldVal = this.waveEvent === 'bounty' ? Math.ceil(def.goldValue * 1.5) : def.goldValue;
+      let goldVal = this.waveEvent === 'bounty' ? Math.ceil(def.goldValue * 1.5) : def.goldValue;
+      // Drain Brotato-style Scavenger Bag bonus gold!
+      if (this.runState.bankedScavengerGold > 0) {
+        const take = Math.min(this.runState.bankedScavengerGold, Math.max(2, goldVal));
+        this.runState.bankedScavengerGold -= take;
+        this.waveBankedReturned += take;
+        goldVal += take;
+      }
+
       this.spawnPickup('xp', x + (Math.random() - 0.5) * 14, y + (Math.random() - 0.5) * 14, def.xpValue);
       this.spawnPickup('gold', x + (Math.random() - 0.5) * 18, y + (Math.random() - 0.5) * 18, goldVal);
 
@@ -3401,7 +4119,7 @@ export class ArenaScene extends Phaser.Scene {
       }
       if (def.role === 'elite') {
         this.spawnPickup('chest', x, y, 1);
-        this.spawnFloatingText(x, y - 28, '🎁 掉落黄金秘宝箱！', '#ffcf40', 17, true);
+        this.spawnFloatingText(x, y - 28, t('🎁 掉落黄金秘宝箱！', '🎁 Golden Chest Dropped!'), '#ffcf40', 17, true);
       }
     }
   }
@@ -3430,9 +4148,27 @@ export class ArenaScene extends Phaser.Scene {
     const armor = this.effStats.armor;
     let mult = armor >= 0 ? 100 / (100 + armor * 8) : 1 + Math.abs(armor) * 0.08;
     if (this.paladinSwordsTimer > 0) mult *= 0.7;
-    const dmg = Math.max(1, Math.round(rawDmg * mult));
+    let dmg = Math.max(1, Math.round(rawDmg * mult));
 
-    this.runState.hp = Math.max(0, this.runState.hp - dmg);
+    // Absorb with Seraph Shield first!
+    if (this.runState.shield > 0) {
+      const absorbed = Math.min(this.runState.shield, dmg);
+      this.runState.shield -= absorbed;
+      dmg -= absorbed;
+      if (dmg <= 0) {
+        this.playerInvuln = 0.42;
+        sound.swing();
+        this.spawnFloatingText(this.playerX, this.playerY - 28, t(`护盾 -${absorbed}`, `Shield -${absorbed}`), '#ffe570', 14, true);
+        return;
+      }
+    }
+
+    if (this.undyingTimer > 0) {
+      this.runState.hp = Math.max(1, this.runState.hp - dmg);
+    } else {
+      this.runState.hp = Math.max(0, this.runState.hp - dmg);
+    }
+
     this.playerInvuln = 0.52;
     sound.playerHurt();
     this.cameras.main.shake(120, 0.007);
@@ -3446,7 +4182,7 @@ export class ArenaScene extends Phaser.Scene {
       for (const e of [...this.enemies]) {
         if (!e.alive) continue;
         if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= 130 + e.def.radius) {
-          this.damageEnemy(e, thornDmg, false, 200, Math.atan2(e.y - this.playerY, e.x - this.playerX));
+          this.damageEnemy(e, thornDmg, false, 200, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'relic');
         }
       }
     }
@@ -3464,8 +4200,8 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     const away = Math.atan2(this.playerY - sourceY, this.playerX - sourceX);
-    this.playerX = Phaser.Math.Clamp(this.playerX + Math.cos(away) * 14, 48, this.mapDef!.arenaWidth - 48);
-    this.playerY = Phaser.Math.Clamp(this.playerY + Math.sin(away) * 14, 48, this.mapDef!.arenaHeight - 48);
+    this.playerX = Phaser.Math.Clamp(this.playerX + Math.cos(away) * 14, 54, this.mapDef!.arenaWidth - 54);
+    this.playerY = Phaser.Math.Clamp(this.playerY + Math.sin(away) * 14, 54, this.mapDef!.arenaHeight - 54);
 
     if (this.runState.hp <= 0) {
       this.active = false;
@@ -3494,9 +4230,7 @@ export class ArenaScene extends Phaser.Scene {
       p.prevX = p.x;
       p.prevY = p.y;
 
-      if (p.spinSpeed) {
-        p.sprite.rotation += p.spinSpeed * dt;
-      }
+      if (p.spinSpeed) p.sprite.rotation += p.spinSpeed * dt;
 
       if (p.boomerangState && p.boomerangMaxLife) {
         if (p.boomerangState === 'out' && p.life <= p.boomerangMaxLife * 0.55) {
@@ -3535,14 +4269,14 @@ export class ArenaScene extends Phaser.Scene {
           for (const e of [...this.enemies]) {
             if (!e.alive || e.hp <= 0) continue;
             if (Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) <= pullR + e.def.radius) {
-              this.damageEnemy(e, p.damage, p.crit, 0, 0, true);
+              this.damageEnemy(e, p.damage, p.crit, 0, 0, true, p.sourceKey);
             }
           }
         }
       }
 
       if (p.homing && p.fromPlayer) {
-        const nearest = this.findNearestEnemy(p.x, p.y, 430);
+        const nearest = this.findNearestEnemy(p.x, p.y, 460);
         if (nearest) {
           const spd = Math.hypot(p.vx, p.vy) || 600;
           const desired = Math.atan2(nearest.y - p.y, nearest.x - p.x);
@@ -3564,8 +4298,7 @@ export class ArenaScene extends Phaser.Scene {
 
       const out =
         p.life <= 0 ||
-        (!p.boomerangState &&
-          (p.x < 26 || p.x > map.arenaWidth - 26 || p.y < 26 || p.y > map.arenaHeight - 26));
+        (!p.boomerangState && (p.x < 34 || p.x > map.arenaWidth - 34 || p.y < 34 || p.y > map.arenaHeight - 34));
 
       if (out) {
         if (p.blackholeTick !== undefined && p.aoeRadius) {
@@ -3574,7 +4307,7 @@ export class ArenaScene extends Phaser.Scene {
           for (const e of [...this.enemies]) {
             if (!e.alive) continue;
             if (Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) <= p.aoeRadius) {
-              this.damageEnemy(e, Math.round(p.damage * 1.6), p.crit, 120, Math.atan2(p.y - e.y, p.x - e.x));
+              this.damageEnemy(e, Math.round(p.damage * 1.6), p.crit, 120, Math.atan2(p.y - e.y, p.x - e.x), false, p.sourceKey);
             }
           }
         }
@@ -3635,21 +4368,42 @@ export class ArenaScene extends Phaser.Scene {
             if (p.aoeRadius) {
               sound.explosion();
               this.spawnRingEffect(p.x, p.y, p.aoeRadius, p.color, 0.24);
+              if (p.spawnAcidPool) {
+                this.zones.push({
+                  alive: true,
+                  kind: 'player_acid',
+                  x: p.x,
+                  y: p.y,
+                  radius: p.aoeRadius,
+                  warnLeft: 0,
+                  warnTotal: 0.1,
+                  activeLeft: 3.1,
+                  tickAccum: 0,
+                  damage: Math.max(6, Math.round(p.damage * 0.34)),
+                  sourceKey: p.sourceKey,
+                  triggered: true,
+                  gfx: this.add.graphics().setDepth(13)
+                });
+              }
               for (const ao of [...this.enemies]) {
                 if (!ao.alive || ao.hp <= 0) continue;
                 if (Phaser.Math.Distance.Between(p.x, p.y, ao.x, ao.y) <= p.aoeRadius + ao.def.radius) {
-                  this.damageEnemy(ao, p.damage, p.crit, p.knockback, Math.atan2(ao.y - p.y, ao.x - p.x));
+                  this.damageEnemy(ao, p.damage, p.crit, p.knockback, Math.atan2(ao.y - p.y, ao.x - p.x), false, p.sourceKey);
                   if (p.slowPct && ao.alive && ao.hp > 0 && ao.sprite.active) {
                     ao.slowTimer = Math.max(ao.slowTimer, 2.7);
                     ao.slowFactor = 1 - p.slowPct;
                     ao.sprite.setTint(0x7ae8ff);
+                  }
+                  if (p.poisonDps && ao.alive && ao.hp > 0) {
+                    ao.poisonTimer = 3.2;
+                    ao.poisonDps = Math.max(ao.poisonDps, p.poisonDps);
                   }
                 }
               }
               destroyed = true;
               break;
             } else {
-              this.damageEnemy(e, p.damage, p.crit, p.knockback, hitAngle);
+              this.damageEnemy(e, p.damage, p.crit, p.knockback, hitAngle, false, p.sourceKey);
               if (p.poisonDps && e.alive && e.hp > 0) {
                 e.poisonTimer = 3.0;
                 e.poisonDps = Math.max(e.poisonDps, p.poisonDps);
@@ -3657,7 +4411,7 @@ export class ArenaScene extends Phaser.Scene {
 
               if (p.bouncesLeft && p.bouncesLeft > 0) {
                 let nextTarget: EnemyEntity | null = null;
-                let bestD = 240;
+                let bestD = 250;
                 for (const cand of this.enemies) {
                   if (!cand.alive || cand.hp <= 0 || p.hitIds.has(cand.id)) continue;
                   const cd = Phaser.Math.Distance.Between(p.x, p.y, cand.x, cand.y);
@@ -3687,9 +4441,7 @@ export class ArenaScene extends Phaser.Scene {
             }
           }
         }
-        if (destroyed) {
-          this.removeProjectile(p);
-        }
+        if (destroyed) this.removeProjectile(p);
       } else {
         if (Phaser.Math.Distance.Between(p.x, p.y, this.playerX, this.playerY) <= p.radius + 15) {
           this.removeProjectile(p);
@@ -3701,40 +4453,32 @@ export class ArenaScene extends Phaser.Scene {
 
   private spawnMapHazard(): void {
     const map = this.mapDef!;
-    const pad = 115;
+    const pad = 130;
     const angle = Math.random() * Math.PI * 2;
-    const dist = 120 + Math.random() * 210;
+    const dist = 120 + Math.random() * 260;
     const x = Phaser.Math.Clamp(this.playerX + Math.cos(angle) * dist, pad, map.arenaWidth - pad);
     const y = Phaser.Math.Clamp(this.playerY + Math.sin(angle) * dist, pad, map.arenaHeight - pad);
-    const waveDmg = (9 + this.runState!.wave * 2.2) * this.diffDef!.enemyDmgMult;
+    const waveDmg = (9 + this.runState!.wave * 2.1) * this.diffDef!.enemyDmgMult;
 
     if (map.hazardType === 'spores') {
       this.zones.push({
-        alive: true,
-        kind: 'hazard_spores',
-        x, y, radius: 84, warnLeft: 1.3, warnTotal: 1.3, activeLeft: 4.2, tickAccum: 0,
-        damage: Math.round(waveDmg * 0.75), triggered: false, gfx: this.add.graphics().setDepth(11)
+        alive: true, kind: 'hazard_spores', x, y, radius: 90, warnLeft: 1.3, warnTotal: 1.3, activeLeft: 4.2, tickAccum: 0,
+        damage: Math.round(waveDmg * 0.75), sourceKey: 'hazard', triggered: false, gfx: this.add.graphics().setDepth(11)
       });
     } else if (map.hazardType === 'lava') {
       this.zones.push({
-        alive: true,
-        kind: 'hazard_lava',
-        x, y, radius: 82, warnLeft: 1.35, warnTotal: 1.35, activeLeft: 0.35, tickAccum: 0,
-        damage: Math.round(waveDmg * 1.5), triggered: false, gfx: this.add.graphics().setDepth(11)
+        alive: true, kind: 'hazard_lava', x, y, radius: 86, warnLeft: 1.35, warnTotal: 1.35, activeLeft: 0.35, tickAccum: 0,
+        damage: Math.round(waveDmg * 1.5), sourceKey: 'hazard', triggered: false, gfx: this.add.graphics().setDepth(11)
       });
     } else if (map.hazardType === 'frost') {
       this.zones.push({
-        alive: true,
-        kind: 'hazard_frost',
-        x, y, radius: 98, warnLeft: 1.15, warnTotal: 1.15, activeLeft: 4.6, tickAccum: 0,
-        damage: Math.round(waveDmg * 0.6), triggered: false, gfx: this.add.graphics().setDepth(11)
+        alive: true, kind: 'hazard_frost', x, y, radius: 102, warnLeft: 1.15, warnTotal: 1.15, activeLeft: 4.6, tickAccum: 0,
+        damage: Math.round(waveDmg * 0.6), sourceKey: 'hazard', triggered: false, gfx: this.add.graphics().setDepth(11)
       });
     } else {
       this.zones.push({
-        alive: true,
-        kind: 'hazard_void',
-        x, y, radius: 112, warnLeft: 1.2, warnTotal: 1.2, activeLeft: 4.2, tickAccum: 0,
-        damage: Math.round(waveDmg * 0.85), triggered: false, gfx: this.add.graphics().setDepth(11)
+        alive: true, kind: 'hazard_void', x, y, radius: 118, warnLeft: 1.2, warnTotal: 1.2, activeLeft: 4.2, tickAccum: 0,
+        damage: Math.round(waveDmg * 0.85), sourceKey: 'hazard', triggered: false, gfx: this.add.graphics().setDepth(11)
       });
     }
   }
@@ -3750,17 +4494,7 @@ export class ArenaScene extends Phaser.Scene {
         z.warnLeft -= dt;
         const progress = 1 - Math.max(0, z.warnLeft) / z.warnTotal;
         const warnColor =
-          z.kind === 'player_meteor'
-            ? 0xc46bff
-            : z.kind === 'player_trap'
-            ? 0x5be892
-            : z.kind === 'hazard_spores'
-            ? 0x62f562
-            : z.kind === 'hazard_frost'
-            ? 0x6be4ff
-            : z.kind === 'hazard_void'
-            ? 0xd975ff
-            : 0xff3b4d;
+          z.kind === 'player_meteor' ? 0xc46bff : z.kind === 'player_trap' ? 0x5be892 : z.kind === 'hazard_spores' ? 0x62f562 : z.kind === 'hazard_frost' ? 0x6be4ff : z.kind === 'hazard_void' ? 0xd975ff : 0xff3b4d;
         z.gfx.lineStyle(2.5, warnColor, 0.88);
         z.gfx.strokeCircle(z.x, z.y, z.radius);
         z.gfx.fillStyle(warnColor, 0.18);
@@ -3778,7 +4512,7 @@ export class ArenaScene extends Phaser.Scene {
           for (const e of [...this.enemies]) {
             if (!e.alive) continue;
             if (Phaser.Math.Distance.Between(z.x, z.y, e.x, e.y) <= z.radius + e.def.radius) {
-              this.damageEnemy(e, z.damage, true, 165, Math.atan2(e.y - z.y, e.x - z.x));
+              this.damageEnemy(e, z.damage, true, 165, Math.atan2(e.y - z.y, e.x - z.x), false, z.sourceKey);
             }
           }
         } else if (z.kind === 'player_trap') {
@@ -3788,7 +4522,7 @@ export class ArenaScene extends Phaser.Scene {
           for (const e of [...this.enemies]) {
             if (!e.alive) continue;
             if (Phaser.Math.Distance.Between(z.x, z.y, e.x, e.y) <= z.radius + e.def.radius) {
-              this.damageEnemy(e, z.damage, true, 180, Math.atan2(e.y - z.y, e.x - z.x));
+              this.damageEnemy(e, z.damage, true, 180, Math.atan2(e.y - z.y, e.x - z.x), false, z.sourceKey);
             }
           }
         } else if (z.kind === 'enemy_slam' || z.kind === 'hazard_lava') {
@@ -3814,7 +4548,40 @@ export class ArenaScene extends Phaser.Scene {
           for (const e of [...this.enemies]) {
             if (!e.alive) continue;
             if (Phaser.Math.Distance.Between(z.x, z.y, e.x, e.y) <= z.radius * 0.85 + e.def.radius) {
-              this.damageEnemy(e, Math.max(5, Math.round(z.damage * 0.24)), false, 0, 0, true);
+              this.damageEnemy(e, Math.max(5, Math.round(z.damage * 0.24)), false, 0, 0, true, z.sourceKey);
+            }
+          }
+        }
+      } else if (z.kind === 'player_acid') {
+        z.gfx.fillStyle(0x7aff3d, 0.2);
+        z.gfx.fillCircle(z.x, z.y, z.radius);
+        z.gfx.lineStyle(2, 0xa8ff66, 0.62);
+        z.gfx.strokeCircle(z.x, z.y, z.radius);
+        z.tickAccum += dt;
+        if (z.tickAccum >= 0.45) {
+          z.tickAccum -= 0.45;
+          for (const e of [...this.enemies]) {
+            if (!e.alive) continue;
+            if (Phaser.Math.Distance.Between(z.x, z.y, e.x, e.y) <= z.radius + e.def.radius) {
+              this.damageEnemy(e, z.damage, false, 0, 0, true, z.sourceKey);
+            }
+          }
+        }
+      } else if (z.kind === 'player_sanctuary') {
+        z.gfx.fillStyle(0xffe570, 0.16);
+        z.gfx.fillCircle(z.x, z.y, z.radius);
+        z.gfx.lineStyle(2.6, 0xfff099, 0.8);
+        z.gfx.strokeCircle(z.x, z.y, z.radius);
+        z.tickAccum += dt;
+        if (z.tickAccum >= 0.5) {
+          z.tickAccum -= 0.5;
+          if (Phaser.Math.Distance.Between(z.x, z.y, this.playerX, this.playerY) <= z.radius) {
+            this.healPlayer(Math.max(4, Math.round(this.effStats!.maxHp * 0.05)), false);
+          }
+          for (const e of [...this.enemies]) {
+            if (!e.alive) continue;
+            if (Phaser.Math.Distance.Between(z.x, z.y, e.x, e.y) <= z.radius + e.def.radius) {
+              this.damageEnemy(e, Math.round(z.damage * 0.48), false, 45, Math.atan2(e.y - z.y, e.x - z.x), true, z.sourceKey);
             }
           }
         }
@@ -3880,7 +4647,6 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private spawnPickup(kind: 'xp' | 'gold' | 'heart' | 'mana' | 'chest', x: number, y: number, value: number): void {
-    // If ground pickups exceed cap, merge value into an existing pickup of the same kind so ZERO loot is lost and FPS stays 120!
     if (kind !== 'chest' && this.pickups.length >= MAX_GROUND_PICKUPS) {
       const existing = this.pickups.find((p) => p.alive && p.kind === kind);
       if (existing) {
@@ -3890,59 +4656,50 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     const key =
-      kind === 'xp'
-        ? 'pickup_xp'
-        : kind === 'gold'
-        ? 'pickup_gold'
-        : kind === 'mana'
-        ? 'pickup_mana'
-        : kind === 'heart'
-        ? 'pickup_heart'
-        : 'pickup_chest';
-    const sprite = this.add.image(x, y, key).setDepth(15).setScale(kind === 'chest' ? 0.95 : 0.85);
-    this.pickups.push({
-      alive: true,
-      kind,
-      x,
-      y,
-      value,
-      sprite,
-      magnetized: false,
-      bobOffset: Math.random() * Math.PI * 2
-    });
+      kind === 'xp' ? 'pickup_xp' : kind === 'gold' ? 'pickup_gold' : kind === 'mana' ? 'pickup_mana' : kind === 'heart' ? 'pickup_heart' : 'pickup_chest';
+    const sprite = this.add.image(x, y, key).setDepth(15).setScale(kind === 'chest' ? 0.96 : 0.86);
+    this.pickups.push({ alive: true, kind, x, y, value, sprite, magnetized: false, bobOffset: Math.random() * Math.PI * 2 });
   }
 
-  private updatePickups(dt: number, magnetAll: boolean): void {
+  private updatePickups(dt: number): void {
     const state = this.runState!;
     const stats = this.effStats!;
     const now = this.time.now / 260;
+    const urgent = !this.isCurrentWaveBoss(state) && this.waveTimeLeft <= 5.0;
 
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
       if (!p || !p.alive) continue;
 
       const dist = Phaser.Math.Distance.Between(p.x, p.y, this.playerX, this.playerY);
-      if (magnetAll || dist <= stats.pickupRange) {
+      if (dist <= stats.pickupRange) {
         p.magnetized = true;
       }
 
       if (p.magnetized) {
-        const pullSpeed = magnetAll ? 780 : 520;
         const a = Math.atan2(this.playerY - p.y, this.playerX - p.x);
-        p.x += Math.cos(a) * pullSpeed * dt;
-        p.y += Math.sin(a) * pullSpeed * dt;
+        p.x += Math.cos(a) * 560 * dt;
+        p.y += Math.sin(a) * 560 * dt;
       }
 
-      p.sprite.setPosition(p.x, p.y + Math.sin(now + p.bobOffset) * 2.6);
+      p.sprite.setPosition(p.x, p.y + Math.sin(now + p.bobOffset) * 2.8);
+      if (urgent && (p.kind === 'gold' || p.kind === 'chest' || p.kind === 'xp')) {
+        const blink = 0.72 + Math.sin(this.time.now / 70) * 0.28;
+        p.sprite.setAlpha(blink);
+      } else {
+        p.sprite.setAlpha(1);
+      }
 
       if (dist <= 28) {
         if (p.kind === 'xp') {
           sound.pickupXp();
+          this.waveXpCollected += p.value;
+          state.totalXpCollected += p.value;
           const leveled = grantXp(state, p.value);
           if (leveled) {
             sound.levelUp();
             this.spawnRingEffect(this.playerX, this.playerY, 105, 0x5be3ff, 0.34);
-            this.spawnFloatingText(this.playerX, this.playerY - 38, `⬆️ 升级！Lv.${state.level}`, '#63e8ff', 18, true);
+            this.spawnFloatingText(this.playerX, this.playerY - 38, `⬆️ ${t('升级！', 'LEVEL UP!')} Lv.${state.level}`, '#63e8ff', 18, true);
           }
         } else if (p.kind === 'gold') {
           sound.pickupGold();
@@ -3951,6 +4708,7 @@ export class ArenaScene extends Phaser.Scene {
           const total = p.value + luckBonus + comboBonus;
           state.gold += total;
           state.totalGoldEarned += total;
+          this.waveGoldCollected += total;
         } else if (p.kind === 'mana') {
           sound.pickupMana();
           state.mp = Math.min(stats.maxMp, state.mp + p.value);
@@ -3958,12 +4716,12 @@ export class ArenaScene extends Phaser.Scene {
         } else if (p.kind === 'heart') {
           sound.pickupGold();
           const heal = Math.round(stats.maxHp * 0.14);
-          state.hp = Math.min(stats.maxHp, state.hp + heal);
-          this.spawnFloatingText(this.playerX, this.playerY - 26, `+${heal} HP`, '#61ff8e', 14, true);
+          this.healPlayer(heal, true, `+${heal} HP`);
         } else if (p.kind === 'chest') {
           sound.levelUp();
           state.pendingChestBonuses += 1;
-          this.spawnFloatingText(this.playerX, this.playerY - 36, '🎁 获得黄金秘宝箱！', '#ffd54a', 18, true);
+          this.waveChestsCollected += 1;
+          this.spawnFloatingText(this.playerX, this.playerY - 36, t('🎁 获得黄金秘宝箱！', '🎁 Golden Chest!'), '#ffd54a', 18, true);
         }
 
         p.alive = false;
@@ -3973,10 +4731,15 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * V5 BROTATO-STYLE WAVE END:
+   * Uncollected Gold, XP, and Chests DO NOT vacuum automatically — they dissipate and are recorded
+   * in `state.lastWaveReport` so the player sees exact Earned vs Lost loot!
+   */
   private beginWaveClear(victory: boolean): void {
     this.endingWave = true;
     this.waveVictory = victory;
-    this.endWaveDelay = 0.9;
+    this.endWaveDelay = 0.95;
     this.input.keyboard?.resetKeys();
     sound.waveClear();
 
@@ -3996,6 +4759,13 @@ export class ArenaScene extends Phaser.Scene {
     this.chakrams.forEach((c) => c.sprite.destroy());
     this.chakrams = [];
 
+    this.allies.forEach((a) => {
+      a.alive = false;
+      a.sprite.destroy();
+      a.shadow.destroy();
+    });
+    this.allies = [];
+
     this.zones.forEach((z) => {
       z.alive = false;
       z.gfx.destroy();
@@ -4008,6 +4778,20 @@ export class ArenaScene extends Phaser.Scene {
     }
     this.shrines = [];
 
+    if (this.cursedSeal) {
+      this.cursedSeal.sprite.destroy();
+      this.cursedSeal.gfx.destroy();
+      this.cursedSeal.label.destroy();
+      this.cursedSeal = null;
+    }
+
+    if (this.alchemist) {
+      this.alchemist.sprite.destroy();
+      this.alchemist.gfx.destroy();
+      this.alchemist.label.destroy();
+      this.alchemist = null;
+    }
+
     this.interactables.forEach((obj) => {
       obj.alive = false;
       obj.sprite.destroy();
@@ -4016,16 +4800,80 @@ export class ArenaScene extends Phaser.Scene {
     });
     this.interactables = [];
 
+    // Tally uncollected loot losses & dissipate pickups!
+    let goldLost = 0;
+    let xpLost = 0;
+    let chestsLost = 0;
+
+    for (const p of this.pickups) {
+      if (!p.alive) continue;
+      if (p.kind === 'gold') goldLost += p.value;
+      else if (p.kind === 'xp') xpLost += p.value;
+      else if (p.kind === 'chest') chestsLost += 1;
+      this.spawnDeathBurst(p.x, p.y, p.kind === 'gold' || p.kind === 'chest' ? 0xff9f40 : 0x64748b, 3);
+      p.alive = false;
+      p.sprite.destroy();
+    }
+    this.pickups = [];
+
+    let goldInterest = 0;
+    let bankedToBag = 0;
     if (this.runState) {
+      this.runState.totalGoldLost += goldLost;
+      this.runState.totalXpLost += xpLost;
+
       const greedStacks = hasRelicSpecial(this.runState, 'gold_interest');
       if (greedStacks > 0) {
-        const interest = Math.min(40 * greedStacks, Math.floor(this.runState.gold * 0.15 * greedStacks));
-        if (interest > 0) {
-          this.runState.gold += interest;
-          this.runState.totalGoldEarned += interest;
-          this.spawnFloatingText(this.playerX, this.playerY - 42, `魔戒利息 +${interest} 金币`, '#ffd54a', 16, true);
+        goldInterest = Math.min(40 * greedStacks, Math.floor(this.runState.gold * 0.15 * greedStacks));
+        if (goldInterest > 0) {
+          this.runState.gold += goldInterest;
+          this.runState.totalGoldEarned += goldInterest;
+          this.spawnFloatingText(this.playerX, this.playerY - 42, t(`魔戒利息 +${goldInterest} 金币`, `Interest +${goldInterest}g`), '#ffd54a', 16, true);
         }
       }
+
+      // Scavenger's Bag relic banks 55% of lost gold for next wave!
+      const bagStacks = hasRelicSpecial(this.runState, 'scavenger_bag');
+      if (bagStacks > 0 && goldLost > 0) {
+        bankedToBag = Math.round(goldLost * Math.min(0.85, 0.55 * bagStacks));
+        this.runState.bankedScavengerGold += bankedToBag;
+      }
+
+      const totalGot = this.waveGoldCollected + this.waveXpCollected;
+      const totalAll = totalGot + goldLost + xpLost;
+      const pickupRatePct = totalAll > 0 ? Math.round((totalGot / totalAll) * 100) : 100;
+      if (pickupRatePct >= 95 && totalGot > 0) {
+        this.runState.hadPerfectPickupWave = true;
+      }
+
+      this.runState.lastWaveReport = {
+        wave: this.runState.wave,
+        goldCollected: this.waveGoldCollected,
+        goldInterest,
+        goldBankedFromBag: bankedToBag,
+        goldLost,
+        xpCollected: this.waveXpCollected,
+        xpLost,
+        chestsCollected: this.waveChestsCollected,
+        chestsLost,
+        pickupRatePct
+      };
+
+      // Every 5 waves (before shop), offer an Abyss Black Market Pact!
+      if (!victory && this.runState.wave % 5 === 0) {
+        this.runState.pendingPactEvent = true;
+      }
+    }
+
+    if (goldLost > 0 || xpLost > 0) {
+      this.spawnFloatingText(
+        this.playerX,
+        this.playerY - 62,
+        t(`未拾取损失 -${goldLost}金 / -${xpLost}经验`, `Lost -${goldLost}g / -${xpLost} XP`),
+        '#ff758a',
+        15,
+        true
+      );
     }
 
     this.showBanner(
@@ -4036,13 +4884,9 @@ export class ArenaScene extends Phaser.Scene {
     );
   }
 
-  // =========================================================
-  // ZERO-ALLOCATION PURE-DATA VFX & POOLED FLOATING TEXTS
-  // =========================================================
   private updatePooledVfxAndTexts(dt: number): void {
     const g = this.fxGfx;
 
-    // 1. Expanding Rings
     for (let i = this.vfxRings.length - 1; i >= 0; i--) {
       const r = this.vfxRings[i];
       r.elapsed += dt;
@@ -4050,17 +4894,16 @@ export class ArenaScene extends Phaser.Scene {
         this.vfxRings.splice(i, 1);
         continue;
       }
-      const t = r.elapsed / r.duration;
-      const ease = 1 - Math.pow(1 - t, 3);
+      const frac = r.elapsed / r.duration;
+      const ease = 1 - Math.pow(1 - frac, 3);
       const rad = 10 + (r.maxRadius - 10) * ease;
-      const alpha = 1 - t;
+      const alpha = 1 - frac;
       g.fillStyle(r.color, 0.2 * alpha);
       g.fillCircle(r.x, r.y, rad);
       g.lineStyle(3.2, r.color, 0.9 * alpha);
       g.strokeCircle(r.x, r.y, rad);
     }
 
-    // 2. Crescent Arc Slashes
     for (let i = this.vfxArcs.length - 1; i >= 0; i--) {
       const a = this.vfxArcs[i];
       a.elapsed += dt;
@@ -4079,7 +4922,6 @@ export class ArenaScene extends Phaser.Scene {
       g.strokePath();
     }
 
-    // 3. Thrust / Lance / Chain Lines
     for (let i = this.vfxLines.length - 1; i >= 0; i--) {
       const l = this.vfxLines[i];
       l.elapsed += dt;
@@ -4094,7 +4936,6 @@ export class ArenaScene extends Phaser.Scene {
       g.lineBetween(l.x1, l.y1, l.x2, l.y2);
     }
 
-    // 4. Chain Lightning Bolts
     for (let i = this.vfxBolts.length - 1; i >= 0; i--) {
       const b = this.vfxBolts[i];
       b.elapsed += dt;
@@ -4116,7 +4957,6 @@ export class ArenaScene extends Phaser.Scene {
       g.strokePath();
     }
 
-    // 5. Death Particles & Dash Afterimages
     for (let i = this.vfxParticles.length - 1; i >= 0; i--) {
       const p = this.vfxParticles[i];
       p.elapsed += dt;
@@ -4126,12 +4966,11 @@ export class ArenaScene extends Phaser.Scene {
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      const t = p.elapsed / p.duration;
-      g.fillStyle(p.color, 0.9 * (1 - t));
-      g.fillCircle(p.x, p.y, p.size * (1 - t * 0.65));
+      const frac = p.elapsed / p.duration;
+      g.fillStyle(p.color, 0.9 * (1 - frac));
+      g.fillCircle(p.x, p.y, p.size * (1 - frac * 0.65));
     }
 
-    // 6. Pooled Floating Damage / Heal Texts
     for (const ft of this.textPool) {
       if (!ft.inUse) continue;
       ft.elapsed += dt;
@@ -4140,9 +4979,9 @@ export class ArenaScene extends Phaser.Scene {
         ft.obj.setVisible(false);
         continue;
       }
-      const t = ft.elapsed / ft.duration;
-      ft.obj.setPosition(ft.x, ft.y - t * 32);
-      ft.obj.setAlpha(1 - t * t);
+      const frac = ft.elapsed / ft.duration;
+      ft.obj.setPosition(ft.x, ft.y - frac * 32);
+      ft.obj.setAlpha(1 - frac * frac);
     }
   }
 
@@ -4177,30 +5016,16 @@ export class ArenaScene extends Phaser.Scene {
       const a = Math.random() * Math.PI * 2;
       const spd = 70 + Math.random() * 140;
       this.vfxParticles.push({
-        x,
-        y,
-        vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd,
-        size: 3.5 + Math.random() * 2,
-        color,
-        elapsed: 0,
-        duration: 0.28 + Math.random() * 0.12
+        x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        size: 3.5 + Math.random() * 2, color, elapsed: 0, duration: 0.28 + Math.random() * 0.12
       });
     }
   }
 
-  private spawnFloatingText(
-    x: number,
-    y: number,
-    text: string,
-    color: string,
-    fontSize: number,
-    highPriority = false
-  ): void {
+  private spawnFloatingText(x: number, y: number, text: string, color: string, fontSize: number, highPriority = false): void {
     let slot = this.textPool.find((s) => !s.inUse);
     if (!slot) {
       if (!highPriority) return;
-      // Recycle oldest active slot for high-priority crits/skills/heals
       slot = this.textPool.reduce((best, cur) => (cur.elapsed > best.elapsed ? cur : best), this.textPool[0]);
     }
     slot.inUse = true;
@@ -4233,6 +5058,21 @@ export class ArenaScene extends Phaser.Scene {
     return best;
   }
 
+  private findPriorityBossOrNearest(x: number, y: number, maxRange: number): EnemyEntity | null {
+    let bestHigh: EnemyEntity | null = null;
+    let bestHighD = maxRange;
+    for (const e of this.enemies) {
+      if (!e.alive || e.hp <= 0) continue;
+      if (e.def.role !== 'boss' && e.def.role !== 'elite' && e.def.role !== 'goblin_loot') continue;
+      const d = Phaser.Math.Distance.Between(x, y, e.x, e.y) - e.def.radius;
+      if (d <= bestHighD) {
+        bestHighD = d;
+        bestHigh = e;
+      }
+    }
+    return bestHigh ?? this.findNearestEnemy(x, y, maxRange);
+  }
+
   private drawOffscreenObjectivePointers(): void {
     const cam = this.cameras.main;
     const view = cam.worldView;
@@ -4250,6 +5090,12 @@ export class ArenaScene extends Phaser.Scene {
     for (const s of this.shrines) {
       if (!s.claimed) targets.push({ x: s.x, y: s.y, color: 0x63f5ff });
     }
+    if (this.cursedSeal && this.cursedSeal.state !== 'done') {
+      targets.push({ x: this.cursedSeal.x, y: this.cursedSeal.y, color: 0xff4d6d });
+    }
+    if (this.alchemist && !this.alchemist.used) {
+      targets.push({ x: this.alchemist.x, y: this.alchemist.y, color: 0x5effa1 });
+    }
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (e.def.role === 'goblin_loot') targets.push({ x: e.x, y: e.y, color: 0xffe047 });
@@ -4259,21 +5105,19 @@ export class ArenaScene extends Phaser.Scene {
       if (p.alive && p.kind === 'chest') targets.push({ x: p.x, y: p.y, color: 0xffcf40 });
     }
 
-    for (const t of targets) {
-      if (t.x >= view.x + 28 && t.x <= view.right - 28 && t.y >= view.y + 28 && t.y <= view.bottom - 28) {
-        continue;
-      }
-      const angle = Math.atan2(t.y - this.playerY, t.x - this.playerX);
-      const ix = Phaser.Math.Clamp(t.x, minX, maxX);
-      const iy = Phaser.Math.Clamp(t.y, minY, maxY);
+    for (const tg of targets) {
+      if (tg.x >= view.x + 28 && tg.x <= view.right - 28 && tg.y >= view.y + 28 && tg.y <= view.bottom - 28) continue;
+      const angle = Math.atan2(tg.y - this.playerY, tg.x - this.playerX);
+      const ix = Phaser.Math.Clamp(tg.x, minX, maxX);
+      const iy = Phaser.Math.Clamp(tg.y, minY, maxY);
       const sz = 11 * pulse;
 
       g.fillStyle(0x090b12, 0.82);
       g.fillCircle(ix, iy, sz + 5);
-      g.lineStyle(2.2, t.color, 0.95);
+      g.lineStyle(2.2, tg.color, 0.95);
       g.strokeCircle(ix, iy, sz + 5);
 
-      g.fillStyle(t.color, 1);
+      g.fillStyle(tg.color, 1);
       g.beginPath();
       g.moveTo(ix + Math.cos(angle) * sz, iy + Math.sin(angle) * sz);
       g.lineTo(ix + Math.cos(angle + 2.35) * (sz * 0.8), iy + Math.sin(angle + 2.35) * (sz * 0.8));
@@ -4301,8 +5145,8 @@ export class ArenaScene extends Phaser.Scene {
     const dx = x2 - x1;
     const dy = y2 - y1;
     const lenSq = dx * dx + dy * dy || 1;
-    const t = Phaser.Math.Clamp(((px - x1) * dx + (py - y1) * dy) / lenSq, 0, 1);
-    return Phaser.Math.Distance.Between(px, py, x1 + t * dx, y1 + t * dy);
+    const frac = Phaser.Math.Clamp(((px - x1) * dx + (py - y1) * dy) / lenSq, 0, 1);
+    return Phaser.Math.Distance.Between(px, py, x1 + frac * dx, y1 + frac * dy);
   }
 
   private showBanner(text: string, duration: number): void {
@@ -4320,7 +5164,13 @@ export class ArenaScene extends Phaser.Scene {
       this.enemies.find((e) => e.alive && e.def.role === 'elite') ??
       this.enemies.find((e) => e.alive && e.def.role === 'goblin_loot');
 
-    const ultActiveLeft = Math.max(this.paladinSwordsTimer, this.rangerVolleyTimer, this.bloodMoonTimer);
+    const ultActiveLeft = Math.max(
+      this.paladinSwordsTimer,
+      this.rangerVolleyTimer,
+      this.bloodMoonTimer,
+      this.undyingTimer,
+      this.turretOverdriveTimer
+    );
 
     const waveEventNames: Record<WaveEventId, string | undefined> = {
       none: undefined,
@@ -4331,39 +5181,45 @@ export class ArenaScene extends Phaser.Scene {
     };
 
     const blips: RadarBlip[] = [];
-    for (const p of this.pillars) {
-      blips.push({ x: p.x, y: p.y, kind: 'pillar' });
-    }
-    for (const wp of this.windPads) {
-      if (wp.cooldown <= 0) blips.push({ x: wp.x, y: wp.y, kind: 'wind' });
-    }
-    for (const s of this.shrines) {
-      if (!s.claimed) blips.push({ x: s.x, y: s.y, kind: 'shrine' });
-    }
-    for (const obj of this.interactables) {
-      if (obj.alive) blips.push({ x: obj.x, y: obj.y, kind: obj.kind });
-    }
+    for (const p of this.pillars) blips.push({ x: p.x, y: p.y, kind: 'pillar' });
+    for (const wp of this.windPads) if (wp.cooldown <= 0) blips.push({ x: wp.x, y: wp.y, kind: 'wind' });
+    for (const s of this.shrines) if (!s.claimed) blips.push({ x: s.x, y: s.y, kind: 'shrine' });
+    if (this.cursedSeal && this.cursedSeal.state !== 'done') blips.push({ x: this.cursedSeal.x, y: this.cursedSeal.y, kind: 'seal' });
+    if (this.alchemist && !this.alchemist.used) blips.push({ x: this.alchemist.x, y: this.alchemist.y, kind: 'alchemist' });
+    for (const obj of this.interactables) if (obj.alive) blips.push({ x: obj.x, y: obj.y, kind: obj.kind });
+    for (const a of this.allies) if (a.alive) blips.push({ x: a.x, y: a.y, kind: 'ally' });
+
+    let uncollectedGold = 0;
+    let uncollectedChests = 0;
+    let goldBlipCount = 0;
     for (const pk of this.pickups) {
-      if (pk.alive && pk.kind === 'chest') blips.push({ x: pk.x, y: pk.y, kind: 'chest' });
+      if (!pk.alive) continue;
+      if (pk.kind === 'chest') {
+        uncollectedChests += 1;
+        blips.push({ x: pk.x, y: pk.y, kind: 'chest' });
+      } else if (pk.kind === 'gold') {
+        uncollectedGold += pk.value;
+        if (goldBlipCount < 45) {
+          goldBlipCount += 1;
+          blips.push({ x: pk.x, y: pk.y, kind: 'gold' });
+        }
+      }
     }
+
     for (const e of this.enemies) {
       if (!e.alive) continue;
       const kind: RadarBlip['kind'] =
-        e.def.role === 'boss'
-          ? 'boss'
-          : e.def.role === 'elite'
-          ? 'elite'
-          : e.def.role === 'goblin_loot'
-          ? 'goblin'
-          : 'enemy';
+        e.def.role === 'boss' ? 'boss' : e.def.role === 'elite' ? 'elite' : e.def.role === 'goblin_loot' ? 'goblin' : 'enemy';
       blips.push({ x: e.x, y: e.y, kind });
     }
 
     const effMpRegen = Number((this.effStats.mpRegen + (this.waveEvent === 'mana_storm' ? 4 : 0)).toFixed(1));
+    const isBoss = this.isCurrentWaveBoss(this.runState);
 
     this.callbacks?.onHudUpdate({
       hp: Math.ceil(this.runState.hp),
       maxHp: this.effStats.maxHp,
+      shield: Math.ceil(this.runState.shield),
       mp: Math.floor(this.runState.mp),
       maxMp: this.effStats.maxMp,
       mpRegen: effMpRegen,
@@ -4374,8 +5230,13 @@ export class ArenaScene extends Phaser.Scene {
       gold: this.runState.gold,
       wave: this.runState.wave,
       totalWaves: this.runState.totalWaves,
+      isEndless: this.runState.isEndless,
       waveTimeLeft: Math.max(0, Math.ceil(this.waveTimeLeft)),
-      isBossWave: this.runState.wave >= this.runState.totalWaves,
+      isBossWave: isBoss,
+      isFinalFiveSec: !isBoss && this.waveTimeLeft <= 5.0 && this.waveTimeLeft > 0,
+      lowHpWarning: this.runState.hp / Math.max(1, this.effStats.maxHp) <= 0.28,
+      uncollectedGold,
+      uncollectedChests,
       difficultyName: diff.name,
       difficultyColor: diff.color,
       waveEventLabel: waveEventNames[this.waveEvent],
@@ -4400,9 +5261,7 @@ export class ArenaScene extends Phaser.Scene {
             const le = locEnemy(bossOrElite.def);
             return {
               name: le.name,
-              title: bossOrElite.enraged
-                ? `💢 ${t('狂暴', 'ENRAGED')} · ${le.title ?? ''}`
-                : le.title ?? '',
+              title: bossOrElite.enraged ? `💢 ${t('狂暴', 'ENRAGED')} · ${le.title ?? ''}` : le.title ?? '',
               hp: Math.max(0, Math.ceil(bossOrElite.hp)),
               maxHp: bossOrElite.maxHp,
               isBoss: bossOrElite.def.role === 'boss'

@@ -25,7 +25,7 @@ export const HEROES: HeroDef[] = [
       armor: 5,
       hpRegen: 0.8,
       meleeDamage: 4,
-      moveSpeed: -8
+      moveSpeed: -6
     },
     specialTrait: 'paladin_thorns'
   },
@@ -67,7 +67,7 @@ export const HEROES: HeroDef[] = [
     accentColor: '#4be892',
     description: '身手矫健的丛林猎魔游侠，依靠高速走位与漫天追踪箭雨风筝强敌。',
     passiveName: '疾风箭意',
-    passiveDesc: '移速 +28，攻速 +18%，远程伤害 +5，暴击率 +9%，拾取范围 +30。',
+    passiveDesc: '移速 +28，攻速 +18%，远程伤害 +5，暴击率 +9%，拾取范围 +35。',
     skillName: '疾风幻步',
     skillDesc: '向移动方向无敌翻滚突进，并在沿途布设 3 枚爆裂猎魔雷箭。',
     skillCooldown: 6.2,
@@ -85,7 +85,7 @@ export const HEROES: HeroDef[] = [
       attackSpeedPct: 18,
       rangedDamage: 5,
       critChance: 9,
-      pickupRange: 30
+      pickupRange: 35
     },
     specialTrait: 'ranger_haste'
   },
@@ -119,6 +119,119 @@ export const HEROES: HeroDef[] = [
       attackSpeedPct: 10
     },
     specialTrait: 'assassin_crit'
+  },
+  {
+    id: 'necromancer',
+    name: '死灵法师 · 莫尔加斯',
+    title: '冥骸主宰',
+    spriteKey: 'hero_necromancer',
+    accentColor: '#7df5a8',
+    description: '操控亡魂大军的冥界死灵术士，击杀敌群不断唤起自爆幽魂扑杀敌人。',
+    passiveName: '灵魂收割',
+    passiveDesc: '击杀敌人有 24% 概率唤起追踪幽魂自爆轰击周围敌人，法伤 +5，法力 +25。',
+    skillName: '暗影尸爆术',
+    skillDesc: '引爆场上所有随从与周围死气，爆发多道冥火冲击波并回复法力！',
+    skillCooldown: 7.8,
+    skillManaCost: 26,
+    ultName: '亡灵天灾军团',
+    ultDesc: '瞬间召唤 7 名精锐冥火骨卫全图扑杀强敌并在接触时剧烈自爆！',
+    ultCooldown: 16.5,
+    ultManaCost: 62,
+    startWeaponId: 'bone_staff',
+    baseStatMods: {
+      maxHp: -8,
+      maxMp: 25,
+      mpRegen: 1.8,
+      magicDamage: 5,
+      cooldownReduction: 10,
+      pickupRange: 25
+    },
+    specialTrait: 'necro_summon'
+  },
+  {
+    id: 'berserker',
+    name: '狂战士 · 格罗姆',
+    title: '裂血战魂',
+    spriteKey: 'hero_berserker',
+    accentColor: '#ff5c42',
+    description: '以伤换命的铁血狂战，生命越低攻速与破坏力越疯狂，残血反杀之王。',
+    passiveName: '血怒狂涌',
+    passiveDesc: '每损失 1% 生命值，实时获得 +0.85% 攻击速度与 +0.75% 全伤害加成！',
+    skillName: '血怒裂地斩',
+    skillDesc: '向前猛跃砸出猩红震波，击退重伤周围敌人并立刻吸取生命值。',
+    skillCooldown: 7.0,
+    skillManaCost: 24,
+    ultName: '不灭狂化',
+    ultDesc: '5 秒内进入不死狂怒：生命不会低于 1 点，吸血翻倍、移速与攻速暴涨！',
+    ultCooldown: 18,
+    ultManaCost: 58,
+    startWeaponId: 'blood_axe',
+    baseStatMods: {
+      maxHp: 30,
+      armor: 2,
+      meleeDamage: 6,
+      lifesteal: 6,
+      moveSpeed: 10
+    },
+    specialTrait: 'berserker_rage'
+  },
+  {
+    id: 'artificer',
+    name: '机械工匠 · 托比',
+    title: '符文炮师',
+    spriteKey: 'hero_artificer',
+    accentColor: '#58d8ff',
+    description: '精通魔导火炮与自动炮台的矮人宗师，以密集阵地火力构筑钢铁防线。',
+    passiveName: '魔导工程学',
+    passiveDesc: '炮台继承 100% 远程与全伤害加成；护甲 +4，拾取范围 +30，幸运 +10。',
+    skillName: '部署符文炮台',
+    skillDesc: '在脚下架设 1 座自动索敌速射炮台持续 16 秒（场上最多共存 3 座）。',
+    skillCooldown: 6.5,
+    skillManaCost: 24,
+    ultName: '超载激光矩阵',
+    ultDesc: '所有炮台进入 5 秒超载狂射，同时在脚下立刻空投 2 座高能重炮！',
+    ultCooldown: 16.5,
+    ultManaCost: 60,
+    startWeaponId: 'arcane_gatling',
+    baseStatMods: {
+      maxHp: 10,
+      maxMp: 20,
+      mpRegen: 1.4,
+      armor: 4,
+      rangedDamage: 4,
+      pickupRange: 30,
+      luck: 10
+    },
+    specialTrait: 'artificer_turret'
+  },
+  {
+    id: 'seraph',
+    name: '炽天使 · 塞拉菲娜',
+    title: '圣域光翼',
+    spriteKey: 'hero_seraph',
+    accentColor: '#ffe375',
+    description: '沐浴天界金辉的圣光炽天使，将溢出治疗化为坚不可摧的圣光护盾。',
+    passiveName: '圣辉护盾',
+    passiveDesc: '生命再生 +2.5/秒，溢出治疗转化为最高 45% 最大生命的吸收护盾！',
+    skillName: '圣域洗礼阵',
+    skillDesc: '在脚下展开 4 秒神圣领域：持续恢复生命/护盾并灼烧圈内一切敌魔！',
+    skillCooldown: 8.5,
+    skillManaCost: 28,
+    ultName: '天使圣裁降临',
+    ultDesc: '瞬间补满圣光护盾，并召唤 12 道追踪圣裁光柱轰击全场敌人！',
+    ultCooldown: 17,
+    ultManaCost: 66,
+    startWeaponId: 'holy_greatsword',
+    baseStatMods: {
+      maxHp: 14,
+      hpRegen: 2.5,
+      maxMp: 25,
+      mpRegen: 1.6,
+      armor: 3,
+      magicDamage: 4,
+      meleeDamage: 3
+    },
+    specialTrait: 'seraph_shield'
   }
 ];
 

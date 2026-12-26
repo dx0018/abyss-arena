@@ -124,9 +124,31 @@ export const RELICS: RelicDef[] = [
     tier: 2,
     price: 36,
     description: '受诅咒的财富之戒，经济雪球滚得飞快。',
-    statMods: { luck: 16, pickupRange: 45 },
+    statMods: { luck: 14, pickupRange: 40 },
     special: 'gold_interest',
     specialDesc: '每波结束时额外获得当前持有金币 15% 的利息（上限 +40 金币）。'
+  },
+  {
+    id: 'scavenger_bag',
+    name: '拾荒者魔囊',
+    spriteKey: 'relic_clover',
+    tier: 2,
+    price: 34,
+    description: '深渊拾荒者的百宝袋，极大缓解未拾取掉落物的经济损失！',
+    statMods: { pickupRange: 55, moveSpeed: 14 },
+    special: 'scavenger_bag',
+    specialDesc: '每波结束未拾取而损失金币的 55% 将存入下波赏金袋，下波击杀怪物双倍返还！'
+  },
+  {
+    id: 'overclock_core',
+    name: '魔导超频核心',
+    spriteKey: 'relic_crystal',
+    tier: 3,
+    price: 56,
+    description: '专为召唤流与机械炮台打造的超频能量核。',
+    statMods: { cooldownReduction: 14, attackSpeedPct: 14, magicDamage: 6 },
+    special: 'summon_overclock',
+    specialDesc: '所有炮台、图腾与召唤幽魂伤害额外提高 +40%，攻击频率提升！'
   },
   {
     id: 'frost_heart',

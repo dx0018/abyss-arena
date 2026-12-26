@@ -16,7 +16,7 @@ const BLUEPRINTS: UpgradeBlueprint[] = [
     desc: '提升最大生命值，并立刻回复等量生命',
     icon: '❤️',
     unit: '',
-    valuesByTier: { 1: 14, 2: 24, 3: 38, 4: 56 }
+    valuesByTier: { 1: 14, 2: 24, 3: 38, 4: 58 }
   },
   {
     statKey: 'maxMp',
@@ -93,7 +93,7 @@ const BLUEPRINTS: UpgradeBlueprint[] = [
   {
     statKey: 'moveSpeed',
     label: '疾风步伐',
-    desc: '提高移动速度，轻松走位躲避弹幕与红圈',
+    desc: '提高移动速度，轻松走位躲避弹幕并抢收掉落物',
     icon: '💨',
     unit: '',
     valuesByTier: { 1: 16, 2: 26, 3: 40, 4: 56 }
@@ -105,6 +105,14 @@ const BLUEPRINTS: UpgradeBlueprint[] = [
     icon: '🌀',
     unit: '%',
     valuesByTier: { 1: 10, 2: 18, 3: 30, 4: 44 }
+  },
+  {
+    statKey: 'pickupRange',
+    label: '磁能收集',
+    desc: '大幅扩大金币与经验宝石吸取半径，减少波次未拾取损失',
+    icon: '🧲',
+    unit: '',
+    valuesByTier: { 1: 24, 2: 40, 3: 62, 4: 90 }
   },
   {
     statKey: 'meleeDamage',
@@ -141,7 +149,7 @@ const BLUEPRINTS: UpgradeBlueprint[] = [
   {
     statKey: 'cooldownReduction',
     label: '秘能涌动',
-    desc: '缩短主动技能 [Space] 与终极大招 [Q] 的冷却时间',
+    desc: '缩短主动技能 [Space]、闪避与大招 [Q] 的冷却时间',
     icon: '⏳',
     unit: '%',
     valuesByTier: { 1: 6, 2: 11, 3: 16, 4: 24 }
@@ -149,24 +157,82 @@ const BLUEPRINTS: UpgradeBlueprint[] = [
   {
     statKey: 'luck',
     label: '命运眷顾',
-    desc: '提高商店与升级出现高阶品质的概率与拾取半径',
+    desc: '提高高阶品质出现权重、暴击掉金与拾取半径',
     icon: '🍀',
     unit: '',
-    valuesByTier: { 1: 8, 2: 14, 3: 24, 4: 36 }
+    valuesByTier: { 1: 8, 2: 15, 3: 24, 4: 38 }
   }
 ];
 
-export function rollTier(wave: number, luck: number): Tier {
-  const luckBonus = Math.max(0, luck) * 0.0065;
-  const waveFactor = Math.min(1, (wave - 1) / 9);
-  const t4Chance = Math.min(0.35, Math.max(0, (wave >= 4 ? 0.04 + waveFactor * 0.15 : 0.015) + luckBonus * 0.65));
-  const t3Chance = Math.min(0.44, (wave >= 2 ? 0.14 + waveFactor * 0.22 : 0.07) + luckBonus);
-  const t2Chance = Math.min(0.56, 0.36 + waveFactor * 0.15 + luckBonus * 0.8);
+export interface TierOdds {
+  t1: number;
+  t2: number;
+  t3: number;
+  t4: number;
+  t3UnlockWave: number;
+  t4UnlockWave: number;
+}
 
+/**
+ * V5 Wave-Gated + Diminishing-Returns Luck Tier Probability Model (Brotato-inspired!)
+ * - T2 Rare unlocks from Wave 2 (tiny 4% chance on Wave 1 with Luck)
+ * - T3 Epic strictly unlocks from Wave 5 (or Wave 4 with 1.5% bonus if Luck >= 45)
+ * - T4 Legendary strictly unlocks from Wave 9 (or Wave 8 with 1.5% bonus if Luck >= 50)
+ */
+export function getTierOdds(wave: number, luck: number): TierOdds {
+  const safeLuck = Math.max(0, luck);
+  // Smooth diminishing-returns luck multiplier: luck=0 -> 1.0x, luck=30 -> 1.36x, luck=65 -> 1.57x, luck=130 -> 1.77x
+  const luckMult = 1 + (safeLuck / (safeLuck + 65)) * 1.15;
+
+  const t3UnlockWave = safeLuck >= 45 ? 4 : 5;
+  const t4UnlockWave = safeLuck >= 50 ? 8 : 9;
+
+  // Base T4 Legendary chance
+  let t4 = 0;
+  if (wave >= 9) {
+    const baseT4 = 0.035 + Math.min(12, wave - 9) * 0.017; // W9: 3.5%, W15: 13.7%, W20: 22.2%
+    t4 = Math.min(0.36, baseT4 * luckMult);
+  } else if (wave === 8 && safeLuck >= 50) {
+    t4 = 0.015;
+  }
+
+  // Base T3 Epic chance
+  let t3 = 0;
+  if (wave >= 5) {
+    const baseT3 = 0.08 + Math.min(14, wave - 5) * 0.022; // W5: 8%, W10: 19%, W15: 30%, W20: 38.8%
+    t3 = Math.min(0.42, baseT3 * luckMult);
+  } else if (wave === 4 && safeLuck >= 45) {
+    t3 = 0.02;
+  }
+
+  // Base T2 Rare chance
+  let t2 = 0;
+  if (wave === 1) {
+    t2 = Math.min(0.12, 0.04 * luckMult);
+  } else {
+    const baseT2 = Math.min(0.4, 0.14 + (wave - 2) * 0.048); // W2: 14%, W4: 23.6%, W8: 40%
+    t2 = Math.min(0.48, baseT2 * (1 + (luckMult - 1) * 0.65));
+  }
+
+  // Ensure sum <= 1 and T1 absorbs remainder
+  const highSum = t4 + t3 + t2;
+  if (highSum > 0.94) {
+    const scale = 0.94 / highSum;
+    t4 *= scale;
+    t3 *= scale;
+    t2 *= scale;
+  }
+  const t1 = Math.max(0.06, 1 - (t4 + t3 + t2));
+
+  return { t1, t2, t3, t4, t3UnlockWave, t4UnlockWave };
+}
+
+export function rollTier(wave: number, luck: number): Tier {
+  const odds = getTierOdds(wave, luck);
   const r = Math.random();
-  if (r < t4Chance) return 4;
-  if (r < t4Chance + t3Chance) return 3;
-  if (r < t4Chance + t3Chance + t2Chance) return 2;
+  if (r < odds.t4) return 4;
+  if (r < odds.t4 + odds.t3) return 3;
+  if (r < odds.t4 + odds.t3 + odds.t2) return 2;
   return 1;
 }
 

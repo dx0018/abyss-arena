@@ -2,6 +2,8 @@ export type Tier = 1 | 2 | 3 | 4;
 
 export type DifficultyId = 'normal' | 'nightmare' | 'hell';
 
+export type RunModeId = 'standard_10' | 'expedition_20';
+
 export interface DifficultyDef {
   id: DifficultyId;
   name: string;
@@ -17,7 +19,15 @@ export interface DifficultyDef {
 
 export type WeaponCategory = 'melee' | 'ranged' | 'magic';
 
-export type SynergyTag = 'melee' | 'ranged' | 'magic' | 'blade' | 'arcane' | 'shadow' | 'heavy';
+export type SynergyTag =
+  | 'melee'
+  | 'ranged'
+  | 'magic'
+  | 'blade'
+  | 'arcane'
+  | 'shadow'
+  | 'heavy'
+  | 'summon';
 
 export type WeaponBehavior =
   | 'sweep'
@@ -28,6 +38,9 @@ export type WeaponBehavior =
   | 'hammer'
   | 'katana'
   | 'flail'
+  | 'greatsword'
+  | 'claws'
+  | 'shield_bash'
   | 'arrow'
   | 'burst'
   | 'poison_dagger'
@@ -35,13 +48,18 @@ export type WeaponBehavior =
   | 'boomerang'
   | 'shuriken'
   | 'ballista'
+  | 'gatling'
+  | 'acid_cannon'
+  | 'sniper'
   | 'fireball'
   | 'lightning'
   | 'ice_orb'
   | 'blackhole'
   | 'soul_wand'
   | 'chakram'
-  | 'dragon_breath';
+  | 'dragon_breath'
+  | 'necro_staff'
+  | 'storm_totem';
 
 export type MapHazardType = 'spores' | 'lava' | 'frost' | 'void';
 
@@ -56,6 +74,28 @@ export type EnemyRole =
   | 'boss';
 
 export type AimMode = 'auto' | 'manual';
+
+export type EnchantId = 'sharp' | 'swift' | 'wide' | 'vampiric' | 'lethal';
+
+export interface EnchantDef {
+  id: EnchantId;
+  name: string;
+  desc: string;
+  color: string;
+  damageMult?: number;
+  cooldownMult?: number;
+  rangeMult?: number;
+  critBonus?: number;
+  lifestealBonus?: number;
+}
+
+export const ENCHANTS: Record<EnchantId, EnchantDef> = {
+  sharp: { id: 'sharp', name: '锋锐', desc: '伤害 +20%', color: '#ff8a5c', damageMult: 1.2 },
+  swift: { id: 'swift', name: '极速', desc: '攻速 +20%', color: '#5ce8ff', cooldownMult: 0.83 },
+  wide: { id: 'wide', name: '广域', desc: '范围 +25%', color: '#c77dff', rangeMult: 1.25 },
+  vampiric: { id: 'vampiric', name: '嗜血', desc: '吸血 +6%', color: '#ff4d79', lifestealBonus: 6 },
+  lethal: { id: 'lethal', name: '致命', desc: '暴击 +16%', color: '#ffd54a', critBonus: 16 }
+};
 
 export interface PlayerStats {
   maxHp: number;
@@ -79,6 +119,16 @@ export interface PlayerStats {
   luck: number;
 }
 
+export type HeroTrait =
+  | 'paladin_thorns'
+  | 'mage_arcana'
+  | 'ranger_haste'
+  | 'assassin_crit'
+  | 'necro_summon'
+  | 'berserker_rage'
+  | 'artificer_turret'
+  | 'seraph_shield';
+
 export interface HeroDef {
   id: string;
   name: string;
@@ -98,7 +148,7 @@ export interface HeroDef {
   ultManaCost: number;
   startWeaponId: string;
   baseStatMods: Partial<PlayerStats>;
-  specialTrait: 'paladin_thorns' | 'mage_arcana' | 'ranger_haste' | 'assassin_crit';
+  specialTrait: HeroTrait;
 }
 
 export interface WeaponDef {
@@ -130,6 +180,7 @@ export interface WeaponInstance {
   uid: string;
   defId: string;
   tier: Tier;
+  enchant?: EnchantId;
 }
 
 export type RelicSpecial =
@@ -140,7 +191,9 @@ export type RelicSpecial =
   | 'execute_low_hp'
   | 'chain_spark'
   | 'frost_nova_hit'
-  | 'mana_surge';
+  | 'mana_surge'
+  | 'scavenger_bag'
+  | 'summon_overclock';
 
 export interface RelicDef {
   id: string;
@@ -175,12 +228,52 @@ export interface TalentDef {
   icon: string;
   desc: string;
   maxRank: number;
-  baseCost: number;
-  costStep: number;
+  costs: number[];
   statKey?: keyof PlayerStats;
   amountPerRank?: number;
   unit?: string;
   startGoldPerRank?: number;
+}
+
+export type QuestCategory = 'milestone' | 'achievement' | 'bounty';
+
+export interface QuestDef {
+  id: string;
+  category: QuestCategory;
+  icon: string;
+  name: string;
+  desc: string;
+  rewardShards: number;
+  target: number;
+  mapId?: string;
+  difficultyId?: DifficultyId;
+  heroId?: string;
+  metric:
+    | 'wave_reached'
+    | 'hero_wave10'
+    | 'perfect_pickup'
+    | 'tier4_merge'
+    | 'barrels_exploded'
+    | 'max_combo'
+    | 'kills_run'
+    | 'elites_run'
+    | 'shrines_run'
+    | 'goblins_run'
+    | 'seals_run'
+    | 'endless_wave';
+}
+
+export interface BountySlot {
+  questId: string;
+  progress: number;
+  target: number;
+}
+
+export interface CompletedQuestReward {
+  questId: string;
+  name: string;
+  shards: number;
+  category: QuestCategory;
 }
 
 export interface MetaSaveData {
@@ -188,6 +281,12 @@ export interface MetaSaveData {
   talents: Record<string, number>;
   bestWaveByMap: Record<string, number>;
   clearedMaps: string[];
+  clearedMaps20: string[];
+  completedQuests: string[];
+  activeBounties: BountySlot[];
+  lifetimeBarrels: number;
+  lifetimeShrines: number;
+  lifetimeSeals: number;
   totalRuns: number;
   totalKills: number;
 }
@@ -261,8 +360,36 @@ export interface ShopOffer {
   purchased: boolean;
 }
 
+export interface WaveLootReport {
+  wave: number;
+  goldCollected: number;
+  goldInterest: number;
+  goldBankedFromBag: number;
+  goldLost: number;
+  xpCollected: number;
+  xpLost: number;
+  chestsCollected: number;
+  chestsLost: number;
+  pickupRatePct: number;
+}
+
+export interface AbyssPactOption {
+  id: string;
+  title: string;
+  icon: string;
+  benefitText: string;
+  costText: string;
+  rewardGold?: number;
+  rewardEpicRelic?: boolean;
+  statMods?: Partial<PlayerStats>;
+  enemySpeedBoost?: number;
+  enemyDmgBoost?: number;
+  hpSacrificePct?: number;
+}
+
 export interface RunSummary {
   victory: boolean;
+  canContinueEndless?: boolean;
   heroName: string;
   mapName: string;
   difficultyName: string;
@@ -273,7 +400,11 @@ export interface RunSummary {
   elitesKilled: number;
   damageDealt: number;
   goldEarned: number;
+  totalGoldLost: number;
+  avgPickupRatePct: number;
   soulShardsEarned: number;
+  completedRewards: CompletedQuestReward[];
+  damageBySource: Record<string, number>;
   maxCombo: number;
   timeSeconds: number;
 }
@@ -282,24 +413,43 @@ export interface RunState {
   heroId: string;
   mapId: string;
   difficultyId: DifficultyId;
+  runMode: RunModeId;
+  isEndless: boolean;
   wave: number;
   totalWaves: number;
   gold: number;
   totalGoldEarned: number;
+  totalGoldLost: number;
+  totalXpCollected: number;
+  totalXpLost: number;
+  bankedScavengerGold: number;
+  lastWaveReport: WaveLootReport | null;
   level: number;
   xp: number;
   xpToNext: number;
   pendingLevelUps: number;
   pendingChestBonuses: number;
+  pendingPactEvent: boolean;
   hp: number;
+  shield: number;
   mp: number;
   baseStats: PlayerStats;
   bonusStats: Partial<PlayerStats>;
+  pactEnemySpeedBonus: number;
+  pactEnemyDmgBonus: number;
   weapons: WeaponInstance[];
   relics: Record<string, number>;
   kills: number;
   elitesKilled: number;
+  barrelsExploded: number;
+  shrinesActivated: number;
+  goblinsKilled: number;
+  sealsCompleted: number;
+  mergedTier4: boolean;
+  hadPerfectPickupWave: boolean;
   damageDealt: number;
+  damageBySource: Record<string, number>;
+  waveDamageBySource: Record<string, number>;
   maxCombo: number;
   elapsedSeconds: number;
   aimMode: AimMode;
@@ -312,9 +462,9 @@ export const DIFFICULTIES: DifficultyDef[] = [
   {
     id: 'normal',
     name: '标准试炼',
-    badge: '均衡挑战',
+    badge: '基准赏金',
     color: '#58e894',
-    desc: '怪潮节奏紧凑、精英与 Boss 半血狂暴，波次间回复 35% 已损生命。',
+    desc: '经典肉鸽成长节奏，精英与 Boss 半血狂暴，波次间回复 35% 已损生命。',
     enemyHpMult: 1.0,
     enemyDmgMult: 1.0,
     enemySpeedMult: 1.0,
@@ -324,26 +474,26 @@ export const DIFFICULTIES: DifficultyDef[] = [
   {
     id: 'nightmare',
     name: '噩梦深渊',
-    badge: '魂晶 +45%',
+    badge: '任务魂晶 ↑',
     color: '#c875ff',
-    desc: '怪物血量+35%、伤害+25%、移速与刷怪密度全面提升，考验走位与羁绊构筑！',
+    desc: '怪物血量+35%、伤害+25%、移速与刷怪密度提升，解锁高额噩梦阶段任务！',
     enemyHpMult: 1.35,
     enemyDmgMult: 1.25,
     enemySpeedMult: 1.1,
     spawnRateMult: 1.22,
-    soulRewardMult: 1.45
+    soulRewardMult: 1.5
   },
   {
     id: 'hell',
     name: '地狱狂潮',
-    badge: '魂晶 +90%',
+    badge: '终极赏金 ↑↑',
     color: '#ff5268',
-    desc: '怪物血量+75%、伤害+45%、狂暴怪海压境！唯有神装合成与极限走位方能生还。',
+    desc: '怪物血量+75%、伤害+45%、狂暴怪海压境！完成地狱任务可赢取巨额魂晶！',
     enemyHpMult: 1.75,
     enemyDmgMult: 1.45,
     enemySpeedMult: 1.18,
     spawnRateMult: 1.4,
-    soulRewardMult: 1.9
+    soulRewardMult: 2.0
   }
 ];
 
@@ -354,8 +504,8 @@ export function getDifficultyById(id: DifficultyId): DifficultyDef {
 export const TIER_META: Record<Tier, { name: string; color: string; bg: string; glow: string; mult: number }> = {
   1: { name: '普通', color: '#d0d9e6', bg: 'rgba(130, 148, 175, 0.14)', glow: 'rgba(208, 217, 230, 0.25)', mult: 1.0 },
   2: { name: '精良', color: '#4cb8ff', bg: 'rgba(42, 134, 230, 0.18)', glow: 'rgba(76, 184, 255, 0.42)', mult: 1.46 },
-  3: { name: '史诗', color: '#c875ff', bg: 'rgba(160, 72, 238, 0.2)', glow: 'rgba(200, 117, 255, 0.48)', mult: 2.1 },
-  4: { name: '传说', color: '#ffca47', bg: 'rgba(240, 160, 32, 0.22)', glow: 'rgba(255, 202, 71, 0.58)', mult: 2.95 }
+  3: { name: '史诗', color: '#c875ff', bg: 'rgba(160, 72, 238, 0.2)', glow: 'rgba(200, 117, 255, 0.48)', mult: 2.12 },
+  4: { name: '传说', color: '#ffca47', bg: 'rgba(240, 160, 32, 0.22)', glow: 'rgba(255, 202, 71, 0.58)', mult: 2.98 }
 };
 
 export const DEFAULT_BASE_STATS: PlayerStats = {
@@ -371,10 +521,10 @@ export const DEFAULT_BASE_STATS: PlayerStats = {
   attackSpeedPct: 0,
   critChance: 8,
   critDamage: 155,
-  moveSpeed: 228,
+  moveSpeed: 235,
   lifesteal: 0,
   rangePct: 0,
-  pickupRange: 108,
+  pickupRange: 104,
   dodge: 4,
   cooldownReduction: 0,
   luck: 5

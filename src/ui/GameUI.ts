@@ -1,13 +1,17 @@
 import {
+  AbyssPactOption,
   DIFFICULTIES,
   DifficultyId,
+  ENCHANTS,
   getDifficultyById,
   MetaSaveData,
   PlayerStats,
+  RunModeId,
   RunState,
   RunSummary,
   TIER_META,
-  UpgradeCard
+  UpgradeCard,
+  WaveLootReport
 } from '../types';
 import { HEROES, getHeroById } from '../data/heroes';
 import { MAPS, getMapById } from '../data/maps';
@@ -21,22 +25,27 @@ import {
 import { getRelicById } from '../data/relics';
 import { evaluateSynergies } from '../data/synergies';
 import { getTalentUpgradeCost, META_TALENTS } from '../data/talents';
+import { getTierOdds } from '../data/upgrades';
+import { ACHIEVEMENT_QUESTS, getQuestById, MILESTONE_QUESTS } from '../data/quests';
 import {
   canMergeWeaponWithOffer,
   computeEffectiveStats,
   findMergePartner,
+  getEnchantCost,
   MAX_WEAPONS
 } from '../game/RunStateManager';
 import { getTalentRank } from '../game/MetaProgression';
 import { getSpriteDataUrl } from '../game/PixelTextures';
 import {
-  getLang,
   getStatLabel,
   getTierName,
   isEn,
   locDifficulty,
+  locEnchant,
   locHero,
   locMap,
+  locPact,
+  locQuest,
   locRelic,
   locSynergy,
   locTalent,
@@ -47,8 +56,12 @@ import {
 import { HudSnapshot } from '../game/ArenaScene';
 
 export interface UIActions {
-  onStartRun: (heroId: string, mapId: string, difficultyId: DifficultyId) => void;
+  onStartRun: (heroId: string, mapId: string, difficultyId: DifficultyId, runMode: RunModeId) => void;
   onUpgradeTalent: (talentId: string) => void;
+  onResetTalents: () => void;
+  onDismissWaveReport: () => void;
+  onSelectPact: (pact: AbyssPactOption) => void;
+  onSkipPact: () => void;
   onSelectUpgrade: (card: UpgradeCard) => void;
   onRerollUpgrades: () => void;
   onCloseChest: () => void;
@@ -57,8 +70,10 @@ export interface UIActions {
   onRerollShop: () => void;
   onMergeWeapon: (weaponUid: string) => void;
   onAutoMergeAll: () => void;
+  onEnchantWeapon: (weaponUid: string) => void;
   onSellWeapon: (weaponUid: string) => void;
   onStartNextWave: () => void;
+  onContinueEndless: () => void;
   onTriggerDodge: () => void;
   onTriggerSkill: () => void;
   onTriggerUlt: () => void;
@@ -103,15 +118,92 @@ function formatRelicMods(mods: Partial<PlayerStats>): string {
     .join(' · ');
 }
 
+function renderTierOddsBar(wave: number, luck: number): string {
+  const odds = getTierOdds(wave, luck);
+  const p1 = Math.round(odds.t1 * 100);
+  const p2 = Math.round(odds.t2 * 100);
+  const p3 = Math.round(odds.t3 * 100);
+  const p4 = Math.round(odds.t4 * 100);
+
+  return `
+    <div class="tier-odds-bar" title="${t('品质概率随当前波次阶段与幸运值动态解锁（低波次绝不刷传说）', 'Tier odds scale with current wave stage & Luck (Legendaries are locked in early waves)')}">
+      <span class="odds-label">🎲 ${t(`第${wave}波品质概率`, `W${wave} Odds`)} <span class="odds-luck">🍀${luck}</span></span>
+      <span class="odds-pill" style="color:${TIER_META[1].color}">${getTierName(1, '普通')} <strong>${p1}%</strong></span>
+      <span class="odds-pill" style="color:${TIER_META[2].color}">${getTierName(2, '精良')} <strong>${p2}%</strong></span>
+      <span class="odds-pill ${p3 === 0 ? 'locked' : ''}" style="color:${TIER_META[3].color}">
+        ${getTierName(3, '史诗')} <strong>${p3 > 0 ? `${p3}%` : `🔒W${odds.t3UnlockWave}`}</strong>
+      </span>
+      <span class="odds-pill ${p4 === 0 ? 'locked' : ''}" style="color:${TIER_META[4].color}">
+        ${getTierName(4, '传说')} <strong>${p4 > 0 ? `${p4}%` : `🔒W${odds.t4UnlockWave}`}</strong>
+      </span>
+    </div>
+  `;
+}
+
+function resolveDamageSourceLabel(key: string): { name: string; color: string } {
+  const w = WEAPONS.find((wpn) => wpn.id === key);
+  if (w) {
+    const lw = locWeapon(w);
+    return { name: lw.name, color: lw.color };
+  }
+  if (key === 'skill') return { name: t('⚡ 英雄技能 / 大招', '⚡ Hero Skills & Ult'), color: '#d68cff' };
+  if (key === 'relic') return { name: t('✨ 遗物特效 / 荆棘反伤', '✨ Relics & Thorns'), color: '#ffca47' };
+  if (key === 'barrel') return { name: t('💥 地图爆裂桶 / 元素爆破', '💥 Arena Blast Barrels'), color: '#ff8c38' };
+  if (key === 'shrine') return { name: t('⛩️ 祭坛神雷', '⛩️ Shrine Smite'), color: '#63f5ff' };
+  if (key === 'poison') return { name: t('☠️ 剧毒 / 流血持续伤', '☠️ Poison & Bleed DoT'), color: '#7df5a8' };
+  return { name: t('⚔️ 其他伤害', '⚔️ Other Damage'), color: '#a8b8d4' };
+}
+
+function renderDamageBreakdownHtml(damageBySource: Record<string, number>, title: string): string {
+  const entries = Object.entries(damageBySource)
+    .filter(([, dmg]) => dmg > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6);
+
+  if (entries.length === 0) {
+    return `<div class="dps-box"><div class="section-label" style="margin-bottom:4px;">${title}</div><div class="card-sub">${t('暂无输出记录', 'No damage recorded yet')}</div></div>`;
+  }
+
+  const total = entries.reduce((s, [, d]) => s + d, 0) || 1;
+  const maxVal = entries[0][1] || 1;
+  const rows = entries
+    .map(([key, dmg]) => {
+      const meta = resolveDamageSourceLabel(key);
+      const pct = Math.round((dmg / total) * 100);
+      const barW = Math.max(4, Math.round((dmg / maxVal) * 100));
+      return `
+        <div class="dps-row">
+          <div class="dps-row-head">
+            <span style="color:${meta.color}">${meta.name}</span>
+            <span>${Math.round(dmg).toLocaleString()} <small>(${pct}%)</small></span>
+          </div>
+          <div class="dps-bar-track">
+            <div class="dps-bar-fill" style="width:${barW}%;background:${meta.color}"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <div class="dps-box">
+      <div class="section-label" style="margin-bottom:6px;">${title}</div>
+      <div class="dps-list">${rows}</div>
+    </div>
+  `;
+}
+
 export class GameUI {
   private root: HTMLElement;
   private actions: UIActions;
   private selectedHeroId = HEROES[0].id;
   private selectedMapId = MAPS[0].id;
   private selectedDifficultyId: DifficultyId = 'normal';
+  private selectedRunMode: RunModeId = 'standard_10';
   private hudMounted = false;
   private lastBannerText = '';
-  private activeSubModal: 'none' | 'talents' | 'codex' = 'none';
+  private activeSubModal: 'none' | 'talents' | 'codex' | 'quests' = 'none';
+  private activeQuestTab: 'bounties' | 'milestones' | 'achievements' = 'bounties';
 
   constructor(root: HTMLElement, actions: UIActions) {
     this.root = root;
@@ -129,43 +221,33 @@ export class GameUI {
       this.renderWeaponCodexModal(metaSave);
       return;
     }
+    if (this.activeSubModal === 'quests') {
+      this.renderQuestsModal(metaSave);
+      return;
+    }
+
+    const selHeroRaw = getHeroById(this.selectedHeroId);
+    const selHero = locHero(selHeroRaw);
+    const selHeroWpn = locWeapon(getWeaponById(selHero.startWeaponId));
 
     const heroCards = HEROES.map((rawH) => {
       const h = locHero(rawH);
       const startWpn = locWeapon(getWeaponById(h.startWeaponId));
       const isSel = h.id === this.selectedHeroId;
       return `
-        <div class="select-card ${isSel ? 'selected' : ''}" data-hero-id="${h.id}">
+        <div class="select-card hero-compact-card ${isSel ? 'selected' : ''}" data-hero-id="${h.id}">
           <div class="hero-head">
-            <div class="avatar-box" style="border-color: ${h.accentColor}">
+            <div class="avatar-box compact" style="border-color: ${h.accentColor}">
               <img class="art-img" src="${getSpriteDataUrl(h.spriteKey)}" alt="${h.name}" />
             </div>
-            <div>
-              <div class="card-title" style="color: ${h.accentColor}">${h.name}</div>
+            <div style="min-width:0;flex:1;">
+              <div class="card-title" style="color: ${h.accentColor};font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${h.name}</div>
               <div class="card-sub">${h.title}</div>
+              <div class="weapon-mini-tag" style="margin-top:4px;padding:2px 6px;font-size:10.5px;">
+                <img class="art-img" src="${getSpriteDataUrl(startWpn.spriteKey)}" alt="${startWpn.name}" style="width:17px;height:17px;" />
+                <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${startWpn.name}</span>
+              </div>
             </div>
-          </div>
-          <div class="weapon-mini-tag">
-            <img class="art-img" src="${getSpriteDataUrl(startWpn.spriteKey)}" alt="${startWpn.name}" />
-            <span>${t('初始武器：', 'Start: ')}<strong>${startWpn.name}</strong></span>
-          </div>
-          <div class="skill-pill">
-            <div class="skill-pill-head"><strong>${t('被动', 'Passive')} · ${h.passiveName}</strong></div>
-            ${h.passiveDesc}
-          </div>
-          <div class="skill-pill">
-            <div class="skill-pill-head">
-              <strong>[Space] ${h.skillName}</strong>
-              <span class="mp-tag">💧${h.skillManaCost} MP</span>
-            </div>
-            ${h.skillDesc}
-          </div>
-          <div class="skill-pill ult">
-            <div class="skill-pill-head">
-              <strong>[Q/${t('右键', 'RMB')}] ${h.ultName}</strong>
-              <span class="mp-tag">💧${h.ultManaCost} MP</span>
-            </div>
-            ${h.ultDesc}
           </div>
         </div>
       `;
@@ -175,20 +257,20 @@ export class GameUI {
       const m = locMap(rawM);
       const isSel = m.id === this.selectedMapId;
       const cleared = metaSave.clearedMaps.includes(m.id);
+      const cleared20 = metaSave.clearedMaps20.includes(m.id);
       const best = metaSave.bestWaveByMap[m.id] ?? 0;
       return `
-        <div class="select-card ${isSel ? 'selected' : ''}" data-map-id="${m.id}">
+        <div class="select-card map-compact-card ${isSel ? 'selected' : ''}" data-map-id="${m.id}">
           <div class="map-swatch" style="background: linear-gradient(90deg, ${m.palette.accentHex}, transparent)"></div>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <div class="card-title" style="color:${m.palette.accentHex}">${m.name}</div>
-            <div style="display:flex;align-items:center;gap:6px;">
-              ${cleared ? `<span class="cleared-pill">🏆 ${t('已征服', 'Cleared')}</span>` : best > 0 ? `<span class="card-sub">${t(`最高第 ${best} 波`, `Best W${best}`)}</span>` : ''}
-              <span class="card-sub">${m.difficultyLabel}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+            <div class="card-title" style="color:${m.palette.accentHex};font-size:13.5px;">${m.name}</div>
+            <div style="display:flex;align-items:center;gap:4px;">
+              ${cleared20 ? `<span class="cleared-pill" style="color:#ffd54a;border-color:#ffd54a;">👑 20W</span>` : cleared ? `<span class="cleared-pill">🏆 10W</span>` : best > 0 ? `<span class="card-sub">W${best}</span>` : ''}
             </div>
           </div>
-          <div class="card-desc">${m.description}</div>
-          <div class="hazard-box">
-            <strong>${m.hazardName}</strong>${t('：', ': ')}${m.hazardDesc}
+          <div class="card-desc" style="font-size:10.8px;">${m.description}</div>
+          <div class="hazard-box" style="font-size:10.2px;padding:4px 7px;">
+            <strong>${m.hazardName}</strong>
           </div>
         </div>
       `;
@@ -199,60 +281,109 @@ export class GameUI {
       const isSel = d.id === this.selectedDifficultyId;
       return `
         <div class="diff-card ${isSel ? 'selected' : ''}" data-diff-id="${d.id}" style="border-color:${isSel ? d.color : 'var(--border)'}">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-weight:900;font-size:13.5px;color:${d.color}">${isSel ? '✦ ' : ''}${d.name}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+            <span style="font-weight:900;font-size:13px;color:${d.color}">${isSel ? '✦ ' : ''}${d.name}</span>
             <span class="cleared-pill" style="color:${d.color};border-color:${d.color};background:rgba(255,255,255,0.05)">${d.badge}</span>
           </div>
-          <div class="card-desc" style="font-size:11px;">${d.desc}</div>
+          <div class="card-desc" style="font-size:10.5px;">${d.desc}</div>
         </div>
       `;
     }).join('');
+
+    const completedCount = metaSave.completedQuests.length;
+    const totalStaticQuests = MILESTONE_QUESTS.length + ACHIEVEMENT_QUESTS.length;
 
     this.root.innerHTML = `
       <div class="screen-overlay">
         <div class="menu-shell">
           <div class="menu-topbar">
             <div class="title-left">
-              <div class="title-kicker">DARK FANTASY ACTION ROGUELIKE · V4 EDITION</div>
-              <h1 class="title-main">${t('深渊裂隙 · ABYSS ARENA', 'ABYSS ARENA')}</h1>
+              <div class="title-kicker">DARK FANTASY 2.5D ACTION ROGUELIKE · V5 OVERHAUL</div>
+              <h1 class="title-main">${t('深渊裂隙 · ABYSS ARENA', 'ABYSS ARENA V5')}</h1>
               <div class="title-sub">${t(
-                '4 大生态交互地图 · 战术掩体与元素爆裂桶 · 实时小地图雷达 · [Shift] 闪避翻滚 · 22 把神兵与 7 大羁绊',
-                '4 Interactive Biome Maps · Cover Pillars & Blast Barrels · Live Minimap Radar · [Shift] Dodge Roll · 22 Weapons & 7 Synergies'
+                '2.5D 精绘立绘与 2800×2000 大战场 · 8 英雄 30 神兵 8 羁绊 · 阶段品质概率 · 波次未拾取损失结算 · 任务悬赏魂晶',
+                '2.5D Sculpted Art & 2800×2000 Arenas · 8 Heroes, 30 Weapons · Wave-Gated Odds · Wave-End Loot Loss · Quest Shards'
               )}</div>
             </div>
             <div class="meta-wallet-bar">
-              <button class="btn" id="btn-toggle-lang" title="Switch Language / 切换语言">🌐 ${isEn() ? '中文' : 'English'}</button>
-              <button class="btn" id="btn-open-codex">🗡️ ${t('22 武器图鉴', 'Weapon Codex')}</button>
-              <div class="soul-pill" title="${t('每局结算获得深渊魂晶，用于永久强化角色属性', 'Earn Soul Shards each run to permanently upgrade talents')}">
-                💎 <span>${metaSave.soulShards}</span> ${t('魂晶', 'Shards')}
+              <button class="btn btn-sm" id="btn-toggle-lang" title="Switch Language / 切换语言">🌐 ${isEn() ? '中文' : 'EN'}</button>
+              <button class="btn btn-sm btn-gold" id="btn-open-quests">📜 ${t('任务悬赏', 'Quests')} <span class="badge-mini">${completedCount}/${totalStaticQuests}</span></button>
+              <button class="btn btn-sm" id="btn-open-codex">🗡️ ${t('30 武器', '30 Weapons')}</button>
+              <div class="soul-pill" title="${t('通过波次里程碑、成就与悬赏任务赚取深渊魂晶', 'Earn Soul Shards via Wave Milestones, Achievements & Bounties')}">
+                💎 <span>${metaSave.soulShards}</span>
               </div>
-              <button class="btn btn-soul" id="btn-open-talents">✨ ${t('魂晶天赋殿堂', 'Soul Talents')}</button>
+              <button class="btn btn-sm btn-soul" id="btn-open-talents">✨ ${t('魂晶天赋', 'Talents')}</button>
             </div>
           </div>
 
           <div>
-            <div class="section-label">${t('① 选择你的英雄', '① Choose Your Hero')} <span class="badge">${t('4 位职业 · 被动 + [Space] 技能 + [Q] 终极大招', '4 Classes · Passive + [Space] Skill + [Q] Ultimate')}</span></div>
+            <div class="section-label">${t('① 选择英雄 (8 大职业)', '① Choose Your Hero (8 Classes)')} <span class="badge">${t('全角色 2.5D 重绘 · 含召唤/狂怒/炮台/护盾机制', 'Sculpted 2.5D Art · Summon / Rage / Turret / Shield Kits')}</span></div>
             <div class="hero-grid">${heroCards}</div>
+
+            <div class="hero-dossier" style="border-color:${selHero.accentColor}">
+              <div class="dossier-head">
+                <div class="avatar-box" style="border-color:${selHero.accentColor}">
+                  <img class="art-img" src="${getSpriteDataUrl(selHero.spriteKey)}" alt="${selHero.name}" />
+                </div>
+                <div style="flex:1;min-width:0;">
+                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <span class="card-title" style="color:${selHero.accentColor};font-size:15.5px;">${selHero.name}</span>
+                    <span class="card-sub">${selHero.title}</span>
+                    <span class="weapon-mini-tag"><img class="art-img" src="${getSpriteDataUrl(selHeroWpn.spriteKey)}" style="width:18px;height:18px;" />${t('初始：', 'Start: ')}<strong>${selHeroWpn.name}</strong></span>
+                  </div>
+                  <div class="card-desc" style="margin-top:3px;">${selHero.description}</div>
+                </div>
+              </div>
+              <div class="dossier-skills">
+                <div class="skill-pill">
+                  <div class="skill-pill-head"><strong>${t('被动', 'Passive')} · ${selHero.passiveName}</strong></div>
+                  ${selHero.passiveDesc}
+                </div>
+                <div class="skill-pill">
+                  <div class="skill-pill-head"><strong>[Space] ${selHero.skillName}</strong><span class="mp-tag">💧${selHero.skillManaCost} MP</span></div>
+                  ${selHero.skillDesc}
+                </div>
+                <div class="skill-pill ult">
+                  <div class="skill-pill-head"><strong>[Q/${t('右键', 'RMB')}] ${selHero.ultName}</strong><span class="mp-tag">💧${selHero.ultManaCost} MP</span></div>
+                  ${selHero.ultDesc}
+                </div>
+              </div>
+            </div>
           </div>
 
           <div>
-            <div class="section-label">${t('② 选择征战地图', '② Choose Your Arena')} <span class="badge">${t('4 大交互战场 · 石柱掩体挡弹幕 · 元素爆裂桶 · 秘宝晶簇 · 疾风符文阵', '4 Interactive Arenas · Cover Pillars · Blast Barrels · Crystal Geodes · Wind Runes')}</span></div>
+            <div class="section-label">${t('② 选择征战大战场 (2800×2000)', '② Choose Grand Arena (2800×2000)')} <span class="badge">${t('4 尊独立专属 Boss · 封印魔碑精英挑战 · 流浪炼金师奇遇', '4 Unique Bosses · Cursed Seals · Wandering Alchemist')}</span></div>
             <div class="map-grid">${mapCards}</div>
           </div>
 
-          <div>
-            <div class="section-label">${t('③ 选择试炼难度', '③ Choose Difficulty')} <span class="badge">${t('高难度额外奖励大量魂晶', 'Higher difficulties grant bonus Soul Shards')}</span></div>
-            <div class="diff-grid">${diffCards}</div>
+          <div class="mode-diff-row">
+            <div style="flex:1.6;">
+              <div class="section-label">${t('③ 选择试炼难度', '③ Difficulty')} <span class="badge">${t('高难度解锁丰厚阶段任务魂晶', 'Higher tiers unlock bigger Quest Shard payouts')}</span></div>
+              <div class="diff-grid">${diffCards}</div>
+            </div>
+            <div style="flex:1;">
+              <div class="section-label">${t('④ 赛制长度', '④ Run Length')} <span class="badge">${t('通关后可进无尽', 'Endless after win')}</span></div>
+              <div class="runmode-grid">
+                <div class="diff-card ${this.selectedRunMode === 'standard_10' ? 'selected' : ''}" data-run-mode="standard_10" style="border-color:${this.selectedRunMode === 'standard_10' ? '#5ce8ff' : 'var(--border)'}">
+                  <div style="font-weight:900;font-size:13px;color:#5ce8ff;">${this.selectedRunMode === 'standard_10' ? '✦ ' : ''}${t('标准 10 波', 'Standard 10W')}</div>
+                  <div class="card-desc" style="font-size:10.5px;">${t('快节奏 8 分钟爽局，第 10 波直面终极 Boss！', 'Fast 8-min run facing Final Boss on Wave 10.')}</div>
+                </div>
+                <div class="diff-card ${this.selectedRunMode === 'expedition_20' ? 'selected' : ''}" data-run-mode="expedition_20" style="border-color:${this.selectedRunMode === 'expedition_20' ? '#ffca47' : 'var(--border)'}">
+                  <div style="font-weight:900;font-size:13px;color:#ffca47;">${this.selectedRunMode === 'expedition_20' ? '✦ ' : ''}${t('远征 20 波', 'Expedition 20W')}</div>
+                  <div class="card-desc" style="font-size:10.5px;">${t('W10 中途 Boss + W20 终极 Boss，冲击 15/20 波巨额魂晶任务！', 'W10 Mid-Boss + W20 Final Boss; unlocks 15W/20W Shard quests!')}</div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="menu-footer">
             <div class="controls-hint">
               <span><span class="kbd">WASD</span> ${t('移动', 'Move')}</span>
-              <span><span class="kbd">Shift</span> ${t('闪避翻滚', 'Dodge')}</span>
+              <span><span class="kbd">Shift</span> ${t('无敌闪避', 'Dodge')}</span>
               <span><span class="kbd">Space</span> ${t('主动技', 'Skill')}</span>
-              <span><span class="kbd">Q / ${t('右键', 'RMB')}</span> ${t('终极大招', 'Ult')}</span>
-              <span><span class="kbd">Tab</span> ${t('自动/手动瞄准', 'Auto/Manual Aim')}</span>
-              <span><span class="kbd">Esc</span> ${t('暂停', 'Pause')}</span>
+              <span><span class="kbd">Q / ${t('右键', 'RMB')}</span> ${t('大招', 'Ult')}</span>
+              <span><span class="kbd">Tab</span> ${t('瞄准切换', 'Aim')}</span>
+              <span><span class="kbd">Esc</span> ${t('暂停/查概率', 'Pause')}</span>
             </div>
             <button class="btn btn-primary" id="btn-start-run">⚔️ ${t('踏入深渊（开始战斗）', 'Enter the Abyss (Play)')}</button>
           </div>
@@ -281,22 +412,120 @@ export class GameUI {
       });
     });
 
-    this.root.querySelector('#btn-toggle-lang')?.addEventListener('click', () => {
-      this.actions.onToggleLang();
+    this.root.querySelectorAll<HTMLElement>('[data-run-mode]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.selectedRunMode = el.dataset.runMode as RunModeId;
+        this.renderMenu(metaSave);
+      });
     });
 
+    this.root.querySelector('#btn-toggle-lang')?.addEventListener('click', () => this.actions.onToggleLang());
+    this.root.querySelector('#btn-open-quests')?.addEventListener('click', () => {
+      this.activeSubModal = 'quests';
+      this.renderMenu(metaSave);
+    });
     this.root.querySelector('#btn-open-talents')?.addEventListener('click', () => {
       this.activeSubModal = 'talents';
       this.renderMenu(metaSave);
     });
-
     this.root.querySelector('#btn-open-codex')?.addEventListener('click', () => {
       this.activeSubModal = 'codex';
       this.renderMenu(metaSave);
     });
-
     this.root.querySelector('#btn-start-run')?.addEventListener('click', () => {
-      this.actions.onStartRun(this.selectedHeroId, this.selectedMapId, this.selectedDifficultyId);
+      this.actions.onStartRun(this.selectedHeroId, this.selectedMapId, this.selectedDifficultyId, this.selectedRunMode);
+    });
+  }
+
+  private renderQuestsModal(metaSave: MetaSaveData): void {
+    const msDone = MILESTONE_QUESTS.filter((q) => metaSave.completedQuests.includes(q.id)).length;
+    const achDone = ACHIEVEMENT_QUESTS.filter((q) => metaSave.completedQuests.includes(q.id)).length;
+
+    let listHtml = '';
+    if (this.activeQuestTab === 'bounties') {
+      listHtml = metaSave.activeBounties
+        .map((slot) => {
+          const rawQ = getQuestById(slot.questId);
+          if (!rawQ) return '';
+          const q = locQuest(rawQ);
+          const pct = Math.min(100, Math.round((slot.progress / Math.max(1, slot.target)) * 100));
+          return `
+            <div class="quest-card active-bounty">
+              <div class="quest-icon">${q.icon}</div>
+              <div style="flex:1;min-width:0;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <div class="card-title" style="color:#ffd54a;">${q.name}</div>
+                  <span class="soul-reward-tag">💎 +${q.rewardShards} ${t('魂晶', 'Shards')}</span>
+                </div>
+                <div class="card-desc" style="margin:3px 0 7px;">${q.desc}</div>
+                <div class="quest-progress-wrap">
+                  <div class="quest-progress-bar"><div class="quest-progress-fill" style="width:${pct}%"></div></div>
+                  <span class="quest-progress-txt">${slot.progress} / ${slot.target}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    } else {
+      const src = this.activeQuestTab === 'milestones' ? MILESTONE_QUESTS : ACHIEVEMENT_QUESTS;
+      listHtml = src
+        .map((rawQ) => {
+          const q = locQuest(rawQ);
+          const done = metaSave.completedQuests.includes(q.id);
+          return `
+            <div class="quest-card ${done ? 'done' : ''}">
+              <div class="quest-icon">${q.icon}</div>
+              <div style="flex:1;min-width:0;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <div class="card-title" style="color:${done ? '#6bffab' : 'var(--text)'}">${done ? '✅ ' : ''}${q.name}</div>
+                  <span class="soul-reward-tag ${done ? 'claimed' : ''}">${done ? t('已领取', 'Claimed') : `💎 +${q.rewardShards}`}</span>
+                </div>
+                <div class="card-desc" style="margin-top:3px;">${q.desc}</div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    this.root.innerHTML = `
+      <div class="screen-overlay">
+        <div class="modal-box" style="width:min(980px, 100%);">
+          <div class="modal-header">
+            <div>
+              <div class="modal-title" style="color:#ffd54a;">📜 ${t('深渊任务与悬赏殿堂', 'Abyss Quests & Bounties')}</div>
+              <div class="card-sub">${t(
+                '魂晶仅通过完成阶段里程碑、成就与循环悬赏获得！每完成一项悬赏会自动刷新新委托（噩梦/地狱悬赏奖励最高 +35%）',
+                'Soul Shards are earned exclusively via Milestones, Achievements & Bounties! Completed Bounties auto-rotate (Nightmare/Hell +18%/+35%).'
+              )}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div class="soul-pill">💎 ${metaSave.soulShards}</div>
+              <button class="btn btn-primary" id="btn-close-quests" style="padding:8px 18px;font-size:14px;">${t('返回大厅', 'Back')}</button>
+            </div>
+          </div>
+
+          <div class="quest-tabs">
+            <button class="btn btn-sm ${this.activeQuestTab === 'bounties' ? 'btn-gold' : ''}" data-qtab="bounties">🎯 ${t('轮换悬赏', 'Active Bounties')} (${metaSave.activeBounties.length})</button>
+            <button class="btn btn-sm ${this.activeQuestTab === 'milestones' ? 'btn-gold' : ''}" data-qtab="milestones">🏆 ${t('波次里程碑 (5/10/15/20波)', 'Wave Milestones')} (${msDone}/${MILESTONE_QUESTS.length})</button>
+            <button class="btn btn-sm ${this.activeQuestTab === 'achievements' ? 'btn-gold' : ''}" data-qtab="achievements">⭐ ${t('高光成就与职业通关', 'Achievements')} (${achDone}/${ACHIEVEMENT_QUESTS.length})</button>
+          </div>
+
+          <div class="quests-list">${listHtml}</div>
+        </div>
+      </div>
+    `;
+
+    this.root.querySelectorAll<HTMLElement>('[data-qtab]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.activeQuestTab = el.dataset.qtab as 'bounties' | 'milestones' | 'achievements';
+        this.renderQuestsModal(metaSave);
+      });
+    });
+    this.root.querySelector('#btn-close-quests')?.addEventListener('click', () => {
+      this.activeSubModal = 'none';
+      this.renderMenu(metaSave);
     });
   }
 
@@ -310,7 +539,7 @@ export class GameUI {
             <img class="art-img" src="${getSpriteDataUrl(w.spriteKey)}" alt="${w.name}" />
           </div>
           <div>
-            <div class="card-title" style="color:${w.color}">${w.name}</div>
+            <div class="card-title" style="color:${w.color};font-size:13.5px;">${w.name}</div>
             <div class="card-sub">${w.tags.join(' · ')}</div>
           </div>
         </div>
@@ -322,14 +551,14 @@ export class GameUI {
 
     this.root.innerHTML = `
       <div class="screen-overlay">
-        <div class="modal-box" style="width:min(1120px, 100%);">
+        <div class="modal-box" style="width:min(1160px, 100%);">
           <div class="modal-header">
             <div>
-              <div class="modal-title">🗡️ ${t('深渊军械库 · 全 22 把神兵图鉴', 'Abyss Armory · All 22 Weapons')}</div>
-              <div class="card-sub">${t('所有武器均可在局内商店刷出，同名同阶两把可一路合成升阶至 T4 传说品质', 'All weapons appear in the shop; merge two identical weapons of the same tier up to T4 Legendary')}</div>
+              <div class="modal-title">🗡️ ${t(`深渊军械库 · 全 ${WEAPONS.length} 把神兵图鉴`, `Abyss Armory · All ${WEAPONS.length} Weapons`)}</div>
+              <div class="card-sub">${t('所有武器均可在局内商店刷出并支持铁匠附魔，同名同阶两把可一路合成升阶至 T4 传说品质', 'All 30 weapons can be rolled, enchanted at the Blacksmith, and merged up to T4 Legendary')}</div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
-              <button class="btn" id="btn-codex-lang">🌐 ${isEn() ? '中文' : 'English'}</button>
+              <button class="btn btn-sm" id="btn-codex-lang">🌐 ${isEn() ? '中文' : 'English'}</button>
               <button class="btn btn-primary" id="btn-close-codex" style="padding:8px 20px;font-size:14px;">${t('返回大厅', 'Back')}</button>
             </div>
           </div>
@@ -346,6 +575,7 @@ export class GameUI {
   }
 
   private renderTalentsModal(metaSave: MetaSaveData): void {
+    const anyAllocated = Object.values(metaSave.talents).some((r) => r > 0);
     const cards = META_TALENTS.map((rawT) => {
       const tal = locTalent(rawT);
       const rank = getTalentRank(metaSave, tal.id);
@@ -358,12 +588,12 @@ export class GameUI {
       return `
         <div class="talent-card ${isMax ? 'maxed' : ''}">
           <div>
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-              <span style="font-size:24px;">${tal.icon}</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+              <span style="font-size:22px;">${tal.icon}</span>
               <span class="card-sub" style="color:${isMax ? 'var(--gold)' : '#d6b0ff'};font-weight:800;">Lv.${rank} / ${tal.maxRank}</span>
             </div>
-            <div class="card-title">${tal.name}</div>
-            <div class="card-desc" style="margin:4px 0 8px;">${tal.desc}</div>
+            <div class="card-title" style="font-size:13.5px;">${tal.name}</div>
+            <div class="card-desc" style="margin:3px 0 7px;font-size:10.8px;">${tal.desc}</div>
             <div class="talent-pips">${pips}</div>
           </div>
           <button class="btn btn-sm ${isMax ? '' : 'btn-soul'}" data-upgrade-talent="${tal.id}" ${canBuy ? '' : 'disabled'}>
@@ -375,27 +605,27 @@ export class GameUI {
 
     this.root.innerHTML = `
       <div class="screen-overlay">
-        <div class="modal-box" style="width:min(980px, 100%);">
+        <div class="modal-box" style="width:min(1080px, 100%);">
           <div class="modal-header">
             <div>
-              <div class="modal-title" style="color:#e0b5ff;">✨ ${t('魂晶天赋殿堂（永久生效）', 'Soul Shard Talents (Permanent)')}</div>
+              <div class="modal-title" style="color:#e0b5ff;">✨ ${t('魂晶天赋殿堂（10 大永久成长）', 'Soul Shard Talents (10 Permanent Paths)')}</div>
               <div class="card-sub">${t(
-                `永久强化对所有英雄与地图生效 · 累计征战 ${metaSave.totalRuns} 局 · 累计击杀 ${metaSave.totalKills} 敌`,
-                `Applies to all heroes & maps · Runs: ${metaSave.totalRuns} · Total Kills: ${metaSave.totalKills}`
+                `阶梯定价平衡 · 随时免费洗点 100% 返还魂晶 · 累计征战 ${metaSave.totalRuns} 局 · 累计击杀 ${metaSave.totalKills} 敌`,
+                `Tiered progression · Free 100% Shard Respec anytime · Runs: ${metaSave.totalRuns} · Total Kills: ${metaSave.totalKills}`
               )}</div>
             </div>
-            <div style="display:flex;align-items:center;gap:10px;">
-              <button class="btn btn-sm" id="btn-talent-lang">🌐 ${isEn() ? '中文' : 'English'}</button>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-sm btn-danger" id="btn-reset-talents" ${anyAllocated ? '' : 'disabled'}>♻️ ${t('免费洗点', 'Free Reset')}</button>
               <div class="soul-pill">💎 ${metaSave.soulShards} ${t('魂晶', 'Shards')}</div>
               <button class="btn btn-primary" id="btn-close-talents" style="padding:8px 18px;font-size:14px;">${t('返回大厅', 'Back')}</button>
             </div>
           </div>
-          <div class="talents-grid">${cards}</div>
+          <div class="talents-grid five-col">${cards}</div>
         </div>
       </div>
     `;
 
-    this.root.querySelector('#btn-talent-lang')?.addEventListener('click', () => this.actions.onToggleLang());
+    this.root.querySelector('#btn-reset-talents')?.addEventListener('click', () => this.actions.onResetTalents());
     this.root.querySelectorAll<HTMLElement>('[data-upgrade-talent]').forEach((el) => {
       el.addEventListener('click', () => this.actions.onUpgradeTalent(el.dataset.upgradeTalent!));
     });
@@ -432,9 +662,11 @@ export class GameUI {
         }
         const def = locWeapon(getWeaponById(w.defId));
         const tm = TIER_META[w.tier];
+        const enc = w.enchant ? locEnchant(ENCHANTS[w.enchant]) : null;
         return `
-          <div class="weapon-hud-slot" style="border-color:${tm.color};background:${tm.bg};box-shadow:0 0 10px ${tm.glow}" title="${def.name} (${getTierName(w.tier, tm.name)})">
+          <div class="weapon-hud-slot" style="border-color:${tm.color};background:${tm.bg};box-shadow:0 0 10px ${tm.glow}" title="${def.name} (${getTierName(w.tier, tm.name)})${enc ? ` · [${enc.name}] ${enc.desc}` : ''}">
             <img class="art-img" src="${getSpriteDataUrl(def.spriteKey)}" alt="${def.name}" />
+            ${enc ? `<span class="enc-dot" style="background:${enc.color}"></span>` : ''}
             <span class="tier-dot" style="color:${tm.color}">T${w.tier}</span>
           </div>
         `;
@@ -443,11 +675,13 @@ export class GameUI {
 
     this.root.innerHTML = `
       <div class="combat-vignette"></div>
+      <div class="low-hp-vignette" id="hud-low-hp"></div>
       <div class="hud-layer">
         <div class="hud-top">
           <div class="hud-bars">
             <div class="bar-row">
               <div class="bar-fill hp" id="hud-hp-fill" style="width:100%"></div>
+              <div class="bar-fill shield" id="hud-shield-fill" style="width:0%"></div>
               <div class="bar-text"><span>❤️ HP</span><span id="hud-hp-text">-- / --</span></div>
             </div>
             <div class="bar-row">
@@ -466,9 +700,10 @@ export class GameUI {
           </div>
 
           <div class="hud-center">
-            <div class="wave-box">
+            <div class="wave-box" id="hud-wave-box">
               <div class="wave-label" id="hud-wave-label">第 1 / 10 波</div>
               <div class="wave-timer" id="hud-wave-timer">25s</div>
+              <div id="hud-ground-loot"></div>
               <div id="hud-wave-event"></div>
             </div>
             <div id="hud-boss-container" style="width:100%;display:flex;justify-content:center;"></div>
@@ -482,12 +717,12 @@ export class GameUI {
               <button class="btn btn-sm" id="hud-mute-btn">${state.muted ? '🔇' : '🔊'}</button>
               <button class="btn btn-sm" id="hud-pause-btn">⏸ ${t('暂停', 'Pause')}</button>
             </div>
-            <div class="minimap-card" title="${t('战术雷达：绿点=自己 · 青点=祭坛 · 橙点=爆裂桶 · 黄点=哥布林/秘晶 · 红点=敌人', 'Tactical Radar: Green=You · Cyan=Shrine · Orange=Barrel · Yellow=Loot · Red=Enemies')}">
-              <canvas id="hud-minimap" width="148" height="98"></canvas>
+            <div class="minimap-card" title="${t('2800×2000 战术雷达：绿=自己 · 黄=金币/宝箱 · 青=祭坛/炼金师 · 紫红=魔碑 · 橙=爆桶 · 红=敌群', '2800×2000 Radar: Green=You · Yellow=Gold/Chest · Cyan=Shrine/Alchemist · Magenta=Seal · Orange=Barrel · Red=Foes')}">
+              <canvas id="hud-minimap" width="158" height="112"></canvas>
               <div class="minimap-legend">
-                <span><i style="background:#63f5ff"></i>${t('祭坛', 'Shrine')}</span>
-                <span><i style="background:#ff8c38"></i>${t('爆桶', 'Barrel')}</span>
-                <span><i style="background:#ffe047"></i>${t('秘宝', 'Loot')}</span>
+                <span><i style="background:#ffe047"></i>${t('金/箱', 'Loot')}</span>
+                <span><i style="background:#63f5ff"></i>${t('奇遇', 'Event')}</span>
+                <span><i style="background:#ff8c38"></i>${t('爆桶', 'Blast')}</span>
                 <span><i style="background:#ff4d68"></i>${t('敌群', 'Foes')}</span>
               </div>
             </div>
@@ -555,6 +790,7 @@ export class GameUI {
     if (!this.hudMounted) return;
 
     const hpPct = Math.max(0, Math.min(100, (snap.hp / Math.max(1, snap.maxHp)) * 100));
+    const shieldPct = Math.max(0, Math.min(100, (snap.shield / Math.max(1, snap.maxHp)) * 100));
     const mpPct = Math.max(0, Math.min(100, (snap.mp / Math.max(1, snap.maxMp)) * 100));
     const xpPct = Math.max(0, Math.min(100, (snap.xp / Math.max(1, snap.xpToNext)) * 100));
 
@@ -568,7 +804,8 @@ export class GameUI {
     };
 
     setW('#hud-hp-fill', hpPct);
-    setT('#hud-hp-text', `${snap.hp} / ${snap.maxHp}`);
+    setW('#hud-shield-fill', shieldPct);
+    setT('#hud-hp-text', snap.shield > 0 ? `${snap.hp} / ${snap.maxHp} (+🛡️${snap.shield})` : `${snap.hp} / ${snap.maxHp}`);
     setW('#hud-mp-fill', mpPct);
     setT('#hud-mp-text', `${snap.mp} / ${snap.maxMp} (+${snap.mpRegen}/s)`);
     setW('#hud-xp-fill', xpPct);
@@ -576,6 +813,9 @@ export class GameUI {
     setT('#hud-xp-text', `${snap.xp} / ${snap.xpToNext}`);
     setT('#hud-gold', `${snap.gold}`);
     setT('#hud-kills', `${snap.kills}`);
+
+    const lowHpEl = this.root.querySelector<HTMLElement>('#hud-low-hp');
+    if (lowHpEl) lowHpEl.classList.toggle('active', snap.lowHpWarning);
 
     const pendingEl = this.root.querySelector<HTMLElement>('#hud-pending-lvl');
     if (pendingEl) {
@@ -585,17 +825,31 @@ export class GameUI {
           : '';
     }
 
-    setT(
-      '#hud-wave-label',
-      snap.isBossWave
-        ? `👑 ${t('终极波次', 'BOSS WAVE')} · ${snap.difficultyName}`
-        : `${t(`第 ${snap.wave} / ${snap.totalWaves} 波`, `Wave ${snap.wave} / ${snap.totalWaves}`)} · ${snap.difficultyName}`
-    );
+    const waveTitle = snap.isEndless
+      ? `♾️ ${t(`无尽第 ${snap.wave} 波`, `Endless W${snap.wave}`)}`
+      : snap.isBossWave
+      ? `👑 ${t(`第 ${snap.wave} 波 BOSS 战`, `Wave ${snap.wave} BOSS`)}`
+      : t(`第 ${snap.wave} / ${snap.totalWaves} 波`, `Wave ${snap.wave} / ${snap.totalWaves}`);
 
+    setT('#hud-wave-label', `${waveTitle} · ${snap.difficultyName}`);
+
+    const waveBox = this.root.querySelector<HTMLElement>('#hud-wave-box');
     const waveTimer = this.root.querySelector<HTMLElement>('#hud-wave-timer');
+    if (waveBox) waveBox.classList.toggle('final-five', snap.isFinalFiveSec);
     if (waveTimer) {
       waveTimer.textContent = snap.isBossWave ? t('BOSS战', 'BOSS') : `${snap.waveTimeLeft}s`;
-      waveTimer.style.color = snap.isBossWave ? '#ff6978' : snap.waveTimeLeft <= 5 ? '#ffd44d' : '#f0f4fc';
+      waveTimer.style.color = snap.isBossWave ? '#ff6978' : snap.isFinalFiveSec ? '#ffd44d' : '#f0f4fc';
+    }
+
+    const groundLootEl = this.root.querySelector<HTMLElement>('#hud-ground-loot');
+    if (groundLootEl) {
+      if (snap.uncollectedGold > 0 || snap.uncollectedChests > 0) {
+        const chestStr = snap.uncollectedChests > 0 ? ` · 🎁${snap.uncollectedChests}` : '';
+        const urgentPrefix = snap.isFinalFiveSec ? `⚠️ ${t('速捡！', 'GRAB! ')}` : '';
+        groundLootEl.innerHTML = `<div class="ground-loot-pill ${snap.isFinalFiveSec ? 'urgent' : ''}">${urgentPrefix}${t('地面未捡', 'On Floor')}: 🪙${snap.uncollectedGold}${chestStr}</div>`;
+      } else {
+        groundLootEl.innerHTML = '';
+      }
     }
 
     const waveEventEl = this.root.querySelector<HTMLElement>('#hud-wave-event');
@@ -617,10 +871,7 @@ export class GameUI {
         dodgeSub.textContent = t('无敌翻滚 · 就绪', 'I-Frames · Ready');
       } else {
         dodgeBox.classList.remove('ready');
-        const pct = Math.max(
-          0,
-          Math.min(100, (1 - snap.dodgeCooldownLeft / Math.max(0.1, snap.dodgeCooldownMax)) * 100)
-        );
+        const pct = Math.max(0, Math.min(100, (1 - snap.dodgeCooldownLeft / Math.max(0.1, snap.dodgeCooldownMax)) * 100));
         dodgeCd.style.width = `${pct}%`;
         dodgeSub.textContent = `${t('冷却', 'CD')} ${snap.dodgeCooldownLeft.toFixed(1)}s`;
       }
@@ -732,12 +983,12 @@ export class GameUI {
     const ch = canvas.height;
     const sx = cw / Math.max(1, snap.radar.arenaW);
     const sy = ch / Math.max(1, snap.radar.arenaH);
+    const pulse = 0.65 + Math.sin(performance.now() * 0.012) * 0.35;
 
     ctx.clearRect(0, 0, cw, ch);
     ctx.fillStyle = 'rgba(8, 11, 20, 0.92)';
     ctx.fillRect(0, 0, cw, ch);
 
-    // Subtle courtyard cross lines
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -747,65 +998,193 @@ export class GameUI {
     ctx.lineTo(cw - 4, ch / 2);
     ctx.stroke();
 
-    // Camera viewport box around player
     const vw = Math.min(cw, window.innerWidth * sx);
     const vh = Math.min(ch, window.innerHeight * sy);
     const vx = Math.max(1, Math.min(cw - vw - 1, snap.radar.px * sx - vw / 2));
     const vy = Math.max(1, Math.min(ch - vh - 1, snap.radar.py * sy - vh / 2));
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
     ctx.strokeRect(vx, vy, vw, vh);
 
     for (const b of snap.radar.blips) {
       const bx = b.x * sx;
       const by = b.y * sy;
       if (b.kind === 'pillar') {
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
-        ctx.fillRect(bx - 2, by - 2, 4, 4);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.62)';
+        ctx.fillRect(bx - 1.8, by - 1.8, 3.6, 3.6);
       } else if (b.kind === 'wind') {
         ctx.strokeStyle = '#63f2ff';
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.arc(bx, by, 2.6, 0, Math.PI * 2);
+        ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
         ctx.stroke();
+      } else if (b.kind === 'gold') {
+        ctx.fillStyle = snap.isFinalFiveSec
+          ? `rgba(255, 224, 71, ${pulse})`
+          : 'rgba(255, 215, 87, 0.85)';
+        const r = snap.isFinalFiveSec ? 2.1 : 1.4;
+        ctx.beginPath();
+        ctx.arc(bx, by, r, 0, Math.PI * 2);
+        ctx.fill();
       } else if (b.kind === 'barrel') {
         ctx.fillStyle = '#ff8c38';
         ctx.beginPath();
-        ctx.arc(bx, by, 2.4, 0, Math.PI * 2);
+        ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
         ctx.fill();
       } else if (b.kind === 'crystal' || b.kind === 'chest') {
-        ctx.fillStyle = '#ffe047';
-        ctx.fillRect(bx - 2.3, by - 2.3, 4.6, 4.6);
+        ctx.fillStyle = `rgba(255, 232, 85, ${pulse})`;
+        ctx.fillRect(bx - 2.6, by - 2.6, 5.2, 5.2);
       } else if (b.kind === 'shrine') {
         ctx.fillStyle = '#63f5ff';
         ctx.beginPath();
-        ctx.arc(bx, by, 3.6, 0, Math.PI * 2);
+        ctx.arc(bx, by, 3.3, 0, Math.PI * 2);
         ctx.fill();
+      } else if (b.kind === 'alchemist') {
+        ctx.fillStyle = '#58f5a6';
+        ctx.beginPath();
+        ctx.arc(bx, by, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (b.kind === 'seal') {
+        ctx.fillStyle = '#e85cff';
+        ctx.beginPath();
+        ctx.moveTo(bx, by - 4);
+        ctx.lineTo(bx + 3.5, by);
+        ctx.lineTo(bx, by + 4);
+        ctx.lineTo(bx - 3.5, by);
+        ctx.closePath();
+        ctx.fill();
+      } else if (b.kind === 'ally') {
+        ctx.fillStyle = '#73f5ff';
+        ctx.fillRect(bx - 1.5, by - 1.5, 3, 3);
       } else if (b.kind === 'goblin') {
         ctx.fillStyle = '#ffe047';
         ctx.beginPath();
-        ctx.arc(bx, by, 3.8, 0, Math.PI * 2);
+        ctx.arc(bx, by, 3.6, 0, Math.PI * 2);
         ctx.fill();
       } else if (b.kind === 'boss' || b.kind === 'elite') {
         ctx.fillStyle = '#ff3860';
         ctx.beginPath();
-        ctx.arc(bx, by, b.kind === 'boss' ? 4.5 : 3.6, 0, Math.PI * 2);
+        ctx.arc(bx, by, b.kind === 'boss' ? 4.4 : 3.4, 0, Math.PI * 2);
         ctx.fill();
       } else {
         ctx.fillStyle = 'rgba(239, 68, 89, 0.85)';
-        ctx.fillRect(bx - 1.3, by - 1.3, 2.6, 2.6);
+        ctx.fillRect(bx - 1.2, by - 1.2, 2.4, 2.4);
       }
     }
 
-    // Player position beacon
     const px = snap.radar.px * sx;
     const py = snap.radar.py * sy;
     ctx.fillStyle = '#5effa1';
     ctx.beginPath();
-    ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+    ctx.arc(px, py, 3.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.2;
     ctx.stroke();
+  }
+
+  public renderWaveReport(state: RunState, rep: WaveLootReport): void {
+    this.hudMounted = false;
+    const rateColor = rep.pickupRatePct >= 95 ? '#ffd54a' : rep.pickupRatePct >= 75 ? '#6bffab' : '#ff6b7d';
+    const rateBadge =
+      rep.pickupRatePct >= 95
+        ? `🏆 ${t('颗粒归仓！完美清道夫', 'Clean Sweep! Perfect Harvest')}`
+        : rep.pickupRatePct >= 75
+        ? `✨ ${t('收割稳健', 'Solid Harvest')}`
+        : `⚠️ ${t('流失偏多！建议升级拾取范围/移速或购入「拾荒者魔囊」', 'High Loss! Boost Pickup Range, Speed, or Scavenger Satchel')}`;
+
+    this.root.innerHTML = `
+      <div class="screen-overlay transparent-dim">
+        <div class="modal-box" style="max-width:660px;">
+          <div class="modal-header" style="margin-bottom:12px;">
+            <div>
+              <div style="font-size:11.5px;letter-spacing:2.5px;color:var(--gold);">WAVE ${rep.wave} LOOT LEDGER</div>
+              <div class="modal-title">⚖️ ${t(`第 ${rep.wave} 波战利品结算（未拾取即流失）`, `Wave ${rep.wave} Loot Ledger (Uncollected Lost)`)}</div>
+            </div>
+            <div class="pickup-rate-badge" style="border-color:${rateColor};color:${rateColor}">
+              ${t('拾取率', 'Pickup')} <strong>${rep.pickupRatePct}%</strong>
+            </div>
+          </div>
+
+          <div class="ledger-grid">
+            <div class="ledger-col earned">
+              <div class="ledger-col-title">✅ ${t('本波实收战利品', 'Collected This Wave')}</div>
+              <div class="ledger-row"><span>🪙 ${t('实收金币', 'Gold Collected')}</span><strong class="gold-text">+${rep.goldCollected}</strong></div>
+              ${rep.goldInterest > 0 ? `<div class="ledger-row"><span>💍 ${t('贪婪之戒利息', 'Greed Interest')}</span><strong class="gold-text">+${rep.goldInterest}</strong></div>` : ''}
+              ${rep.goldBankedFromBag > 0 ? `<div class="ledger-row"><span>🎒 ${t('魔囊抢救存入下波', 'Satchel Salvaged')}</span><strong style="color:#63f5ff;">+${rep.goldBankedFromBag}</strong></div>` : ''}
+              <div class="ledger-row"><span>💎 ${t('实收经验', 'XP Collected')}</span><strong style="color:#5ce8ff;">+${rep.xpCollected}</strong></div>
+              <div class="ledger-row"><span>🎁 ${t('拾取宝箱', 'Chests Claimed')}</span><strong style="color:#ffd54a;">${rep.chestsCollected}</strong></div>
+            </div>
+
+            <div class="ledger-col lost">
+              <div class="ledger-col-title">💨 ${t('波次结束未捡损失', 'Lost at Wave End')}</div>
+              <div class="ledger-row"><span>🪙 ${t('损失金币', 'Gold Lost')}</span><strong style="color:${rep.goldLost > 0 ? '#ff6b7d' : '#7a8ba8'};">-${rep.goldLost}</strong></div>
+              <div class="ledger-row"><span>💎 ${t('损失经验', 'XP Lost')}</span><strong style="color:${rep.xpLost > 0 ? '#ff6b7d' : '#7a8ba8'};">-${rep.xpLost}</strong></div>
+              <div class="ledger-row"><span>🎁 ${t('遗失宝箱', 'Chests Lost')}</span><strong style="color:${rep.chestsLost > 0 ? '#ff475c' : '#7a8ba8'};">-${rep.chestsLost}</strong></div>
+              <div class="ledger-row" style="border-top:1px solid rgba(255,255,255,0.1);margin-top:4px;padding-top:6px;">
+                <span>🏦 ${t('当前可用金币', 'Current Gold')}</span>
+                <strong class="gold-text">🪙 ${state.gold}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="ledger-tip" style="color:${rateColor};border-color:${rateColor}44;">${rateBadge}</div>
+
+          <div style="display:flex;justify-content:center;margin-top:16px;">
+            <button class="btn btn-primary" id="btn-wave-report-next">➡️ ${t('进入休整结算', 'Proceed to Rewards & Shop')}</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.root.querySelector('#btn-wave-report-next')?.addEventListener('click', () => {
+      this.actions.onDismissWaveReport();
+    });
+  }
+
+  public renderPactModal(state: RunState, pacts: AbyssPactOption[]): void {
+    this.hudMounted = false;
+    const cardsHtml = pacts
+      .map((rawP, idx) => {
+        const p = locPact(rawP, state.wave);
+        return `
+          <div class="pact-card" data-pact-idx="${idx}">
+            <div class="pact-icon">${p.icon}</div>
+            <div class="card-title" style="color:#ffd54a;font-size:16px;">${p.title}</div>
+            <div class="pact-benefit">✨ ${p.benefitText}</div>
+            <div class="pact-cost">☠️ ${t('代价：', 'Cost: ')}${p.costText}</div>
+            <button class="btn btn-sm btn-gold" style="margin-top:auto;">🩸 ${t('签下契约', 'Sign Pact')}</button>
+          </div>
+        `;
+      })
+      .join('');
+
+    this.root.innerHTML = `
+      <div class="screen-overlay transparent-dim">
+        <div class="modal-box" style="max-width:860px;border-color:#c94bff;">
+          <div class="modal-header">
+            <div>
+              <div style="font-size:11.5px;letter-spacing:2.5px;color:#e08aff;">ABYSS BLACK MARKET · WAVE ${state.wave}</div>
+              <div class="modal-title" style="color:#f0b8ff;">🕯️ ${t('深渊黑市禁忌契约', 'Abyss Black Market Pact')}</div>
+              <div class="card-sub">${t('每 5 波现身的黑市恶魔！以风险换取毁灭性的成长爆发，或拒绝契约稳步推进', 'Appears every 5 waves! Trade risk for explosive power, or decline safely.')}</div>
+            </div>
+          </div>
+
+          <div class="upgrade-grid">${cardsHtml}</div>
+
+          <div style="display:flex;justify-content:center;margin-top:16px;">
+            <button class="btn" id="btn-skip-pact">🛡️ ${t('拒绝所有契约，稳健前行', 'Decline Pact & Continue')}</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.root.querySelectorAll<HTMLElement>('[data-pact-idx]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const idx = Number(el.dataset.pactIdx);
+        this.actions.onSelectPact(pacts[idx]);
+      });
+    });
+    this.root.querySelector('#btn-skip-pact')?.addEventListener('click', () => this.actions.onSkipPact());
   }
 
   public renderChestReward(relicId: string, bonusGold: number, remainingChests: number): void {
@@ -838,6 +1217,7 @@ export class GameUI {
 
   public renderLevelUp(state: RunState, cards: UpgradeCard[], rerollCost: number): void {
     this.hudMounted = false;
+    const eff = computeEffectiveStats(state);
     const cardsHtml = cards
       .map((rawC, idx) => {
         const c = locUpgradeCard(rawC);
@@ -858,7 +1238,7 @@ export class GameUI {
     this.root.innerHTML = `
       <div class="screen-overlay transparent-dim">
         <div class="modal-box">
-          <div class="modal-header">
+          <div class="modal-header" style="margin-bottom:10px;">
             <div>
               <div class="modal-title">⬆️ ${t(`升级属性强化（剩余 ${state.pendingLevelUps} 次）`, `Level Up! Choose an Upgrade (${state.pendingLevelUps} left)`)}</div>
               <div class="card-sub">${t(`当前等级 Lv.${state.level} · 选择 1 项永久强化属性`, `Level ${state.level} · Pick 1 permanent stat boost`)}</div>
@@ -868,7 +1248,8 @@ export class GameUI {
               <button class="btn btn-sm btn-gold" id="btn-reroll-upg" ${state.gold < rerollCost ? 'disabled' : ''}>🎲 ${t('刷新', 'Reroll')} (-${rerollCost})</button>
             </div>
           </div>
-          <div class="upgrade-grid">${cardsHtml}</div>
+          ${renderTierOddsBar(state.wave, eff.luck)}
+          <div class="upgrade-grid" style="margin-top:12px;">${cardsHtml}</div>
         </div>
       </div>
     `;
@@ -892,8 +1273,11 @@ export class GameUI {
     const diff = locDifficulty(getDifficultyById(state.difficultyId));
     const synergies = evaluateSynergies(state.weapons);
     const nextWave = state.wave + 1;
-    const isNextBoss = nextWave >= state.totalWaves;
-    const isNextElite = nextWave === 3 || nextWave === 5 || nextWave === 7 || nextWave === 9;
+    const isNextBoss =
+      (!state.isEndless && nextWave >= state.totalWaves) ||
+      (state.runMode === 'expedition_20' && nextWave === 10) ||
+      (state.isEndless && nextWave % 10 === 0);
+    const isNextElite = !isNextBoss && (nextWave === 3 || nextWave === 5 || nextWave === 7 || nextWave === 9 || nextWave % 2 === 1);
 
     const offersHtml = state.shopOffers
       .map((o) => {
@@ -1025,16 +1409,20 @@ export class GameUI {
         const tName = getTierName(w.tier, tm.name);
         const partner = findMergePartner(state, w.uid);
         const sellVal = getWeaponSellValue(def, w.tier);
+        const enchCost = getEnchantCost(w.tier);
+        const enc = w.enchant ? locEnchant(ENCHANTS[w.enchant]) : null;
         return `
           <div class="inv-slot" style="border-color:${tm.color};background:linear-gradient(180deg, ${tm.bg}, rgba(12,15,24,0.95));box-shadow:0 0 12px ${tm.glow}">
             <img class="art-img" src="${getSpriteDataUrl(def.spriteKey)}" alt="${def.name}" />
             <div>
-              <div style="font-size:12px;font-weight:800;color:${tm.color}">${def.name}</div>
-              <div style="font-size:10.5px;color:var(--muted)">T${w.tier} ${tName} · ${t('伤', 'DMG ')}${getWeaponTierDamage(def, w.tier)}</div>
+              <div style="font-size:11.5px;font-weight:800;color:${tm.color}">${def.name}</div>
+              <div style="font-size:10px;color:var(--muted)">T${w.tier} ${tName} · ${t('伤', 'DMG ')}${getWeaponTierDamage(def, w.tier, w.enchant)}</div>
+              ${enc ? `<div class="enchant-pill" style="color:${enc.color};border-color:${enc.color}66;" title="${enc.desc}">🔨 ${enc.name} · ${enc.desc}</div>` : ''}
             </div>
             <div class="inv-slot-btns">
-              ${partner ? `<button class="btn btn-sm btn-gold" data-merge-wpn="${w.uid}" style="padding:3px 6px;font-size:11px;">⚡ ${t(`合成 T${w.tier + 1}`, `Merge T${w.tier + 1}`)}</button>` : ''}
-              <button class="btn btn-sm btn-danger" data-sell-wpn="${w.uid}" ${state.weapons.length <= 1 ? 'disabled' : ''} style="padding:3px 6px;font-size:11px;">${t('出售', 'Sell')} +${sellVal}</button>
+              ${partner ? `<button class="btn btn-sm btn-gold" data-merge-wpn="${w.uid}" style="padding:3px 6px;font-size:10.5px;">⚡ ${t(`合成 T${w.tier + 1}`, `Merge T${w.tier + 1}`)}</button>` : ''}
+              <button class="btn btn-sm btn-soul" data-enchant-wpn="${w.uid}" ${state.gold < enchCost ? 'disabled' : ''} style="padding:3px 6px;font-size:10.5px;" title="${t('铁匠随机赋予锋锐/极速/广域/嗜血/致命附魔', 'Roll Sharp / Swift / Wide / Vampiric / Lethal enchant')}">🔨 ${enc ? t('重附魔', 'Re-Enc') : t('附魔', 'Enchant')} -${enchCost}</button>
+              <button class="btn btn-sm btn-danger" data-sell-wpn="${w.uid}" ${state.weapons.length <= 1 ? 'disabled' : ''} style="padding:3px 6px;font-size:10.5px;">${t('出售', 'Sell')} +${sellVal}</button>
             </div>
           </div>
         `;
@@ -1064,35 +1452,50 @@ export class GameUI {
       })
       .join('');
 
+    const rep = state.lastWaveReport;
+    const ledgerMiniStrip = rep
+      ? `<div class="shop-ledger-strip">
+          <span>📊 ${t(`上波战报`, `Last Wave`)}: <strong class="gold-text">+${rep.goldCollected}🪙</strong></span>
+          <span>${t('未捡损失', 'Lost')}: <strong style="color:${rep.goldLost > 0 ? '#ff6b7d' : '#6bffab'}">-${rep.goldLost}🪙 / -${rep.xpLost}XP</strong></span>
+          <span>${t('回收率', 'Pickup')}: <strong style="color:${rep.pickupRatePct >= 85 ? '#6bffab' : '#ffd54a'}">${rep.pickupRatePct}%</strong></span>
+          ${state.bankedScavengerGold > 0 ? `<span style="color:#63f5ff;">🎒 ${t('魔囊下波赏金', 'Next Wave Bag')}: <strong>+${state.bankedScavengerGold}🪙</strong></span>` : ''}
+        </div>`
+      : '';
+
     this.root.innerHTML = `
       <div class="screen-overlay transparent-dim">
         <div class="shop-shell">
           <div class="shop-topbar">
             <div>
-              <div class="modal-title" style="font-size:20px;">🏛️ ${t(`深渊行商 · 第 ${state.wave} 波休整`, `Abyss Merchant · Wave ${state.wave} Shop`)} <span style="font-size:13px;color:${diff.color}">(${diff.name})</span></div>
+              <div class="modal-title" style="font-size:19px;">🏛️ ${t(`深渊行商 · 第 ${state.wave} 波休整`, `Abyss Merchant · Wave ${state.wave} Shop`)} <span style="font-size:13px;color:${diff.color}">(${diff.name}${state.isEndless ? ` · ♾️${t('无尽', 'Endless')}` : ''})</span></div>
               <div class="card-sub">
-                ${t('地图：', 'Map: ')}${map.name} · HP: <strong style="color:#ff6e82">❤️ ${Math.ceil(state.hp)} / ${eff.maxHp}</strong> (${t('下波开战自动恢复 35% 已损生命', 'heals 35% missing HP next wave')})
-                ${isNextBoss ? ` · <strong style="color:#ff6978">👑 ${t('下一波为终极 BOSS 战！', 'BOSS Wave next!')}</strong>` : isNextElite ? ` · <strong style="color:#ffd44d">⚠️ ${t('下一波有精英怪压境！', 'Elite incoming next wave!')}</strong>` : ''}
+                ${t('地图：', 'Map: ')}${map.name} · HP: <strong style="color:#ff6e82">❤️ ${Math.ceil(state.hp)} / ${eff.maxHp}</strong> (${t('开战回 35% 损血', '+35% missing HP next wave')})
+                ${isNextBoss ? ` · <strong style="color:#ff6978">👑 ${t('下一波为 BOSS 战！', 'BOSS Wave next!')}</strong>` : isNextElite ? ` · <strong style="color:#ffd44d">⚠️ ${t('下一波精英怪压境！', 'Elite incoming next!')}</strong>` : ''}
               </div>
             </div>
-            <div style="display:flex;align-items:center;gap:10px;">
+            <div style="display:flex;align-items:center;gap:9px;">
               <button class="btn btn-sm" id="btn-shop-lang">🌐 ${isEn() ? '中文' : 'EN'}</button>
-              <div style="font-size:18px;font-weight:900;" class="gold-text">🪙 ${state.gold} ${t('金币', 'Gold')}</div>
-              <button class="btn btn-gold" id="btn-reroll-shop" ${state.gold < state.shopRerollCost ? 'disabled' : ''}>🎲 ${t('刷新', 'Reroll')} (-${state.shopRerollCost})</button>
-              <button class="btn btn-primary" id="btn-next-wave" style="padding:10px 22px;font-size:15px;">⚔️ ${t(`开始第 ${nextWave} 波`, `Start Wave ${nextWave}`)}</button>
+              <div style="font-size:17px;font-weight:900;" class="gold-text">🪙 ${state.gold}</div>
+              <button class="btn btn-sm btn-gold" id="btn-reroll-shop" ${state.gold < state.shopRerollCost ? 'disabled' : ''}>🎲 ${t('刷新', 'Reroll')} (-${state.shopRerollCost})</button>
+              <button class="btn btn-primary" id="btn-next-wave" style="padding:9px 20px;font-size:14.5px;">⚔️ ${t(`开始第 ${nextWave} 波`, `Start Wave ${nextWave}`)}</button>
             </div>
+          </div>
+
+          <div class="shop-status-strip">
+            ${renderTierOddsBar(state.wave, eff.luck)}
+            ${ledgerMiniStrip}
           </div>
 
           <div class="shop-body">
             <div class="shop-main">
               <div>
-                <div class="section-label">${t('商店货架', 'Shop Offers')} <span class="badge">${t('22 把神兵与遗物随机刷新 · 可 🔒 锁定留到下波', '22 Weapons & Relics · 🔒 Lock to keep for next wave')}</span></div>
+                <div class="section-label">${t('商店货架', 'Shop Offers')} <span class="badge">${t('30 把神兵与 24 件遗物 · 阶段品质门控 · 🔒 锁定保留', '30 Weapons & 24 Relics · Stage-Gated Odds · 🔒 Lock')}</span></div>
                 <div class="offers-grid">${offersHtml}</div>
                 <div class="shop-toast">${toastMsg}</div>
               </div>
 
               <div>
-                <div class="section-label">${t('武器羁绊套装', 'Weapon Synergies')} <span class="badge">${t('7 大流派 · 装配同标签武器自动激活', '7 Synergies · Auto-activated by matching weapon tags')}</span></div>
+                <div class="section-label">${t('武器羁绊套装', 'Weapon Synergies')} <span class="badge">${t('8 大流派（含召唤构造）· 自动激活', '8 Synergies (incl. Summon) · Auto-active')}</span></div>
                 <div class="synergy-strip">${synergyHtml}</div>
               </div>
 
@@ -1100,7 +1503,7 @@ export class GameUI {
                 <div class="section-label" style="justify-content:space-between;">
                   <div style="display:flex;align-items:center;gap:8px;">
                     <span>${t(`已装配武器 (${state.weapons.length} / ${MAX_WEAPONS})`, `Equipped Weapons (${state.weapons.length} / ${MAX_WEAPONS})`)}</span>
-                    <span class="badge">${t('两把同名同阶可合成升阶', 'Merge 2 identical weapons to upgrade tier')}</span>
+                    <span class="badge">${t('同名同阶合成 · 铁匠随机附魔词条', 'Merge identicals · Blacksmith Enchant')}</span>
                   </div>
                   ${hasAnyMergeable ? `<button class="btn btn-sm btn-gold" id="btn-auto-merge-all">⚡ ${t('一键全部合成', 'Merge All')}</button>` : ''}
                 </div>
@@ -1113,9 +1516,12 @@ export class GameUI {
               </div>
             </div>
 
-            <div class="stats-panel">
-              <div class="section-label" style="margin-bottom:4px;">${t('角色实时属性', 'Live Stats')}</div>
-              ${statRowsHtml}
+            <div class="shop-sidebar">
+              <div class="stats-panel">
+                <div class="section-label" style="margin-bottom:4px;">${t('角色实时属性', 'Live Stats')}</div>
+                ${statRowsHtml}
+              </div>
+              ${renderDamageBreakdownHtml(state.waveDamageBySource, t('⚔️ 本波输出排行', '⚔️ Wave Damage Breakdown'))}
             </div>
           </div>
         </div>
@@ -1123,7 +1529,6 @@ export class GameUI {
     `;
 
     this.root.querySelector('#btn-shop-lang')?.addEventListener('click', () => this.actions.onToggleLang());
-
     this.root.querySelectorAll<HTMLElement>('[data-buy-offer]').forEach((el) => {
       el.addEventListener('click', () => this.actions.onBuyOffer(el.dataset.buyOffer!));
     });
@@ -1133,6 +1538,9 @@ export class GameUI {
     this.root.querySelectorAll<HTMLElement>('[data-merge-wpn]').forEach((el) => {
       el.addEventListener('click', () => this.actions.onMergeWeapon(el.dataset.mergeWpn!));
     });
+    this.root.querySelectorAll<HTMLElement>('[data-enchant-wpn]').forEach((el) => {
+      el.addEventListener('click', () => this.actions.onEnchantWeapon(el.dataset.enchantWpn!));
+    });
     this.root.querySelector('#btn-auto-merge-all')?.addEventListener('click', () => this.actions.onAutoMergeAll());
     this.root.querySelectorAll<HTMLElement>('[data-sell-wpn]').forEach((el) => {
       el.addEventListener('click', () => this.actions.onSellWeapon(el.dataset.sellWpn!));
@@ -1141,7 +1549,7 @@ export class GameUI {
     this.root.querySelector('#btn-next-wave')?.addEventListener('click', () => this.actions.onStartNextWave());
   }
 
-  public renderPauseOverlay(show: boolean): void {
+  public renderPauseOverlay(show: boolean, state?: RunState | null): void {
     const existing = this.root.querySelector('#pause-modal');
     if (!show) {
       existing?.remove();
@@ -1149,15 +1557,34 @@ export class GameUI {
     }
     if (existing) return;
 
+    let quickStatsHtml = '';
+    if (state) {
+      const eff = computeEffectiveStats(state);
+      quickStatsHtml = `
+        <div style="margin:10px 0 14px;text-align:left;">
+          ${renderTierOddsBar(state.wave, eff.luck)}
+          <div class="pause-stats-grid">
+            <span>⚔️ ${t('伤+', 'DMG+')}${eff.damagePct}%</span>
+            <span>⚡ ${t('攻速+', 'Spd+')}${eff.attackSpeedPct}%</span>
+            <span>🎯 ${t('暴击', 'Crit')} ${eff.critChance}%</span>
+            <span>🛡️ ${t('护甲', 'Arm')} ${eff.armor}</span>
+            <span>🧲 ${t('拾取', 'Pick')} ${eff.pickupRange}</span>
+            <span>🍀 ${t('幸运', 'Luck')} ${eff.luck}</span>
+          </div>
+        </div>
+      `;
+    }
+
     const div = document.createElement('div');
     div.id = 'pause-modal';
     div.className = 'screen-overlay transparent-dim';
     div.style.zIndex = '40';
     div.innerHTML = `
-      <div class="modal-box" style="max-width:410px;text-align:center;">
+      <div class="modal-box" style="max-width:480px;text-align:center;">
         <h2 class="modal-title" style="margin-top:0;">⏸ ${t('游戏已暂停', 'Paused')}</h2>
-        <div class="card-desc" style="margin-bottom:20px;">${t('按 Esc / P 恢复战斗 · [Shift] 闪避翻滚 · [Space] 主动技 · [Q/右键] 大招', 'Esc / P to resume · [Shift] Dodge · [Space] Skill · [Q/RMB] Ult')}</div>
-        <div style="display:flex;flex-direction:column;gap:10px;">
+        <div class="card-desc">${t('Esc / P 恢复 · [Shift] 闪避 · [Space] 技能 · [Q/右键] 大招', 'Esc / P to resume · [Shift] Dodge · [Space] Skill · [Q/RMB] Ult')}</div>
+        ${quickStatsHtml}
+        <div style="display:flex;flex-direction:column;gap:9px;">
           <button class="btn btn-primary" id="btn-resume">${t('继续战斗', 'Resume')}</button>
           <button class="btn" id="btn-pause-lang">🌐 ${isEn() ? '切换为中文 (Switch to Chinese)' : 'Switch to English (切换英文)'}</button>
           <button class="btn" id="btn-pause-restart">${t('重新开始本局', 'Restart Run')}</button>
@@ -1170,7 +1597,7 @@ export class GameUI {
     div.querySelector('#btn-pause-lang')?.addEventListener('click', () => {
       this.actions.onToggleLang();
       this.renderPauseOverlay(false);
-      this.renderPauseOverlay(true);
+      this.renderPauseOverlay(true, state);
     });
     div.querySelector('#btn-pause-restart')?.addEventListener('click', () => this.actions.onRestartRun());
     div.querySelector('#btn-pause-menu')?.addEventListener('click', () => this.actions.onQuitToMenu());
@@ -1184,41 +1611,77 @@ export class GameUI {
       ? `${mins}m ${secs.toString().padStart(2, '0')}s`
       : `${mins}分${secs.toString().padStart(2, '0')}秒`;
 
+    const rewardsListHtml =
+      summary.completedRewards.length > 0
+        ? summary.completedRewards
+            .map((r) => {
+              const rawQ = getQuestById(r.questId);
+              const qName = rawQ ? locQuest(rawQ).name : r.name;
+              const badge =
+                r.category === 'milestone'
+                  ? t('里程碑', 'Milestone')
+                  : r.category === 'achievement'
+                  ? t('成就', 'Achievement')
+                  : t('悬赏', 'Bounty');
+              return `<div class="reward-item"><span><small>[${badge}]</small> ${qName}</span><strong style="color:#e0b5ff;">+💎 ${r.shards}</strong></div>`;
+            })
+            .join('')
+        : `<div class="card-sub" style="padding:4px 0;">${t('本局未达成新里程碑或悬赏（悬赏进度已跨局累计，可在大厅「📜 任务悬赏」查看）', 'No new quests completed this run (Bounty progress saved — check Quests in Lobby)')}</div>`;
+
     this.root.innerHTML = `
       <div class="screen-overlay transparent-dim">
-        <div class="modal-box" style="max-width:660px;text-align:center;">
-          <div style="font-size:12.5px;letter-spacing:3px;color:${summary.victory ? '#6bffab' : '#ff6b7d'}">
-            ${summary.victory ? 'ABYSS CONQUERED' : 'YOU HAVE FALLEN'}
-          </div>
-          <h2 class="modal-title" style="font-size:30px;margin:6px 0;color:${summary.victory ? '#ffd757' : '#ff6b7d'}">
-            ${summary.victory ? `🏆 ${t('深渊征服 · 完美通关！', 'Victory! Abyss Conquered!')}` : `💀 ${t('陨落深渊 · 挑战失败', 'Defeated in the Abyss')}`}
-          </h2>
-          <div class="card-sub">${summary.heroName} · ${summary.mapName} · ${summary.difficultyName}</div>
-
-          <div class="soul-pill" style="margin:14px auto 0;width:fit-content;">
-            💎 ${t(`本局获得深渊魂晶：+${summary.soulShardsEarned}`, `Soul Shards Earned: +${summary.soulShardsEarned}`)}
+        <div class="modal-box" style="max-width:780px;max-height:94vh;overflow-y:auto;">
+          <div style="text-align:center;">
+            <div style="font-size:12px;letter-spacing:3px;color:${summary.victory ? '#6bffab' : '#ff6b7d'}">
+              ${summary.victory ? 'ABYSS CONQUERED' : 'YOU HAVE FALLEN'}
+            </div>
+            <h2 class="modal-title" style="font-size:28px;margin:4px 0;color:${summary.victory ? '#ffd757' : '#ff6b7d'}">
+              ${summary.victory ? `🏆 ${t('深渊征服 · 完美通关！', 'Victory! Abyss Conquered!')}` : `💀 ${t('陨落深渊 · 挑战失败', 'Defeated in the Abyss')}`}
+            </h2>
+            <div class="card-sub">${summary.heroName} · ${summary.mapName} · ${summary.difficultyName}</div>
           </div>
 
-          <div class="summary-grid">
-            <div class="summary-tile"><div class="card-sub">${t('抵达波次', 'Wave Reached')}</div><div class="val">${summary.waveReached} / ${summary.totalWaves}</div></div>
-            <div class="summary-tile"><div class="card-sub">${t('英雄等级', 'Hero Level')}</div><div class="val">Lv.${summary.level}</div></div>
+          <div class="gameover-rewards-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="color:#e4bdff;">📜 ${t('本局任务与悬赏魂晶结算', 'Quest & Bounty Soul Shards Earned')}</strong>
+              <span class="soul-pill" style="padding:4px 11px;">💎 +${summary.soulShardsEarned}</span>
+            </div>
+            <div class="rewards-list">${rewardsListHtml}</div>
+          </div>
+
+          <div class="summary-grid four-col">
+            <div class="summary-tile"><div class="card-sub">${t('抵达波次', 'Wave')}</div><div class="val">${summary.waveReached}${summary.totalWaves < 900 ? `/${summary.totalWaves}` : '♾️'}</div></div>
+            <div class="summary-tile"><div class="card-sub">${t('击杀 / 精英', 'Kills / Elites')}</div><div class="val">${summary.kills}/${summary.elitesKilled}</div></div>
             <div class="summary-tile"><div class="card-sub">${t('最高连杀', 'Max Combo')}</div><div class="val">${summary.maxCombo}x</div></div>
-            <div class="summary-tile"><div class="card-sub">${t('击杀敌人 / 精英', 'Kills / Elites')}</div><div class="val">${summary.kills} / ${summary.elitesKilled}</div></div>
-            <div class="summary-tile"><div class="card-sub">${t('累计输出伤害', 'Damage Dealt')}</div><div class="val">${summary.damageDealt.toLocaleString()}</div></div>
-            <div class="summary-tile"><div class="card-sub">${t('战斗时长', 'Time Survived')}</div><div class="val">${timeStr}</div></div>
+            <div class="summary-tile"><div class="card-sub">${t('战斗时长', 'Time')}</div><div class="val">${timeStr}</div></div>
+            <div class="summary-tile"><div class="card-sub">${t('总伤害', 'Total DMG')}</div><div class="val">${Math.round(summary.damageDealt).toLocaleString()}</div></div>
+            <div class="summary-tile"><div class="card-sub">${t('总金币', 'Gold Earned')}</div><div class="val">${summary.goldEarned}</div></div>
+            <div class="summary-tile"><div class="card-sub">${t('未捡损失金币', 'Gold Lost')}</div><div class="val" style="color:${summary.totalGoldLost > 0 ? '#ff6b7d' : '#6bffab'}">-${summary.totalGoldLost}</div></div>
+            <div class="summary-tile"><div class="card-sub">${t('平均拾取率', 'Pickup Rate')}</div><div class="val" style="color:${summary.avgPickupRatePct >= 85 ? '#6bffab' : '#ffd54a'}">${summary.avgPickupRatePct}%</div></div>
           </div>
 
-          <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
+          <div style="margin-bottom:16px;">
+            ${renderDamageBreakdownHtml(summary.damageBySource, t('⚔️ 全程伤害构成排行', '⚔️ Full-Run Damage Breakdown'))}
+          </div>
+
+          <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+            ${summary.canContinueEndless ? `<button class="btn btn-primary" id="btn-over-endless" style="background:linear-gradient(180deg,#d882ff,#7a26d6);border-color:#f0c4ff;color:#fff;">♾️ ${t(`继续无尽深渊 (第 ${summary.waveReached + 1} 波+)`, `Continue Endless (Wave ${summary.waveReached + 1}+)`)}</button>` : ''}
             <button class="btn btn-primary" id="btn-over-restart">⚔️ ${t('再来一局', 'Play Again')}</button>
-            <button class="btn btn-soul" id="btn-over-talents">✨ ${t('强化魂晶天赋', 'Soul Talents')}</button>
-            <button class="btn" id="btn-over-menu">🏛️ ${t('切换英雄与地图', 'Lobby')}</button>
+            <button class="btn btn-gold" id="btn-over-quests">📜 ${t('查看任务', 'Quests')}</button>
+            <button class="btn btn-soul" id="btn-over-talents">✨ ${t('魂晶天赋', 'Talents')}</button>
+            <button class="btn" id="btn-over-menu">🏛️ ${t('返回大厅', 'Lobby')}</button>
           </div>
         </div>
       </div>
     `;
 
+    this.root.querySelector('#btn-over-endless')?.addEventListener('click', () => this.actions.onContinueEndless());
     this.root.querySelector('#btn-over-restart')?.addEventListener('click', () => this.actions.onRestartRun());
     this.root.querySelector('#btn-over-menu')?.addEventListener('click', () => this.actions.onQuitToMenu());
+    this.root.querySelector('#btn-over-quests')?.addEventListener('click', () => {
+      this.activeSubModal = 'quests';
+      this.actions.onQuitToMenu();
+    });
     this.root.querySelector('#btn-over-talents')?.addEventListener('click', () => {
       this.activeSubModal = 'talents';
       this.actions.onQuitToMenu();

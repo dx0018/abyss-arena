@@ -1,9 +1,13 @@
 import {
+  AbyssPactOption,
   DEFAULT_BASE_STATS,
   DifficultyId,
+  ENCHANTS,
+  EnchantId,
   MetaSaveData,
   PlayerStats,
   RelicSpecial,
+  RunModeId,
   RunState,
   ShopOffer,
   Tier,
@@ -30,6 +34,7 @@ export function createInitialRunState(
   heroId: string,
   mapId: string,
   difficultyId: DifficultyId,
+  runMode: RunModeId,
   metaSave: MetaSaveData,
   muted = false
 ): RunState {
@@ -58,29 +63,49 @@ export function createInitialRunState(
   };
 
   const startGold = 24 + talentBonuses.startGold;
+  const totalWaves = runMode === 'expedition_20' ? 20 : map.totalWaves;
 
   return {
     heroId: hero.id,
     mapId: map.id,
     difficultyId,
+    runMode,
+    isEndless: false,
     wave: 1,
-    totalWaves: map.totalWaves,
+    totalWaves,
     gold: startGold,
     totalGoldEarned: startGold,
+    totalGoldLost: 0,
+    totalXpCollected: 0,
+    totalXpLost: 0,
+    bankedScavengerGold: 0,
+    lastWaveReport: null,
     level: 1,
     xp: 0,
     xpToNext: 24,
     pendingLevelUps: 0,
     pendingChestBonuses: 0,
+    pendingPactEvent: false,
     hp: baseStats.maxHp,
+    shield: 0,
     mp: baseStats.maxMp,
     baseStats,
     bonusStats: {},
+    pactEnemySpeedBonus: 0,
+    pactEnemyDmgBonus: 0,
     weapons: [startWeapon],
     relics: {},
     kills: 0,
     elitesKilled: 0,
+    barrelsExploded: 0,
+    shrinesActivated: 0,
+    goblinsKilled: 0,
+    sealsCompleted: 0,
+    mergedTier4: false,
+    hadPerfectPickupWave: false,
     damageDealt: 0,
+    damageBySource: {},
+    waveDamageBySource: {},
     maxCombo: 0,
     elapsedSeconds: 0,
     aimMode: 'auto',
@@ -107,6 +132,12 @@ export function computeEffectiveStats(state: RunState): PlayerStats {
     }
   }
 
+  for (const w of state.weapons) {
+    if (w.enchant && ENCHANTS[w.enchant].lifestealBonus) {
+      stats.lifesteal += ENCHANTS[w.enchant].lifestealBonus!;
+    }
+  }
+
   const synergies = evaluateSynergies(state.weapons);
   for (const syn of synergies) {
     if (syn.activeTierIndex < 0) continue;
@@ -121,14 +152,14 @@ export function computeEffectiveStats(state: RunState): PlayerStats {
   stats.hpRegen = Math.max(0, Number(stats.hpRegen.toFixed(1)));
   stats.maxMp = Math.max(50, Math.round(stats.maxMp));
   stats.mpRegen = Math.max(1.2, Number(stats.mpRegen.toFixed(1)));
-  stats.moveSpeed = Math.max(135, Math.min(440, Math.round(stats.moveSpeed)));
-  stats.critChance = Math.max(0, Math.min(90, Math.round(stats.critChance)));
+  stats.moveSpeed = Math.max(140, Math.min(450, Math.round(stats.moveSpeed)));
+  stats.critChance = Math.max(0, Math.min(92, Math.round(stats.critChance)));
   stats.critDamage = Math.max(125, Math.round(stats.critDamage));
   stats.dodge = Math.max(0, Math.min(60, Math.round(stats.dodge)));
   stats.lifesteal = Math.max(0, Math.min(55, Math.round(stats.lifesteal)));
   stats.cooldownReduction = Math.max(0, Math.min(55, Math.round(stats.cooldownReduction)));
-  stats.attackSpeedPct = Math.max(-40, Math.min(260, Math.round(stats.attackSpeedPct)));
-  stats.pickupRange = Math.max(70, Math.round(stats.pickupRange + Math.max(0, stats.luck) * 0.85));
+  stats.attackSpeedPct = Math.max(-40, Math.min(280, Math.round(stats.attackSpeedPct)));
+  stats.pickupRange = Math.max(70, Math.round(stats.pickupRange + Math.max(0, stats.luck) * 0.75));
 
   return stats;
 }
@@ -186,7 +217,6 @@ export function generateShopOffers(state: RunState, preserveLocked = true): void
     state.hp < eff.maxHp * 0.78 && !kept.some((o) => o.kind === 'potion');
 
   for (let i = 0; i < needed; i++) {
-    // Offer a tactical Crimson Healing Potion in the last slot when player took damage!
     if (needsHealingPotion && i === needed - 1) {
       fresh.push({
         uid: nextUid('offer'),
@@ -203,7 +233,7 @@ export function generateShopOffers(state: RunState, preserveLocked = true): void
     const rollWeapon = needWeapons ? i < 2 || Math.random() < 0.6 : Math.random() < 0.56;
     if (rollWeapon) {
       let chosen = WEAPONS[Math.floor(Math.random() * WEAPONS.length)];
-      if (state.weapons.length > 0 && Math.random() < 0.28) {
+      if (state.weapons.length > 0 && Math.random() < 0.3) {
         const owned = state.weapons[Math.floor(Math.random() * state.weapons.length)];
         chosen = getWeaponById(owned.defId);
       }
@@ -223,8 +253,8 @@ export function generateShopOffers(state: RunState, preserveLocked = true): void
       const targetTier = rollTier(state.wave, eff.luck);
       const tierPool = RELICS.filter((r) => r.tier <= targetTier && !usedKeys.has(`relic_${r.id}`));
       const exactTierPool = tierPool.filter((r) => r.tier === targetTier);
-      const pool = exactTierPool.length > 0 ? exactTierPool : tierPool.length > 0 ? tierPool : RELICS;
-      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      const pool = exactTierPool.length > 0 ? exactTierPool : tierPool.length > 0 ? tierPool : RELICS.filter((r) => r.tier <= Math.max(1, targetTier));
+      const chosen = pool[Math.floor(Math.random() * pool.length)] ?? RELICS[0];
       usedKeys.add(`relic_${chosen.id}`);
       const waveScale = 1 + (state.wave - 1) * 0.05;
       fresh.push({
@@ -274,6 +304,7 @@ export function buyShopOffer(
       }
       state.gold -= offer.price;
       mergeTarget.tier = (mergeTarget.tier + 1) as Tier;
+      if (mergeTarget.tier === 4) state.mergedTier4 = true;
       offer.purchased = true;
       offer.locked = false;
       return { ok: true, merged: true };
@@ -311,6 +342,10 @@ export function mergeOwnedWeapon(state: RunState, weaponUid: string): boolean {
   const partner = findMergePartner(state, weaponUid);
   if (!src || !partner) return false;
   src.tier = (src.tier + 1) as Tier;
+  if (!src.enchant && partner.enchant) {
+    src.enchant = partner.enchant;
+  }
+  if (src.tier === 4) state.mergedTier4 = true;
   state.weapons = state.weapons.filter((w) => w.uid !== partner.uid);
   const eff = computeEffectiveStats(state);
   state.hp = Math.min(eff.maxHp, state.hp);
@@ -334,6 +369,25 @@ export function autoMergeAllWeapons(state: RunState): number {
     }
   }
   return mergedCount;
+}
+
+export function getEnchantCost(tier: Tier): number {
+  return 24 + tier * 10;
+}
+
+export function enchantOwnedWeapon(
+  state: RunState,
+  weaponUid: string
+): { ok: boolean; enchant?: EnchantId; reason?: string } {
+  const target = state.weapons.find((w) => w.uid === weaponUid);
+  if (!target) return { ok: false, reason: '找不到该武器' };
+  const cost = getEnchantCost(target.tier);
+  if (state.gold < cost) return { ok: false, reason: '金币不足' };
+  const keys = (Object.keys(ENCHANTS) as EnchantId[]).filter((k) => k !== target.enchant);
+  const chosen = keys[Math.floor(Math.random() * keys.length)] ?? 'sharp';
+  state.gold -= cost;
+  target.enchant = chosen;
+  return { ok: true, enchant: chosen };
 }
 
 export function sellOwnedWeapon(state: RunState, weaponUid: string): { ok: boolean; value: number } {
@@ -366,7 +420,10 @@ export function toggleLockOffer(state: RunState, offerUid: string): void {
 
 export function openFreeChestReward(state: RunState): { relicId: string; bonusGold: number } {
   const eff = computeEffectiveStats(state);
-  const tier = Math.max(2, rollTier(state.wave + 2, eff.luck + 22)) as Tier;
+  // Chests reward wave-appropriate high tier (+2 waves boost, capped cleanly by stage!)
+  const maxAllowedTier: Tier = state.wave >= 7 ? 4 : state.wave >= 4 ? 3 : 2;
+  const rolled = rollTier(state.wave + 2, eff.luck + 22);
+  const tier = Math.min(maxAllowedTier, Math.max(2, rolled)) as Tier;
   const pool = RELICS.filter((r) => r.tier === tier && !r.cursed);
   const chosen = pool[Math.floor(Math.random() * pool.length)] ?? RELICS[0];
   state.relics[chosen.id] = (state.relics[chosen.id] ?? 0) + 1;
@@ -381,4 +438,74 @@ export function openFreeChestReward(state: RunState): { relicId: string; bonusGo
   state.gold += bonusGold;
   state.totalGoldEarned += bonusGold;
   return { relicId: chosen.id, bonusGold };
+}
+
+export function generateAbyssPacts(wave: number): AbyssPactOption[] {
+  const goldBonus = 75 + wave * 12;
+  return [
+    {
+      id: 'pact_blood_might',
+      title: '猩红力量契约',
+      icon: '🩸',
+      benefitText: '永久全伤害 +24%、暴击率 +10%',
+      costText: '献祭 18% 最大生命上限',
+      statMods: { damagePct: 24, critChance: 10 },
+      hpSacrificePct: 0.18
+    },
+    {
+      id: 'pact_greed_haste',
+      title: '深渊黑市横财',
+      icon: '👑',
+      benefitText: `立刻获得 +${goldBonus} 金币与 1 件免费史诗/精良遗物`,
+      costText: '本局后续敌人移速 +12%、伤害 +10%',
+      rewardGold: goldBonus,
+      rewardEpicRelic: true,
+      enemySpeedBoost: 0.12,
+      enemyDmgBoost: 0.1
+    },
+    {
+      id: 'pact_arcane_overdrive',
+      title: '虚空超频契约',
+      icon: '⚡',
+      benefitText: '永久攻速 +22%、幸运 +18、拾取范围 +45',
+      costText: '护甲 -4，敌人伤害 +8%',
+      statMods: { attackSpeedPct: 22, luck: 18, pickupRange: 45, armor: -4 },
+      enemyDmgBoost: 0.08
+    }
+  ];
+}
+
+export function applyAbyssPact(state: RunState, pact: AbyssPactOption): string {
+  if (pact.rewardGold) {
+    state.gold += pact.rewardGold;
+    state.totalGoldEarned += pact.rewardGold;
+  }
+  if (pact.statMods) {
+    for (const [k, v] of Object.entries(pact.statMods)) {
+      const key = k as keyof PlayerStats;
+      if (typeof v === 'number') {
+        state.bonusStats[key] = Number(((state.bonusStats[key] ?? 0) + v).toFixed(2));
+      }
+    }
+  }
+  if (pact.hpSacrificePct) {
+    const effBefore = computeEffectiveStats(state);
+    const hpCut = Math.round(effBefore.maxHp * pact.hpSacrificePct);
+    state.bonusStats.maxHp = (state.bonusStats.maxHp ?? 0) - hpCut;
+  }
+  if (pact.enemySpeedBoost) state.pactEnemySpeedBonus += pact.enemySpeedBoost;
+  if (pact.enemyDmgBoost) state.pactEnemyDmgBonus += pact.enemyDmgBoost;
+
+  let relicName = '';
+  if (pact.rewardEpicRelic) {
+    const pool = RELICS.filter((r) => (r.tier === 3 || r.tier === 2) && !r.cursed);
+    const chosen = pool[Math.floor(Math.random() * pool.length)] ?? RELICS[0];
+    state.relics[chosen.id] = (state.relics[chosen.id] ?? 0) + 1;
+    relicName = chosen.name;
+  }
+
+  const effAfter = computeEffectiveStats(state);
+  state.hp = Math.min(effAfter.maxHp, Math.max(1, state.hp));
+  state.mp = Math.min(effAfter.maxMp, state.mp);
+  return relicName;
 }

@@ -1,9 +1,12 @@
 import {
+  AbyssPactOption,
   DifficultyDef,
+  EnchantDef,
   EnemyDef,
   HeroDef,
   MapDef,
   PlayerStats,
+  QuestDef,
   RelicDef,
   SynergyDef,
   TalentDef,
@@ -13,9 +16,12 @@ import {
 } from '../types';
 import {
   DIFFICULTIES_EN,
+  ENCHANTS_EN,
   ENEMIES_EN,
   HEROES_EN,
   MAPS_EN,
+  PACTS_EN,
+  QUESTS_EN,
   RELICS_EN,
   STAT_EN_LABELS,
   SYNERGIES_EN,
@@ -52,8 +58,8 @@ export function setLang(lang: Lang): void {
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
   document.title =
     lang === 'en'
-      ? 'Abyss Arena — Dark Fantasy 2D Roguelike'
-      : '深渊裂隙 Abyss Arena — 暗黑像素2D肉鸽';
+      ? 'Abyss Arena V5 — Dark Fantasy 2D Roguelike'
+      : '深渊裂隙 Abyss Arena V5 — 暗黑2.5D肉鸽动作游戏';
 }
 
 export function toggleLang(): Lang {
@@ -160,4 +166,25 @@ export function locEnemy(e: EnemyDef) {
     return { ...e, name: en.name, title: en.title ?? e.title };
   }
   return e;
+}
+
+export function locEnchant(enc: EnchantDef) {
+  if (currentLang === 'en' && ENCHANTS_EN[enc.id]) {
+    return { ...enc, ...ENCHANTS_EN[enc.id] };
+  }
+  return enc;
+}
+
+export function locQuest(q: QuestDef) {
+  if (currentLang === 'en' && QUESTS_EN[q.id]) {
+    return { ...q, ...QUESTS_EN[q.id] };
+  }
+  return q;
+}
+
+export function locPact(p: AbyssPactOption, wave: number): AbyssPactOption {
+  if (currentLang === 'en' && PACTS_EN[p.id]) {
+    return { ...p, ...PACTS_EN[p.id](wave) };
+  }
+  return p;
 }

@@ -1,8 +1,8 @@
-import { Tier, TIER_META, WeaponDef } from '../types';
+import { ENCHANTS, EnchantId, Tier, TIER_META, WeaponDef } from '../types';
 
 export const WEAPONS: WeaponDef[] = [
   // =====================================
-  // 近战类 MELEE (8 把)
+  // 近战类 MELEE (11 把)
   // =====================================
   {
     id: 'broadsword',
@@ -145,9 +145,65 @@ export const WEAPONS: WeaponDef[] = [
     basePrice: 27,
     tags: ['近战', '重武', '护甲加成']
   },
+  {
+    id: 'holy_greatsword',
+    name: '圣裁大剑',
+    category: 'melee',
+    synergies: ['melee', 'heavy', 'arcane'],
+    spriteKey: 'wpn_holy_greatsword',
+    color: '#ffe570',
+    description: '挥出恢弘圣光巨弧并释放金辉冲击波，兼具超大顺劈与击退压制！',
+    baseDamage: 32,
+    attackCooldown: 1.15,
+    range: 158,
+    projectileSpeed: 490,
+    pierce: 5,
+    critBonus: 14,
+    knockback: 230,
+    behavior: 'greatsword',
+    basePrice: 31,
+    tags: ['近战', '重武', '圣光波']
+  },
+  {
+    id: 'blood_claws',
+    name: '血月撕裂爪',
+    category: 'melee',
+    synergies: ['melee', 'blade', 'shadow'],
+    spriteKey: 'wpn_blood_claws',
+    color: '#ff3868',
+    description: '极速双连撕裂抓击，每次攻击触发两段伤害并附加持续流血剧毒！',
+    baseDamage: 12,
+    attackCooldown: 0.48,
+    range: 105,
+    critBonus: 22,
+    knockback: 55,
+    poisonDps: 11,
+    behavior: 'claws',
+    basePrice: 27,
+    tags: ['近战', '锋刃', '双连流血']
+  },
+  {
+    id: 'aegis_shield',
+    name: '圣殿尖刺盾',
+    category: 'melee',
+    synergies: ['melee', 'heavy'],
+    spriteKey: 'wpn_aegis_shield',
+    color: '#7cc4ff',
+    description: '重盾猛击震飞敌群并晕眩 0.5 秒，伤害额外享受 240% 护甲加成！',
+    baseDamage: 20,
+    attackCooldown: 1.02,
+    range: 115,
+    aoeRadius: 88,
+    stunSec: 0.5,
+    critBonus: 6,
+    knockback: 310,
+    behavior: 'shield_bash',
+    basePrice: 26,
+    tags: ['近战', '重武', '高护甲震退']
+  },
 
   // =====================================
-  // 远程类 RANGED (7 把)
+  // 远程类 RANGED (10 把)
   // =====================================
   {
     id: 'hunter_bow',
@@ -281,9 +337,67 @@ export const WEAPONS: WeaponDef[] = [
     basePrice: 32,
     tags: ['远程', '重武', '无限贯穿']
   },
+  {
+    id: 'arcane_gatling',
+    name: '魔导转轮机枪',
+    category: 'ranged',
+    synergies: ['ranged', 'summon'],
+    spriteKey: 'wpn_gatling',
+    color: '#5ce8ff',
+    description: '超高速连射魔能脉冲弹幕，持续压制并触发高频暴击与吸血！',
+    baseDamage: 8,
+    attackCooldown: 0.25,
+    range: 350,
+    pierce: 0,
+    critBonus: 10,
+    knockback: 32,
+    behavior: 'gatling',
+    projectileSpeed: 740,
+    basePrice: 29,
+    tags: ['远程', '构造', '极速弹幕']
+  },
+  {
+    id: 'acid_cannon',
+    name: '炼金酸液炮',
+    category: 'ranged',
+    synergies: ['ranged', 'heavy', 'summon'],
+    spriteKey: 'wpn_acid_cannon',
+    color: '#8aff47',
+    description: '轰出腐蚀毒液炮弹，爆炸后在地面留存 3 秒剧毒酸池持续融化怪群！',
+    baseDamage: 24,
+    attackCooldown: 1.18,
+    range: 355,
+    aoeRadius: 84,
+    poisonDps: 14,
+    critBonus: 8,
+    knockback: 110,
+    behavior: 'acid_cannon',
+    projectileSpeed: 480,
+    basePrice: 30,
+    tags: ['远程', '重武', '腐蚀酸池']
+  },
+  {
+    id: 'starfall_sniper',
+    name: '星陨狙击长枪',
+    category: 'ranged',
+    synergies: ['ranged', 'arcane', 'shadow'],
+    spriteKey: 'wpn_sniper',
+    color: '#ffe066',
+    description: '超远距离精准狙杀！+35% 暴击率，优先锁定精英/Boss 并造成穿透重创！',
+    baseDamage: 52,
+    attackCooldown: 1.48,
+    range: 520,
+    pierce: 4,
+    critBonus: 35,
+    knockback: 210,
+    behavior: 'sniper',
+    projectileSpeed: 1050,
+    basePrice: 34,
+    tags: ['远程', '奥能', '超远狙杀']
+  },
 
   // =====================================
-  // 法术与秘器 MAGIC (7 把)
+  // 法术与召唤构造 MAGIC (9 把)
   // =====================================
   {
     id: 'flame_staff',
@@ -413,6 +527,42 @@ export const WEAPONS: WeaponDef[] = [
     projectileSpeed: 420,
     basePrice: 29,
     tags: ['法术', '重武', '喷火龙息']
+  },
+  {
+    id: 'bone_staff',
+    name: '唤灵骨杖',
+    category: 'magic',
+    synergies: ['magic', 'shadow', 'summon'],
+    spriteKey: 'wpn_bone_staff',
+    color: '#7df5a8',
+    description: '发射冥火箭的同时定期召唤追敌自爆骷髅幽魂，以亡灵海吞噬敌人！',
+    baseDamage: 24,
+    attackCooldown: 1.15,
+    range: 360,
+    aoeRadius: 72,
+    critBonus: 12,
+    knockback: 85,
+    behavior: 'necro_staff',
+    basePrice: 28,
+    tags: ['法术', '召唤', '自爆骷髅']
+  },
+  {
+    id: 'storm_totem',
+    name: '风暴符文图腾',
+    category: 'magic',
+    synergies: ['magic', 'arcane', 'summon'],
+    spriteKey: 'wpn_storm_totem',
+    color: '#63f5d0',
+    description: '在战场部署自动脉冲风暴图腾，每 1.1 秒向四周炸出雷电新星！',
+    baseDamage: 26,
+    attackCooldown: 2.2,
+    range: 340,
+    aoeRadius: 125,
+    critBonus: 14,
+    knockback: 105,
+    behavior: 'storm_totem',
+    basePrice: 31,
+    tags: ['法术', '构造', '脉冲图腾']
   }
 ];
 
@@ -429,11 +579,13 @@ export function getWeaponSellValue(def: WeaponDef, tier: Tier): number {
   return Math.max(8, Math.round(getWeaponPrice(def, tier) * 0.52));
 }
 
-export function getWeaponTierDamage(def: WeaponDef, tier: Tier): number {
-  return Math.round(def.baseDamage * TIER_META[tier].mult);
+export function getWeaponTierDamage(def: WeaponDef, tier: Tier, enchant?: EnchantId): number {
+  const enchMult = enchant ? ENCHANTS[enchant].damageMult ?? 1 : 1;
+  return Math.round(def.baseDamage * TIER_META[tier].mult * enchMult);
 }
 
-export function getWeaponTierCooldown(def: WeaponDef, tier: Tier): number {
+export function getWeaponTierCooldown(def: WeaponDef, tier: Tier, enchant?: EnchantId): number {
   const speedBoost = 1 - (tier - 1) * 0.075;
-  return Number((def.attackCooldown * speedBoost).toFixed(2));
+  const enchCd = enchant ? ENCHANTS[enchant].cooldownMult ?? 1 : 1;
+  return Number(Math.max(0.14, def.attackCooldown * speedBoost * enchCd).toFixed(2));
 }

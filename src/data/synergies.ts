@@ -74,6 +74,16 @@ export const SYNERGIES: SynergyDef[] = [
       { threshold: 2, label: '全伤害+12% · 护甲+4', statMods: { damagePct: 12, armor: 4 } },
       { threshold: 4, label: '全伤害+28% · 生命+45 · 范围+20%', statMods: { damagePct: 28, maxHp: 45, rangePct: 20 } }
     ]
+  },
+  {
+    id: 'summon',
+    name: '召唤构造',
+    icon: '⚙️',
+    color: '#63f5d0',
+    bonuses: [
+      { threshold: 2, label: '冷却-10% · 法伤+7 · 拾取+35', statMods: { cooldownReduction: 10, magicDamage: 7, pickupRange: 35 } },
+      { threshold: 4, label: '冷却-22% · 全伤害+20% · 攻速+20%', statMods: { cooldownReduction: 22, damagePct: 20, attackSpeedPct: 20 } }
+    ]
   }
 ];
 
@@ -91,7 +101,8 @@ export function evaluateSynergies(weapons: WeaponInstance[]): ActiveSynergyInfo[
     blade: 0,
     arcane: 0,
     shadow: 0,
-    heavy: 0
+    heavy: 0,
+    summon: 0
   };
 
   for (const w of weapons) {

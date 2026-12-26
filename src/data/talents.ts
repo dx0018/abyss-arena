@@ -1,5 +1,7 @@
 import { TalentDef } from '../types';
 
+const TIERED_COSTS = [35, 75, 135, 220, 340];
+
 export const META_TALENTS: TalentDef[] = [
   {
     id: 't_vitality',
@@ -7,8 +9,7 @@ export const META_TALENTS: TalentDef[] = [
     icon: '❤️',
     desc: '每级永久增加初始最大生命值 +12',
     maxRank: 5,
-    baseCost: 20,
-    costStep: 15,
+    costs: TIERED_COSTS,
     statKey: 'maxHp',
     amountPerRank: 12,
     unit: ''
@@ -17,10 +18,9 @@ export const META_TALENTS: TalentDef[] = [
     id: 't_mana',
     name: '秘法泉眼',
     icon: '💧',
-    desc: '每级永久增加最大法力 +15，让你更频繁释放大招',
+    desc: '每级永久增加最大法力 +15，支撑高频大招循环',
     maxRank: 5,
-    baseCost: 20,
-    costStep: 15,
+    costs: TIERED_COSTS,
     statKey: 'maxMp',
     amountPerRank: 15,
     unit: ''
@@ -31,8 +31,7 @@ export const META_TALENTS: TalentDef[] = [
     icon: '🌀',
     desc: '每级永久增加法力回复 +1.2/秒',
     maxRank: 5,
-    baseCost: 25,
-    costStep: 18,
+    costs: [40, 85, 150, 240, 360],
     statKey: 'mpRegen',
     amountPerRank: 1.2,
     unit: '/秒'
@@ -43,8 +42,7 @@ export const META_TALENTS: TalentDef[] = [
     icon: '⚔️',
     desc: '每级永久增加全伤害 +6%',
     maxRank: 5,
-    baseCost: 25,
-    costStep: 20,
+    costs: [45, 95, 165, 260, 390],
     statKey: 'damagePct',
     amountPerRank: 6,
     unit: '%'
@@ -55,8 +53,7 @@ export const META_TALENTS: TalentDef[] = [
     icon: '⚡',
     desc: '每级永久增加攻击速度 +6%',
     maxRank: 5,
-    baseCost: 25,
-    costStep: 20,
+    costs: [45, 95, 165, 260, 390],
     statKey: 'attackSpeedPct',
     amountPerRank: 6,
     unit: '%'
@@ -67,8 +64,7 @@ export const META_TALENTS: TalentDef[] = [
     icon: '🛡️',
     desc: '每级永久增加护甲 +2',
     maxRank: 5,
-    baseCost: 22,
-    costStep: 18,
+    costs: TIERED_COSTS,
     statKey: 'armor',
     amountPerRank: 2,
     unit: ''
@@ -79,25 +75,45 @@ export const META_TALENTS: TalentDef[] = [
     icon: '🎯',
     desc: '每级永久增加暴击率 +3%',
     maxRank: 5,
-    baseCost: 24,
-    costStep: 18,
+    costs: [40, 85, 150, 240, 360],
     statKey: 'critChance',
     amountPerRank: 3,
     unit: '%'
   },
   {
+    id: 't_magnet',
+    name: '磁力感召',
+    icon: '🧲',
+    desc: '每级永久增加拾取范围 +16，大幅降低波次未拾取损失',
+    maxRank: 5,
+    costs: [30, 65, 120, 195, 300],
+    statKey: 'pickupRange',
+    amountPerRank: 16,
+    unit: ''
+  },
+  {
+    id: 't_luck',
+    name: '命运天平',
+    icon: '🍀',
+    desc: '每级永久增加幸运值 +5，提高中后期史诗与传说出现概率',
+    maxRank: 5,
+    costs: [40, 85, 150, 240, 360],
+    statKey: 'luck',
+    amountPerRank: 5,
+    unit: ''
+  },
+  {
     id: 't_wealth',
     name: '商行传承',
     icon: '🪙',
-    desc: '每级开局额外携带 +12 初始金币，首波即可武装成型',
+    desc: '每级开局额外携带 +10 初始金币，前期抢先成型',
     maxRank: 5,
-    baseCost: 20,
-    costStep: 16,
-    startGoldPerRank: 12,
+    costs: [35, 75, 135, 220, 340],
+    startGoldPerRank: 10,
     unit: '金'
   }
 ];
 
 export function getTalentUpgradeCost(def: TalentDef, currentRank: number): number {
-  return def.baseCost + currentRank * def.costStep;
+  return def.costs[Math.min(def.costs.length - 1, currentRank)] ?? 350;
 }

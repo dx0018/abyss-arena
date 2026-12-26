@@ -1063,14 +1063,14 @@ body {
 /* Shop Screen */
 .shop-shell {
   width: min(1220px, 100%);
-  max-height: 95vh;
+  max-height: 96vh;
   background: linear-gradient(180deg, rgba(18, 22, 36, 0.97), rgba(10, 13, 22, 0.98));
   border: 2px solid var(--border-gold);
   border-radius: 18px;
-  padding: 15px 20px;
+  padding: 12px 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 9px;
   overflow-y: auto;
   box-shadow: 0 24px 72px rgba(0, 0, 0, 0.72);
 }
@@ -1260,17 +1260,17 @@ body {
   background: rgba(11, 14, 24, 0.92);
   border: 1px solid var(--border);
   border-radius: 13px;
-  padding: 12px 14px;
+  padding: 9px 12px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 1.5px;
 }
 
 .stat-row {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
-  padding: 2.5px 0;
+  font-size: 11.5px;
+  padding: 1.5px 0;
   border-bottom: 1px dashed rgba(255, 255, 255, 0.06);
 }
 
@@ -1319,4 +1319,523 @@ body {
   .offers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .shop-body { grid-template-columns: 1fr; }
   .inventory-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mode-diff-row { flex-direction: column; }
+  .dossier-skills { grid-template-columns: 1fr; }
+  .summary-grid.four-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ==========================================
+   V5 ADDITIONS: 8-HERO DOSSIER, QUESTS,
+   LOOT LEDGER, TIER ODDS, PACTS, DPS METER
+   ========================================== */
+.badge-mini {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(255, 215, 87, 0.2);
+  color: #ffe899;
+}
+
+.hero-compact-card {
+  padding: 7px 9px;
+  gap: 0;
+}
+
+.avatar-box.compact {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+}
+
+.avatar-box.compact img {
+  width: 44px;
+  height: 44px;
+}
+
+.hero-dossier {
+  margin-top: 8px;
+  background: linear-gradient(135deg, rgba(24, 28, 46, 0.96), rgba(11, 14, 24, 0.98));
+  border: 1.5px solid var(--border-gold);
+  border-radius: 12px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.dossier-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.dossier-skills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.map-compact-card {
+  padding: 8px 10px;
+  gap: 5px;
+}
+
+.mode-diff-row {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.runmode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* Quests & Bounties Modal */
+.quest-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.quests-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.quest-card {
+  background: rgba(13, 17, 29, 0.95);
+  border: 1.5px solid var(--border);
+  border-radius: 11px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.quest-card.active-bounty {
+  border-color: rgba(255, 213, 74, 0.48);
+  background: linear-gradient(135deg, rgba(44, 34, 18, 0.42), rgba(13, 17, 29, 0.96));
+  grid-column: span 2;
+}
+
+.quest-card.done {
+  border-color: rgba(107, 255, 171, 0.48);
+  background: rgba(22, 46, 36, 0.35);
+}
+
+.quest-icon {
+  font-size: 24px;
+  line-height: 1;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.soul-reward-tag {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 99px;
+  color: #e4bdff;
+  background: rgba(154, 72, 240, 0.25);
+  border: 1px solid rgba(208, 145, 255, 0.5);
+  white-space: nowrap;
+}
+
+.soul-reward-tag.claimed {
+  color: #6bffab;
+  background: rgba(75, 232, 146, 0.16);
+  border-color: rgba(75, 232, 146, 0.45);
+}
+
+.quest-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quest-progress-bar {
+  flex: 1;
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.quest-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f5b841, #ffe478);
+}
+
+.quest-progress-txt {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.talents-grid.five-col {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+/* Combat HUD V5: Shield overlay, Low HP pulse, Final-5s harvest alert */
+.bar-fill.shield {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background: linear-gradient(90deg, rgba(255, 230, 110, 0.3), rgba(255, 235, 130, 0.78));
+  border-right: 2px solid #fff6c2;
+  pointer-events: none;
+}
+
+.low-hp-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: inset 0 0 90px rgba(255, 32, 60, 0.75);
+  transition: opacity 0.25s ease;
+}
+
+.low-hp-vignette.active {
+  animation: lowHpPulse 1.05s infinite ease-in-out;
+}
+
+@keyframes lowHpPulse {
+  0%, 100% { opacity: 0.28; }
+  50% { opacity: 0.85; }
+}
+
+.wave-box.final-five {
+  border-color: #ff5c6e;
+  box-shadow: 0 0 24px rgba(255, 82, 98, 0.55);
+  animation: urgentPulse 0.7s infinite ease-in-out;
+}
+
+@keyframes urgentPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+
+.ground-loot-pill {
+  margin-top: 2px;
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #ffe285;
+  background: rgba(255, 200, 54, 0.14);
+  border: 1px solid rgba(255, 206, 74, 0.42);
+}
+
+.ground-loot-pill.urgent {
+  color: #fff;
+  background: rgba(255, 58, 82, 0.82);
+  border-color: #ffd54a;
+}
+
+#hud-minimap {
+  width: 158px;
+  height: 112px;
+}
+
+.enc-dot {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 6px currentColor;
+}
+
+/* Wave Loot Ledger Modal */
+.pickup-rate-badge {
+  padding: 6px 13px;
+  border-radius: 10px;
+  border: 1.5px solid var(--gold);
+  background: rgba(12, 15, 25, 0.9);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.ledger-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ledger-col {
+  background: rgba(12, 16, 28, 0.92);
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ledger-col.earned {
+  border-color: rgba(107, 255, 171, 0.42);
+}
+
+.ledger-col.lost {
+  border-color: rgba(255, 90, 114, 0.46);
+}
+
+.ledger-col-title {
+  font-size: 13px;
+  font-weight: 900;
+  margin-bottom: 2px;
+}
+
+.ledger-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  padding: 2px 0;
+}
+
+.ledger-tip {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(10, 13, 22, 0.85);
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+/* Abyss Pact Modal */
+.pact-card {
+  background: linear-gradient(180deg, rgba(44, 16, 56, 0.82), rgba(14, 12, 24, 0.98));
+  border: 2px solid rgba(208, 108, 255, 0.55);
+  border-radius: 14px;
+  padding: 16px 14px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 9px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.pact-card:hover {
+  transform: translateY(-4px);
+  border-color: #ffd54a;
+  box-shadow: 0 12px 30px rgba(180, 62, 232, 0.45);
+}
+
+.pact-icon {
+  font-size: 36px;
+}
+
+.pact-benefit {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #7bffb8;
+  background: rgba(75, 232, 146, 0.12);
+  border: 1px solid rgba(75, 232, 146, 0.35);
+  border-radius: 8px;
+  padding: 6px 8px;
+  width: 100%;
+}
+
+.pact-cost {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ff8c9b;
+  background: rgba(255, 71, 92, 0.13);
+  border: 1px solid rgba(255, 71, 92, 0.35);
+  border-radius: 8px;
+  padding: 6px 8px;
+  width: 100%;
+}
+
+/* Tier Odds Bar */
+.tier-odds-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  background: rgba(10, 14, 24, 0.92);
+  border: 1px solid rgba(164, 184, 220, 0.24);
+  font-size: 11.5px;
+}
+
+.odds-label {
+  font-weight: 800;
+  color: #d6e2f5;
+  margin-right: 4px;
+}
+
+.odds-luck {
+  color: #6bffab;
+  margin-left: 4px;
+}
+
+.odds-pill {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 11px;
+}
+
+.odds-pill.locked {
+  opacity: 0.52;
+}
+
+.shop-status-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.shop-ledger-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  background: rgba(14, 18, 30, 0.9);
+  border: 1px solid rgba(255, 208, 66, 0.25);
+  font-size: 11.5px;
+}
+
+.enchant-pill {
+  margin-top: 3px;
+  font-size: 9.8px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.42);
+  display: inline-block;
+}
+
+.shop-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* DPS Breakdown Bars */
+.dps-box {
+  background: rgba(11, 14, 24, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 10px 12px;
+}
+
+.dps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dps-row-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.dps-row-head small {
+  color: var(--muted);
+}
+
+.dps-bar-track {
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.dps-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+}
+
+/* Pause quick stats */
+.pause-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(10, 13, 22, 0.85);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #d6e2f5;
+}
+
+/* Game Over Quest Rewards & 4-col summary */
+.gameover-rewards-box {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(134, 54, 218, 0.16), rgba(14, 17, 29, 0.94));
+  border: 1px solid rgba(201, 128, 255, 0.45);
+}
+
+.rewards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.reward-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.reward-item small {
+  color: var(--gold);
+  margin-right: 4px;
+}
+
+.summary-grid.four-col {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 12px 0;
+}
+
+.summary-grid.four-col .summary-tile {
+  padding: 8px 6px;
+}
+
+.summary-grid.four-col .summary-tile .val {
+  font-size: 17px;
+}
+
+@media (max-width: 1080px) {
+  .talents-grid.five-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quests-list { grid-template-columns: 1fr; }
+  .quest-card.active-bounty { grid-column: span 1; }
 }

@@ -1,15 +1,28 @@
 import Phaser from 'phaser';
 import './style.css';
-import { DifficultyId, getDifficultyById, MetaSaveData, RunState, UpgradeCard } from './types';
+import {
+  AbyssPactOption,
+  DifficultyId,
+  ENCHANTS,
+  getDifficultyById,
+  MetaSaveData,
+  RunModeId,
+  RunState,
+  RunSummary,
+  UpgradeCard
+} from './types';
 import { getHeroById } from './data/heroes';
 import { getMapById } from './data/maps';
 import { generateUpgradeCards } from './data/upgrades';
 import {
+  applyAbyssPact,
   applyUpgradeCard,
   autoMergeAllWeapons,
   buyShopOffer,
   computeEffectiveStats,
   createInitialRunState,
+  enchantOwnedWeapon,
+  generateAbyssPacts,
   generateShopOffers,
   mergeOwnedWeapon,
   openFreeChestReward,
@@ -17,11 +30,16 @@ import {
   sellOwnedWeapon,
   toggleLockOffer
 } from './game/RunStateManager';
-import { loadMetaSave, recordRunResult, upgradeTalent } from './game/MetaProgression';
+import {
+  evaluateRunQuestsAndSave,
+  loadMetaSave,
+  resetAllTalents,
+  upgradeTalent
+} from './game/MetaProgression';
 import { ArenaScene } from './game/ArenaScene';
 import { GameUI } from './ui/GameUI';
 import { sound } from './game/SoundEngine';
-import { getLang, locDifficulty, locHero, locMap, setLang, t, toggleLang } from './game/i18n';
+import { getLang, locDifficulty, locEnchant, locHero, locMap, setLang, t, toggleLang } from './game/i18n';
 
 class GameApp {
   private game: Phaser.Game;
@@ -30,9 +48,11 @@ class GameApp {
   private metaSave: MetaSaveData;
 
   private runState: RunState | null = null;
-  private screenMode: 'menu' | 'combat' | 'chest' | 'levelup' | 'shop' | 'gameover' = 'menu';
+  private screenMode: 'menu' | 'combat' | 'wavereport' | 'chest' | 'pact' | 'levelup' | 'shop' | 'gameover' = 'menu';
+  private waveReportPending = false;
   private lastChestReward: { relicId: string; bonusGold: number } | null = null;
-  private lastVictory = false;
+  private currentPacts: AbyssPactOption[] = [];
+  private lastRunSummary: RunSummary | null = null;
   private isPaused = false;
   private currentUpgradeCards: UpgradeCard[] = [];
   private upgradeRerollCost = 5;
@@ -44,8 +64,12 @@ class GameApp {
     const uiRoot = document.getElementById('ui-root')!;
 
     this.ui = new GameUI(uiRoot, {
-      onStartRun: (heroId, mapId, diffId) => this.startNewRun(heroId, mapId, diffId),
+      onStartRun: (heroId, mapId, diffId, runMode) => this.startNewRun(heroId, mapId, diffId, runMode),
       onUpgradeTalent: (talentId) => this.handleUpgradeTalent(talentId),
+      onResetTalents: () => this.handleResetTalents(),
+      onDismissWaveReport: () => this.handleDismissWaveReport(),
+      onSelectPact: (pact) => this.handleSelectPact(pact),
+      onSkipPact: () => this.handleSkipPact(),
       onSelectUpgrade: (card) => this.handleSelectUpgrade(card),
       onRerollUpgrades: () => this.handleRerollUpgrades(),
       onCloseChest: () => this.proceedPostWaveFlow(),
@@ -54,8 +78,10 @@ class GameApp {
       onRerollShop: () => this.handleRerollShop(),
       onMergeWeapon: (uid) => this.handleMergeWeapon(uid),
       onAutoMergeAll: () => this.handleAutoMergeAll(),
+      onEnchantWeapon: (uid) => this.handleEnchantWeapon(uid),
       onSellWeapon: (uid) => this.handleSellWeapon(uid),
       onStartNextWave: () => this.startNextWave(),
+      onContinueEndless: () => this.handleContinueEndless(),
       onTriggerDodge: () => this.scene.triggerDodgeFromUI(),
       onTriggerSkill: () => this.scene.triggerSkillFromUI(),
       onTriggerUlt: () => this.scene.triggerUltFromUI(),
@@ -66,7 +92,12 @@ class GameApp {
       onQuitToMenu: () => this.returnToMenu(),
       onRestartRun: () => {
         if (!this.runState) return;
-        this.startNewRun(this.runState.heroId, this.runState.mapId, this.runState.difficultyId);
+        this.startNewRun(
+          this.runState.heroId,
+          this.runState.mapId,
+          this.runState.difficultyId,
+          this.runState.runMode
+        );
       }
     });
 
@@ -85,6 +116,7 @@ class GameApp {
         } else {
           this.runState.shopRerollCost = 6 + Math.floor(this.runState.wave * 1.2);
           generateShopOffers(this.runState, true);
+          this.waveReportPending = Boolean(this.runState.lastWaveReport);
           this.proceedPostWaveFlow();
         }
       },
@@ -120,9 +152,24 @@ class GameApp {
     }
   }
 
-  private startNewRun(heroId: string, mapId: string, difficultyId: DifficultyId): void {
+  private handleResetTalents(): void {
+    const refunded = resetAllTalents(this.metaSave);
+    if (refunded > 0) {
+      sound.pickupGold();
+      this.ui.renderMenu(this.metaSave);
+    }
+  }
+
+  private startNewRun(
+    heroId: string,
+    mapId: string,
+    difficultyId: DifficultyId,
+    runMode: RunModeId
+  ): void {
     this.isPaused = false;
-    this.runState = createInitialRunState(heroId, mapId, difficultyId, this.metaSave, sound.muted);
+    this.lastRunSummary = null;
+    this.waveReportPending = false;
+    this.runState = createInitialRunState(heroId, mapId, difficultyId, runMode, this.metaSave, sound.muted);
     this.launchCurrentWave();
   }
 
@@ -134,9 +181,38 @@ class GameApp {
     this.scene.startWave(this.runState);
   }
 
+  private handleDismissWaveReport(): void {
+    this.waveReportPending = false;
+    this.proceedPostWaveFlow();
+  }
+
+  private handleSelectPact(pact: AbyssPactOption): void {
+    if (!this.runState) return;
+    sound.merge();
+    applyAbyssPact(this.runState, pact);
+    this.runState.pendingPactEvent = false;
+    this.currentPacts = [];
+    this.proceedPostWaveFlow();
+  }
+
+  private handleSkipPact(): void {
+    if (!this.runState) return;
+    this.runState.pendingPactEvent = false;
+    this.currentPacts = [];
+    this.proceedPostWaveFlow();
+  }
+
   private proceedPostWaveFlow(): void {
     if (!this.runState) return;
 
+    // 1. Brotato-style Wave Loot Ledger (Earned vs Lost!)
+    if (this.waveReportPending && this.runState.lastWaveReport) {
+      this.screenMode = 'wavereport';
+      this.ui.renderWaveReport(this.runState, this.runState.lastWaveReport);
+      return;
+    }
+
+    // 2. Elite Golden Chests
     if (this.runState.pendingChestBonuses > 0) {
       this.runState.pendingChestBonuses -= 1;
       const reward = openFreeChestReward(this.runState);
@@ -147,6 +223,15 @@ class GameApp {
       return;
     }
 
+    // 3. Every-5-Waves Abyss Black Market Pact Event
+    if (this.runState.pendingPactEvent) {
+      this.currentPacts = generateAbyssPacts(this.runState.wave);
+      this.screenMode = 'pact';
+      this.ui.renderPactModal(this.runState, this.currentPacts);
+      return;
+    }
+
+    // 4. Level-Up Stat Cards
     if (this.runState.pendingLevelUps > 0) {
       const eff = computeEffectiveStats(this.runState);
       this.upgradeRerollCost = 5 + this.runState.wave;
@@ -156,6 +241,7 @@ class GameApp {
       return;
     }
 
+    // 5. Abyss Merchant Shop
     this.screenMode = 'shop';
     this.ui.renderShop(this.runState);
   }
@@ -238,6 +324,21 @@ class GameApp {
     }
   }
 
+  private handleEnchantWeapon(uid: string): void {
+    if (!this.runState) return;
+    const res = enchantOwnedWeapon(this.runState, uid);
+    if (!res.ok || !res.enchant) {
+      this.ui.renderShop(this.runState, res.reason ?? t('金币不足，无法附魔', 'Not enough gold to enchant'));
+      return;
+    }
+    const enc = locEnchant(ENCHANTS[res.enchant]);
+    sound.merge();
+    this.ui.renderShop(
+      this.runState,
+      t(`🔨 铁匠锻造附魔成功：【${enc.name}】(${enc.desc})！`, `🔨 Enchanted weapon: [${enc.name}] (${enc.desc})!`)
+    );
+  }
+
   private handleSellWeapon(uid: string): void {
     if (!this.runState) return;
     const res = sellOwnedWeapon(this.runState, uid);
@@ -256,6 +357,17 @@ class GameApp {
     this.launchCurrentWave();
   }
 
+  private handleContinueEndless(): void {
+    if (!this.runState) return;
+    this.runState.isEndless = true;
+    this.runState.totalWaves = 999;
+    this.runState.shopRerollCost = 6 + Math.floor(this.runState.wave * 1.2);
+    generateShopOffers(this.runState, true);
+    this.waveReportPending = false;
+    sound.levelUp();
+    this.proceedPostWaveFlow();
+  }
+
   private handleToggleMute(): void {
     sound.muted = !sound.muted;
     if (this.runState) this.runState.muted = sound.muted;
@@ -270,6 +382,10 @@ class GameApp {
     } else if (this.screenMode === 'combat' && this.runState) {
       this.ui.mountCombatHud(this.runState);
       this.scene.refreshHudAfterLangChange();
+    } else if (this.screenMode === 'wavereport' && this.runState && this.runState.lastWaveReport) {
+      this.ui.renderWaveReport(this.runState, this.runState.lastWaveReport);
+    } else if (this.screenMode === 'pact' && this.runState) {
+      this.ui.renderPactModal(this.runState, this.currentPacts);
     } else if (this.screenMode === 'shop' && this.runState) {
       this.ui.renderShop(this.runState);
     } else if (this.screenMode === 'levelup' && this.runState) {
@@ -280,30 +396,15 @@ class GameApp {
         this.lastChestReward.bonusGold,
         this.runState.pendingChestBonuses
       );
-    } else if (this.screenMode === 'gameover' && this.runState) {
+    } else if (this.screenMode === 'gameover' && this.runState && this.lastRunSummary) {
       const hero = locHero(getHeroById(this.runState.heroId));
       const map = locMap(getMapById(this.runState.mapId));
       const diff = locDifficulty(getDifficultyById(this.runState.difficultyId));
-      const baseEarned =
-        this.runState.wave * 10 +
-        Math.floor(this.runState.kills * 0.25) +
-        this.runState.elitesKilled * 16 +
-        (this.lastVictory ? 70 : 0);
       this.ui.renderGameOver({
-        victory: this.lastVictory,
+        ...this.lastRunSummary,
         heroName: hero.name,
         mapName: map.name,
-        difficultyName: diff.name,
-        waveReached: this.runState.wave,
-        totalWaves: this.runState.totalWaves,
-        level: this.runState.level,
-        kills: this.runState.kills,
-        elitesKilled: this.runState.elitesKilled,
-        damageDealt: this.runState.damageDealt,
-        goldEarned: this.runState.totalGoldEarned,
-        soulShardsEarned: Math.round(baseEarned * diff.soulRewardMult),
-        maxCombo: this.runState.maxCombo,
-        timeSeconds: this.runState.elapsedSeconds
+        difficultyName: diff.name
       });
     }
   }
@@ -312,7 +413,7 @@ class GameApp {
     if (!this.scene.canTogglePause() && !this.isPaused) return;
     this.isPaused = !this.isPaused;
     this.scene.setPaused(this.isPaused);
-    this.ui.renderPauseOverlay(this.isPaused);
+    this.ui.renderPauseOverlay(this.isPaused, this.runState);
   }
 
   private returnToMenu(): void {
@@ -324,22 +425,22 @@ class GameApp {
 
   private showEndScreen(victory: boolean): void {
     if (!this.runState) return;
-    this.lastVictory = victory;
     this.screenMode = 'gameover';
     const hero = locHero(getHeroById(this.runState.heroId));
     const map = locMap(getMapById(this.runState.mapId));
     const diff = locDifficulty(getDifficultyById(this.runState.difficultyId));
-    const soulShardsEarned = recordRunResult(
-      this.metaSave,
-      this.runState.mapId,
-      this.runState.difficultyId,
-      this.runState.wave,
-      this.runState.kills,
-      this.runState.elitesKilled,
-      victory
-    );
-    this.ui.renderGameOver({
+    const { totalShards, rewards } = evaluateRunQuestsAndSave(this.metaSave, this.runState, victory);
+
+    const totalPicked = this.runState.totalGoldEarned + this.runState.totalXpCollected;
+    const totalMissed = this.runState.totalGoldLost + this.runState.totalXpLost;
+    const avgPickupRatePct =
+      totalPicked + totalMissed > 0
+        ? Math.min(100, Math.round((totalPicked / (totalPicked + totalMissed)) * 100))
+        : 100;
+
+    this.lastRunSummary = {
       victory,
+      canContinueEndless: victory && !this.runState.isEndless,
       heroName: hero.name,
       mapName: map.name,
       difficultyName: diff.name,
@@ -350,10 +451,16 @@ class GameApp {
       elitesKilled: this.runState.elitesKilled,
       damageDealt: this.runState.damageDealt,
       goldEarned: this.runState.totalGoldEarned,
-      soulShardsEarned,
+      totalGoldLost: this.runState.totalGoldLost,
+      avgPickupRatePct,
+      soulShardsEarned: totalShards,
+      completedRewards: rewards,
+      damageBySource: { ...this.runState.damageBySource },
       maxCombo: this.runState.maxCombo,
       timeSeconds: this.runState.elapsedSeconds
-    });
+    };
+
+    this.ui.renderGameOver(this.lastRunSummary);
   }
 }
 

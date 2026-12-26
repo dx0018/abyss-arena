@@ -575,5 +575,206 @@ export const WEAPON_DRAWERS: Record<string, WeaponDrawer> = {
     ctx.arc(48, 32, 6, 0, Math.PI * 2);
     ctx.fillStyle = '#fff066';
     ctx.fill();
+  },
+
+  // === V5 NEW 8 WEAPONS ===
+  wpn_holy_greatsword: (ctx) => {
+    glow(ctx, 40, 32, 26, '#ffe570', 0.48);
+    // Massive radiant winged greatsword blade
+    ctx.beginPath();
+    ctx.moveTo(19, 22);
+    ctx.lineTo(50, 24);
+    ctx.lineTo(62, 32);
+    ctx.lineTo(50, 40);
+    ctx.lineTo(19, 42);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(19, 22, 62, 42);
+    g.addColorStop(0, '#fffce0');
+    g.addColorStop(0.5, '#ffe066');
+    g.addColorStop(1, '#f59e0b');
+    ink(ctx, g, 2.4);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(24, 32);
+    ctx.lineTo(54, 32);
+    ctx.stroke();
+    // Angelic crossguard
+    ctx.beginPath();
+    ctx.moveTo(18, 10);
+    ctx.lineTo(24, 22);
+    ctx.lineTo(24, 42);
+    ctx.lineTo(18, 54);
+    ctx.lineTo(13, 42);
+    ctx.lineTo(13, 22);
+    ctx.closePath();
+    ink(ctx, '#f7c548', 2.2);
+    ctx.beginPath();
+    ctx.roundRect(4, 29, 10, 6, 2);
+    ink(ctx, '#7c3f1d', 2);
+  },
+
+  wpn_blood_claws: (ctx) => {
+    glow(ctx, 40, 32, 24, '#ff2e63', 0.45);
+    // Twin curved crimson talon blades mounted on dark steel gauntlet
+    ctx.beginPath();
+    ctx.roundRect(8, 22, 16, 20, 5);
+    ink(ctx, '#2b1e36', 2.4);
+    for (const [y0, y1, y2] of [
+      [21, 14, 23],
+      [32, 29, 32],
+      [43, 50, 41]
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(22, y0);
+      ctx.quadraticCurveTo(42, y1, 59, y2);
+      ctx.quadraticCurveTo(40, y0 + 2, 22, y0 + 4);
+      ctx.closePath();
+      const g = ctx.createLinearGradient(22, y0, 59, y2);
+      g.addColorStop(0, '#78102d');
+      g.addColorStop(0.55, '#ff4d79');
+      g.addColorStop(1, '#ffd6e0');
+      ink(ctx, g, 2);
+    }
+  },
+
+  wpn_aegis_shield: (ctx) => {
+    glow(ctx, 34, 32, 24, '#63c5ff', 0.4);
+    ctx.beginPath();
+    ctx.moveTo(16, 12);
+    ctx.lineTo(44, 14);
+    ctx.quadraticCurveTo(56, 32, 44, 50);
+    ctx.lineTo(16, 52);
+    ctx.quadraticCurveTo(10, 32, 16, 12);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(12, 12, 52, 52);
+    g.addColorStop(0, '#e3f4ff');
+    g.addColorStop(0.5, '#3b82f6');
+    g.addColorStop(1, '#1e3a8a');
+    ink(ctx, g, 2.6);
+    ctx.strokeStyle = '#ffd54a';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // Front ramming spike
+    ctx.beginPath();
+    ctx.moveTo(46, 25);
+    ctx.lineTo(61, 32);
+    ctx.lineTo(46, 39);
+    ctx.closePath();
+    ink(ctx, '#fff099', 2);
+  },
+
+  wpn_gatling: (ctx) => {
+    glow(ctx, 44, 32, 24, '#5ce8ff', 0.42);
+    // Brass receiver housing
+    ctx.beginPath();
+    ctx.roundRect(6, 21, 22, 22, 5);
+    ink(ctx, '#475569', 2.4);
+    // 3 spinning arcane barrels
+    for (const by of [22, 29.5, 37]) {
+      ctx.beginPath();
+      ctx.roundRect(26, by, 32, 5, 2);
+      ink(ctx, steelGrad(ctx, 26, by, 58, by + 5, '#94a3b8'), 1.8);
+    }
+    // Glowing cyan barrel clamps
+    ctx.fillStyle = '#5ce8ff';
+    ctx.fillRect(36, 20, 4, 24);
+    ctx.fillRect(49, 20, 4, 24);
+  },
+
+  wpn_acid_cannon: (ctx) => {
+    glow(ctx, 42, 32, 24, '#8aff47', 0.48);
+    ctx.beginPath();
+    ctx.roundRect(8, 22, 42, 20, 8);
+    ink(ctx, '#263829', 2.4);
+    // Glass pressurized acid tank
+    ctx.beginPath();
+    ctx.roundRect(16, 15, 22, 14, 6);
+    const g = ctx.createLinearGradient(16, 15, 38, 29);
+    g.addColorStop(0, '#e2ff99');
+    g.addColorStop(1, '#2da836');
+    ink(ctx, g, 2);
+    // Wide flared mortar nozzle
+    ctx.beginPath();
+    ctx.roundRect(46, 18, 12, 28, 4);
+    ink(ctx, '#475569', 2.4);
+    ctx.fillStyle = '#8aff47';
+    ctx.fillRect(54, 23, 5, 18);
+  },
+
+  wpn_sniper: (ctx) => {
+    glow(ctx, 44, 32, 22, '#ffe066', 0.4);
+    // Sleek darkwood stock
+    ctx.beginPath();
+    ctx.moveTo(4, 39);
+    ctx.lineTo(18, 30);
+    ctx.lineTo(22, 37);
+    ctx.lineTo(7, 45);
+    ctx.closePath();
+    ink(ctx, '#5c341d', 2);
+    // Ultra-long rail barrel
+    ctx.beginPath();
+    ctx.roundRect(17, 29, 44, 6, 2);
+    ink(ctx, steelGrad(ctx, 17, 29, 61, 35, '#cbd5e1'), 2.1);
+    // Astral optic scope on top
+    ctx.beginPath();
+    ctx.roundRect(22, 20, 18, 6, 3);
+    ink(ctx, '#1e293b', 1.8);
+    ctx.fillStyle = '#ffe066';
+    ctx.fillRect(38, 21, 3, 4);
+    ctx.fillRect(28, 31, 24, 2);
+  },
+
+  wpn_bone_staff: (ctx) => {
+    glow(ctx, 46, 32, 24, '#7df5a8', 0.5);
+    ctx.beginPath();
+    ctx.roundRect(5, 29.5, 34, 5, 2);
+    ink(ctx, '#d4c9b8', 2.1);
+    // Horned necromancer skull finial with emerald flame
+    ctx.beginPath();
+    ctx.arc(46, 32, 11, 0, Math.PI * 2);
+    ink(ctx, '#ede6d8', 2.3);
+    ctx.fillStyle = '#5eff96';
+    ctx.beginPath();
+    ctx.arc(43, 30, 3, 0, Math.PI * 2);
+    ctx.arc(50, 30, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(40, 22);
+    ctx.lineTo(35, 11);
+    ctx.lineTo(44, 20);
+    ctx.moveTo(52, 22);
+    ctx.lineTo(57, 11);
+    ctx.lineTo(48, 20);
+    ink(ctx, '#b8ab98', 1.8);
+  },
+
+  wpn_storm_totem: (ctx) => {
+    glow(ctx, 32, 32, 26, '#63f5d0', 0.52);
+    // Floating carved rune obelisk totem
+    ctx.beginPath();
+    ctx.moveTo(32, 7);
+    ctx.lineTo(45, 22);
+    ctx.lineTo(42, 54);
+    ctx.lineTo(22, 54);
+    ctx.lineTo(19, 22);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(19, 7, 45, 54);
+    g.addColorStop(0, '#47687a');
+    g.addColorStop(1, '#1a2b38');
+    ink(ctx, g, 2.5);
+    // Glowing storm core & lightning rings
+    ctx.beginPath();
+    ctx.moveTo(32, 18);
+    ctx.lineTo(38, 30);
+    ctx.lineTo(32, 42);
+    ctx.lineTo(26, 30);
+    ctx.closePath();
+    ink(ctx, '#7af5e8', 1.8);
+    ctx.strokeStyle = '#63f5d0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(32, 30, 21, 7, 0.25, 0, Math.PI * 2);
+    ctx.stroke();
   }
 };

@@ -57,6 +57,22 @@ export interface EnemyEnText {
   title?: string;
 }
 
+export interface EnchantEnText {
+  name: string;
+  desc: string;
+}
+
+export interface QuestEnText {
+  name: string;
+  desc: string;
+}
+
+export interface PactEnText {
+  title: string;
+  benefitText: string;
+  costText: string;
+}
+
 export const TIER_EN_NAMES: Record<1 | 2 | 3 | 4, string> = {
   1: 'Common',
   2: 'Rare',
@@ -86,11 +102,19 @@ export const STAT_EN_LABELS: Record<string, { name: string; suffix: string }> = 
   luck: { name: 'Luck', suffix: '' }
 };
 
+export const ENCHANTS_EN: Record<string, EnchantEnText> = {
+  sharp: { name: 'Sharp', desc: 'DMG +20%' },
+  swift: { name: 'Swift', desc: 'Atk Spd +20%' },
+  wide: { name: 'Wide', desc: 'Range +25%' },
+  vampiric: { name: 'Vampiric', desc: 'Lifesteal +6%' },
+  lethal: { name: 'Lethal', desc: 'Crit +16%' }
+};
+
 export const HEROES_EN: Record<string, HeroEnText> = {
   paladin: {
     name: 'Paladin · Aldric',
     title: 'Bastion of Dawn',
-    description: 'A templared knight in golden winged plate who excels at melee parries and holy blade aura.',
+    description: 'A templar knight in golden winged plate who excels at melee parries and holy blade aura.',
     passiveName: 'Sacred Thorns',
     passiveDesc: 'HP +24, Armor +5, Melee +4; taking damage unleashes a radiant shockwave that knocks back foes.',
     skillName: 'Holy Judgment',
@@ -114,7 +138,7 @@ export const HEROES_EN: Record<string, HeroEnText> = {
     title: 'Gale Hunter',
     description: 'An agile woodland demon-hunter who kites elites with high speed and homing arrow volleys.',
     passiveName: 'Wind Arrow',
-    passiveDesc: 'Speed +28, Atk Spd +18%, Ranged +5, Crit +9%, Pickup Range +30.',
+    passiveDesc: 'Speed +28, Atk Spd +18%, Ranged +5, Crit +9%, Pickup Range +35.',
     skillName: 'Gale Step',
     skillDesc: 'Dash invincibly in your move direction, dropping 3 explosive trap arrows along the path.',
     ultName: 'Starfall Volley',
@@ -130,6 +154,50 @@ export const HEROES_EN: Record<string, HeroEnText> = {
     skillDesc: '1.2s invincible shadow sprint with boosted speed, hurling 16 piercing venom blades around you.',
     ultName: 'Blood Moon Domain',
     ultDesc: 'Unleash a 5s crimson field: +38% Crit, +50% Atk Spd, 2x Lifesteal & pulsing slashes!'
+  },
+  necromancer: {
+    name: 'Necromancer · Morgath',
+    title: 'Lord of Bones',
+    description: 'A grim death-weaver who raises volatile soul wraiths on kills to detonate monster hordes.',
+    passiveName: 'Soul Harvest',
+    passiveDesc: '24% chance on kill to raise a homing volatile skeleton wraith; Magic +5, Max MP +25.',
+    skillName: 'Corpse Detonation',
+    skillDesc: 'Detonate all active minions and necrotic energy around you in massive soul blasts and restore MP!',
+    ultName: 'Legion of the Damned',
+    ultDesc: 'Summon 7 elite soulfire skeleton warriors that hunt down enemies and explode on impact!'
+  },
+  berserker: {
+    name: 'Berserker · Grom',
+    title: 'Bloodfury Titan',
+    description: 'A fearless warlord who trades HP for monstrous attack speed and damage when wounded.',
+    passiveName: 'Bloodrage Surge',
+    passiveDesc: 'Gain +0.85% Attack Speed and +0.75% Damage for every 1% of missing HP!',
+    skillName: 'Crimson Leap Slam',
+    skillDesc: 'Vault forward and smash the ground in a bloody shockwave, knocking back foes and draining HP.',
+    ultName: 'Undying Fury',
+    ultDesc: 'Become unkillable (HP cannot drop below 1) for 5s with 2x Lifesteal and massive speed boost!'
+  },
+  artificer: {
+    name: 'Artificer · Toby',
+    title: 'Rune Gunsmith',
+    description: 'A dwarven master engineer who fortifies the battlefield with automated arcane turrets.',
+    passiveName: 'Arcane Engineering',
+    passiveDesc: 'Turrets inherit 100% of your Ranged & Damage bonuses; Armor +4, Pickup +30, Luck +10.',
+    skillName: 'Deploy Rune Turret',
+    skillDesc: 'Place an auto-targeting rapid-fire arcane turret lasting 16s (up to 3 active at once).',
+    ultName: 'Overdrive Matrix',
+    ultDesc: 'Overcharge all turrets for 5s of rapid beam fire and instantly drop 2 heavy cannons!'
+  },
+  seraph: {
+    name: 'Seraph · Seraphina',
+    title: 'Radiant Wings',
+    description: 'A celestial champion whose overhealing crystallizes into an impenetrable divine shield.',
+    passiveName: 'Aegis of Light',
+    passiveDesc: 'HP Regen +2.5/s; overhealing converts into an absorbing Holy Shield up to 45% Max HP!',
+    skillName: 'Sanctuary Halo',
+    skillDesc: 'Deploy a 4s sacred zone at your feet that continuously restores HP/Shield and burns demons!',
+    ultName: 'Heavenly Judgment',
+    ultDesc: 'Instantly fill your Holy Shield and call down 12 homing pillars of divine light across the arena!'
   }
 };
 
@@ -137,28 +205,28 @@ export const MAPS_EN: Record<string, MapEnText> = {
   whispering_woods: {
     name: 'Whispering Woods',
     difficultyLabel: 'Difficulty ★☆☆☆ · Starter',
-    description: 'Corrupted ancient forest veiled in glowing moss. Use runestones as cover and detonate spore pods!',
+    description: 'Vast corrupted ancient forest (2800×2000). Use runestones as cover and detonate spore pods!',
     hazardName: 'Interact: Spore Pods & Poison Clouds',
     hazardDesc: 'Hit purple spore pods for massive poison blasts; avoid spreading green toxic rings.'
   },
   molten_catacombs: {
     name: 'Molten Catacombs',
     difficultyLabel: 'Difficulty ★★☆☆ · Trial',
-    description: 'Obsidian underground forge flowing with magma. Shatter powder kegs for blazing chain blasts!',
+    description: 'Sprawling obsidian forge (2800×2000) flowing with magma. Shatter kegs for fiery chain blasts!',
     hazardName: 'Interact: Powder Kegs & Lava Vents',
     hazardDesc: 'Shoot kegs to blast demons back; dodge red warning circles before lava erupts.'
   },
   frozen_ruins: {
     name: 'Frozen Ruins',
     difficultyLabel: 'Difficulty ★★★☆ · Hard',
-    description: 'Ice-sealed ancient citadel. Break frost cores to freeze hordes and ride wind runes to kite!',
+    description: 'Ice-sealed ancient citadel (2800×2000). Break frost cores to freeze hordes and ride wind runes!',
     hazardName: 'Interact: Frost Cores & Blizzards',
     hazardDesc: 'Shatter ice cores for area freeze bursts; frost sigils slow and chill anything inside.'
   },
   void_sanctum: {
     name: 'Void Sanctum',
     difficultyLabel: 'Difficulty ★★★★ · Endgame',
-    description: 'Forbidden astral temple suspended over the abyss. Brave bullet storms and gravity rifts!',
+    description: 'Forbidden astral temple (2800×2000) above the abyss. Brave bullet storms and gravity rifts!',
     hazardName: 'Interact: Void Orbs & Gravity Rifts',
     hazardDesc: 'Pop void orbs to implode enemies inward; beware pulling gravity vortices on the floor.'
   }
@@ -167,18 +235,18 @@ export const MAPS_EN: Record<string, MapEnText> = {
 export const DIFFICULTIES_EN: Record<string, DifficultyEnText> = {
   normal: {
     name: 'Standard',
-    badge: 'Balanced',
-    desc: 'Tight wave pacing, enraged elites & bosses at 50% HP, 35% missing HP healed between waves.'
+    badge: 'Base Quests',
+    desc: 'Balanced wave pacing, enraged elites & bosses at 50% HP, 35% missing HP healed between waves.'
   },
   nightmare: {
     name: 'Nightmare',
-    badge: 'Shards +45%',
-    desc: 'Enemy HP +35%, DMG +25%, faster speed and denser swarms. Build synergies to survive!'
+    badge: 'Quest Shards ↑',
+    desc: 'Enemy HP +35%, DMG +25%, faster speed and denser swarms. Unlocks high-value Nightmare quests!'
   },
   hell: {
     name: 'Hellfire',
-    badge: 'Shards +90%',
-    desc: 'Enemy HP +75%, DMG +45%, relentless hordes! Only tier-4 merges and sharp dodges win.'
+    badge: 'Top Shards ↑↑',
+    desc: 'Enemy HP +75%, DMG +45%, relentless hordes! Complete Hellfire milestones for huge Shard payouts!'
   }
 };
 
@@ -223,6 +291,21 @@ export const WEAPONS_EN: Record<string, WeaponEnText> = {
     description: 'Hurls a spiked iron ball mid-range, adding 180% of your Armor as bonus damage!',
     tags: ['Melee', 'Heavy', 'Armor Scale']
   },
+  holy_greatsword: {
+    name: 'Radiant Greatsword',
+    description: 'Massive golden cleave that also launches a piercing radiant shockwave!',
+    tags: ['Melee', 'Heavy', 'Holy Wave']
+  },
+  blood_claws: {
+    name: 'Bloodmoon Claws',
+    description: 'Blistering twin-hit rending claws inflicting stacking bleed & poison!',
+    tags: ['Melee', 'Blade', 'Double Hit']
+  },
+  aegis_shield: {
+    name: 'Spiked Aegis Shield',
+    description: 'Heavy shield bash stunning foes for 0.5s; adds 240% of your Armor as bonus DMG!',
+    tags: ['Melee', 'Heavy', 'Armor Bash']
+  },
   hunter_bow: {
     name: 'Soulhunter Bow',
     description: 'High-speed emerald arrows piercing 2 foes to snipe ranged threats and elites.',
@@ -258,6 +341,21 @@ export const WEAPONS_EN: Record<string, WeaponEnText> = {
     description: 'Slow-reloading massive bolt that pierces infinitely through every foe in line!',
     tags: ['Ranged', 'Heavy', 'Inf Pierce']
   },
+  arcane_gatling: {
+    name: 'Arcane Gatling Gun',
+    description: 'Ultra-rapid rotary pulse cannon for relentless suppression and crit/lifesteal procs!',
+    tags: ['Ranged', 'Construct', 'Rapid Fire']
+  },
+  acid_cannon: {
+    name: 'Alchemical Acid Cannon',
+    description: 'Launches corrosive shells leaving 3s bubbling acid pools that melt hordes!',
+    tags: ['Ranged', 'Heavy', 'Acid Pool']
+  },
+  starfall_sniper: {
+    name: 'Starfall Sniper Rifle',
+    description: 'Extreme-range precision railgun (+35% Crit) targeting elites & bosses first!',
+    tags: ['Ranged', 'Arcane', 'Snipe']
+  },
   flame_staff: {
     name: 'Flame Staff',
     description: 'Launches explosive fireballs that detonate in a wide blazing ring.',
@@ -292,6 +390,16 @@ export const WEAPONS_EN: Record<string, WeaponEnText> = {
     name: 'Dragon Breath Censer',
     description: 'Breathes continuous cones of dragonfire that melt nearby monster waves!',
     tags: ['Magic', 'Heavy', 'Fire Cone']
+  },
+  bone_staff: {
+    name: 'Soulcaller Bone Staff',
+    description: 'Fires soulfire bolts and periodically summons homing kamikaze skeleton wraiths!',
+    tags: ['Magic', 'Summon', 'Skeletons']
+  },
+  storm_totem: {
+    name: 'Storm Rune Totem',
+    description: 'Deploys an automatic pulse totem on the arena that blasts lightning novas every 1.1s!',
+    tags: ['Magic', 'Summon', 'Totem']
   }
 };
 
@@ -347,6 +455,13 @@ export const SYNERGIES_EN: Record<string, SynergyEnText> = {
       'DMG +12% · Armor +4',
       'DMG +28% · HP +45 · Range +20%'
     ]
+  },
+  summon: {
+    name: 'Summon & Construct',
+    bonusLabels: [
+      'CDR +10% · Magic +7 · Pickup +35',
+      'CDR +22% · DMG +20% · Atk Spd +20%'
+    ]
   }
 };
 
@@ -361,7 +476,7 @@ export const RELICS_EN: Record<string, RelicEnText> = {
   },
   feather_boots: {
     name: 'Gale Boots',
-    description: 'Light and swift, making enemy telegraphs effortless to sidestep.'
+    description: 'Light and swift, making enemy telegraphs and loot grabs effortless.'
   },
   sapphire_drop: {
     name: 'Sapphire Mana Drop',
@@ -405,6 +520,16 @@ export const RELICS_EN: Record<string, RelicEnText> = {
     name: 'Ring of Greed',
     description: 'Cursed golden band that snowballs your wave economy.',
     specialDesc: 'Grants +15% interest on held gold each wave (up to +40).'
+  },
+  scavenger_bag: {
+    name: 'Scavenger Satchel',
+    description: 'Enchanted hunter pouch that salvages lost gold at wave end!',
+    specialDesc: 'Banks 55% of uncollected wave-end gold into next wave bonus bounties!'
+  },
+  overclock_core: {
+    name: 'Overclock Core',
+    description: 'High-voltage core tailored for summoners and turret engineers.',
+    specialDesc: 'All turrets, totems, and summoned wraiths deal +40% bonus DMG and fire faster!'
   },
   frost_heart: {
     name: 'Permafrost Heart',
@@ -457,7 +582,9 @@ export const TALENTS_EN: Record<string, TalentEnText> = {
   t_haste: { name: 'Swift Instinct', desc: 'Permanently increases Attack Speed by +6% per rank.' },
   t_armor: { name: 'Obsidian Skin', desc: 'Permanently increases Armor by +2 per rank.' },
   t_crit: { name: 'Lethal Insight', desc: 'Permanently increases Crit Chance by +3% per rank.' },
-  t_wealth: { name: 'Guild Heritage', desc: 'Start every run with +12 extra Gold per rank.' }
+  t_magnet: { name: 'Magnetic Pull', desc: 'Permanently increases Pickup Range by +16 per rank to cut loot loss.' },
+  t_luck: { name: 'Scales of Fate', desc: 'Permanently increases Luck by +5 per rank for better late-wave tiers.' },
+  t_wealth: { name: 'Guild Heritage', desc: 'Start every run with +10 extra Gold per rank.' }
 };
 
 export const UPGRADES_EN: Record<string, UpgradeEnText> = {
@@ -471,13 +598,14 @@ export const UPGRADES_EN: Record<string, UpgradeEnText> = {
   armor: { label: 'Iron Bastion', desc: 'Increase Armor for percentage damage reduction' },
   hpRegen: { label: 'Vital Revival', desc: 'Automatically regenerate HP every second', unit: '/s' },
   lifesteal: { label: 'Bloodlust', desc: 'Chance to steal HP when hitting enemies' },
-  moveSpeed: { label: 'Gale Stride', desc: 'Boost movement speed to outmaneuver telegraphs' },
+  moveSpeed: { label: 'Gale Stride', desc: 'Boost movement speed to dodge telegraphs & grab loot' },
   rangePct: { label: 'Wide Reach', desc: 'Expand weapon range, cleave arcs, and AoE blast radius' },
+  pickupRange: { label: 'Magnetic Vacuum', desc: 'Expand Gold & XP pickup radius to cut wave-end loot loss' },
   meleeDamage: { label: 'Melee Mastery', desc: 'Directly add flat damage to all melee weapons' },
   rangedDamage: { label: 'Marksman Mastery', desc: 'Directly add flat damage to all ranged weapons' },
   magicDamage: { label: 'Sorcery Mastery', desc: 'Directly add flat damage to all magic weapons' },
   dodge: { label: 'Phantom Dodge', desc: 'Increase chance to completely evade attacks (max 60%)' },
-  cooldownReduction: { label: 'Energy Surge', desc: 'Shorten [Space] Skill and [Q] Ultimate cooldowns' },
+  cooldownReduction: { label: 'Energy Surge', desc: 'Shorten [Space] Skill, Dodge & [Q] Ultimate cooldowns' },
   luck: { label: 'Fate Favor', desc: 'Improve high-tier shop/upgrade odds and pickup range' }
 };
 
@@ -507,4 +635,61 @@ export const ENEMIES_EN: Record<string, EnemyEnText> = {
   void_colossus: { name: 'Darkstar Colossus' },
   elite_void_archon: { name: 'Void Archon', title: 'Astral Elite · Rift Ripper' },
   boss_void_emperor: { name: 'Void Emperor', title: 'Final Boss · World Devourer' }
+};
+
+export const QUESTS_EN: Record<string, QuestEnText> = {
+  ms_w5_normal: { name: 'Standard · Survive Wave 5', desc: 'Complete Wave 5 on Standard difficulty or higher.' },
+  ms_w5_nightmare: { name: 'Nightmare · Survive Wave 5', desc: 'Complete Wave 5 on Nightmare difficulty or higher.' },
+  ms_w5_hell: { name: 'Hellfire · Survive Wave 5', desc: 'Complete Wave 5 on Hellfire difficulty.' },
+  ms_w10_normal: { name: 'Standard · Conquer Wave 10', desc: 'Complete Wave 10 on Standard difficulty or higher.' },
+  ms_w10_nightmare: { name: 'Nightmare · Conquer Wave 10', desc: 'Complete Wave 10 on Nightmare difficulty or higher.' },
+  ms_w10_hell: { name: 'Hellfire · Conquer Wave 10', desc: 'Complete Wave 10 on Hellfire difficulty.' },
+  ms_w15_normal: { name: 'Standard · Survive Wave 15', desc: 'Complete Wave 15 (20-Wave or Endless) on Standard+.' },
+  ms_w15_nightmare: { name: 'Nightmare · Survive Wave 15', desc: 'Complete Wave 15 on Nightmare difficulty or higher.' },
+  ms_w15_hell: { name: 'Hellfire · Survive Wave 15', desc: 'Complete Wave 15 on Hellfire difficulty.' },
+  ms_w20_normal: { name: 'Standard · Expedition Wave 20', desc: 'Complete Wave 20 on Standard difficulty or higher.' },
+  ms_w20_nightmare: { name: 'Nightmare · Expedition Wave 20', desc: 'Complete Wave 20 on Nightmare difficulty or higher.' },
+  ms_w20_hell: { name: 'Hellfire · Expedition Wave 20', desc: 'Complete Wave 20 on Hellfire difficulty.' },
+
+  ach_perfect_pickup: { name: 'Clean Harvester', desc: 'Finish any wave with ≥ 95% loot pickup efficiency.' },
+  ach_first_t4: { name: 'Legendary Forgemaster', desc: 'Merge and forge a Tier-4 Legendary weapon in the Shop.' },
+  ach_combo_60: { name: 'Unstoppable Reaper', desc: 'Reach a 60x Kill Combo in a single run.' },
+  ach_combo_120: { name: 'Abyssal God of War', desc: 'Reach a 120x Kill Combo in a single run.' },
+  ach_barrels_20: { name: 'Demolition Virtuoso', desc: 'Detonate 20 arena elemental barrels / pods / cores across runs.' },
+  ach_seals_5: { name: 'Seal Breaker', desc: 'Complete 5 Cursed Seal arena challenges across runs.' },
+  ach_endless_25: { name: 'Endless Walker', desc: 'Survive and clear Wave 25 in Endless Mode.' },
+  ach_hero_paladin: { name: 'Templar Glory', desc: 'Clear Wave 10 playing as Paladin.' },
+  ach_hero_archmage: { name: 'Arcane Sovereign', desc: 'Clear Wave 10 playing as Archmage.' },
+  ach_hero_ranger: { name: 'Legend of the Gale', desc: 'Clear Wave 10 playing as Ranger.' },
+  ach_hero_assassin: { name: 'Bloodmoon Phantom', desc: 'Clear Wave 10 playing as Assassin.' },
+  ach_hero_necromancer: { name: 'Lich Overlord', desc: 'Clear Wave 10 playing as Necromancer.' },
+  ach_hero_berserker: { name: 'Immortal Warlord', desc: 'Clear Wave 10 playing as Berserker.' },
+  ach_hero_artificer: { name: 'Master Gunsmith', desc: 'Clear Wave 10 playing as Artificer.' },
+  ach_hero_seraph: { name: 'Celestial Arbiter', desc: 'Clear Wave 10 playing as Seraph.' },
+
+  bty_kills_180: { name: 'Monster Cull Bounty', desc: 'Slay 180 enemies across runs.' },
+  bty_kills_400: { name: 'Great Purge Bounty', desc: 'Slay 400 enemies across runs.' },
+  bty_elites_3: { name: 'Elite Hunter Bounty', desc: 'Defeat 3 Elite or Boss enemies across runs.' },
+  bty_shrines_3: { name: 'Shrine Pilgrim Bounty', desc: 'Charge and activate 3 Abyssal Shrines across runs.' },
+  bty_barrels_6: { name: 'Blast Specialist Bounty', desc: 'Detonate 6 arena explosive barrels / pods / cores.' },
+  bty_goblins_2: { name: 'Goblin Tracker Bounty', desc: 'Slay 2 Golden Treasure Goblins across runs.' },
+  bty_seals_1: { name: 'Cursed Seal Bounty', desc: 'Trigger and survive 1 Cursed Seal challenge.' }
+};
+
+export const PACTS_EN: Record<string, (wave: number) => PactEnText> = {
+  pact_blood_might: () => ({
+    title: 'Crimson Might Pact',
+    benefitText: 'Permanent Damage +24%, Crit Chance +10%',
+    costText: 'Sacrifice 18% of your Max HP'
+  }),
+  pact_greed_haste: (wave) => ({
+    title: 'Black Market Windfall',
+    benefitText: `Gain +${75 + wave * 12} Gold & 1 free Rare/Epic Relic`,
+    costText: 'Future enemies gain +12% Move Speed & +10% DMG'
+  }),
+  pact_arcane_overdrive: () => ({
+    title: 'Void Overdrive Pact',
+    benefitText: 'Permanent Atk Spd +22%, Luck +18, Pickup Range +45',
+    costText: 'Armor -4, future enemies deal +8% DMG'
+  })
 };

@@ -1,14 +1,47 @@
-import { DifficultyId, getDifficultyById, MetaSaveData, PlayerStats } from '../types';
+import {
+  BountySlot,
+  CompletedQuestReward,
+  DifficultyId,
+  MetaSaveData,
+  PlayerStats,
+  RunState
+} from '../types';
 import { getTalentUpgradeCost, META_TALENTS } from '../data/talents';
+import { ACHIEVEMENT_QUESTS, BOUNTY_POOL, getQuestById, MILESTONE_QUESTS } from '../data/quests';
 
-const STORAGE_KEY = 'abyss_arena_meta_v2';
+const STORAGE_KEY_V3 = 'abyss_arena_meta_v3';
+const STORAGE_KEY_V2 = 'abyss_arena_meta_v2';
+
+const DIFF_RANK: Record<DifficultyId, number> = {
+  normal: 0,
+  nightmare: 1,
+  hell: 2
+};
+
+function pickFreshBounties(excludeIds: string[], count: number): BountySlot[] {
+  const candidates = BOUNTY_POOL.filter((b) => !excludeIds.includes(b.id));
+  const pool = candidates.length >= count ? [...candidates] : [...BOUNTY_POOL];
+  const slots: BountySlot[] = [];
+  for (let i = 0; i < count && pool.length > 0; i++) {
+    const idx = Math.floor(Math.random() * pool.length);
+    const q = pool.splice(idx, 1)[0];
+    slots.push({ questId: q.id, progress: 0, target: q.target });
+  }
+  return slots;
+}
 
 function defaultSave(): MetaSaveData {
   return {
-    soulShards: 30,
+    soulShards: 0,
     talents: {},
     bestWaveByMap: {},
     clearedMaps: [],
+    clearedMaps20: [],
+    completedQuests: [],
+    activeBounties: pickFreshBounties([], 3),
+    lifetimeBarrels: 0,
+    lifetimeShrines: 0,
+    lifetimeSeals: 0,
     totalRuns: 0,
     totalKills: 0
   };
@@ -16,17 +49,41 @@ function defaultSave(): MetaSaveData {
 
 export function loadMetaSave(): MetaSaveData {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaultSave();
-    const parsed = JSON.parse(raw) as Partial<MetaSaveData>;
-    return {
-      soulShards: typeof parsed.soulShards === 'number' ? parsed.soulShards : 30,
-      talents: parsed.talents && typeof parsed.talents === 'object' ? parsed.talents : {},
-      bestWaveByMap: parsed.bestWaveByMap && typeof parsed.bestWaveByMap === 'object' ? parsed.bestWaveByMap : {},
-      clearedMaps: Array.isArray(parsed.clearedMaps) ? parsed.clearedMaps : [],
-      totalRuns: typeof parsed.totalRuns === 'number' ? parsed.totalRuns : 0,
-      totalKills: typeof parsed.totalKills === 'number' ? parsed.totalKills : 0
-    };
+    const rawV3 = localStorage.getItem(STORAGE_KEY_V3);
+    if (rawV3) {
+      const p = JSON.parse(rawV3) as Partial<MetaSaveData>;
+      const save: MetaSaveData = {
+        soulShards: typeof p.soulShards === 'number' ? p.soulShards : 0,
+        talents: p.talents && typeof p.talents === 'object' ? p.talents : {},
+        bestWaveByMap: p.bestWaveByMap && typeof p.bestWaveByMap === 'object' ? p.bestWaveByMap : {},
+        clearedMaps: Array.isArray(p.clearedMaps) ? p.clearedMaps : [],
+        clearedMaps20: Array.isArray(p.clearedMaps20) ? p.clearedMaps20 : [],
+        completedQuests: Array.isArray(p.completedQuests) ? p.completedQuests : [],
+        activeBounties:
+          Array.isArray(p.activeBounties) && p.activeBounties.length > 0
+            ? p.activeBounties
+            : pickFreshBounties([], 3),
+        lifetimeBarrels: typeof p.lifetimeBarrels === 'number' ? p.lifetimeBarrels : 0,
+        lifetimeShrines: typeof p.lifetimeShrines === 'number' ? p.lifetimeShrines : 0,
+        lifetimeSeals: typeof p.lifetimeSeals === 'number' ? p.lifetimeSeals : 0,
+        totalRuns: typeof p.totalRuns === 'number' ? p.totalRuns : 0,
+        totalKills: typeof p.totalKills === 'number' ? p.totalKills : 0
+      };
+      return save;
+    }
+
+    // Smooth migration from V2: preserve run history & cleared badges, reset economy to V5 Quest Shards!
+    const rawV2 = localStorage.getItem(STORAGE_KEY_V2);
+    const fresh = defaultSave();
+    if (rawV2) {
+      const old = JSON.parse(rawV2) as Partial<MetaSaveData>;
+      fresh.bestWaveByMap = old.bestWaveByMap && typeof old.bestWaveByMap === 'object' ? old.bestWaveByMap : {};
+      fresh.clearedMaps = Array.isArray(old.clearedMaps) ? old.clearedMaps : [];
+      fresh.totalRuns = typeof old.totalRuns === 'number' ? old.totalRuns : 0;
+      fresh.totalKills = typeof old.totalKills === 'number' ? old.totalKills : 0;
+    }
+    saveMetaSave(fresh);
+    return fresh;
   } catch {
     return defaultSave();
   }
@@ -34,7 +91,7 @@ export function loadMetaSave(): MetaSaveData {
 
 export function saveMetaSave(data: MetaSaveData): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(STORAGE_KEY_V3, JSON.stringify(data));
   } catch {
     // ignore storage errors
   }
@@ -57,6 +114,21 @@ export function upgradeTalent(save: MetaSaveData, talentId: string): boolean {
   return true;
 }
 
+export function resetAllTalents(save: MetaSaveData): number {
+  let refunded = 0;
+  for (const def of META_TALENTS) {
+    const rank = getTalentRank(save, def.id);
+    for (let r = 0; r < rank; r++) {
+      refunded += getTalentUpgradeCost(def, r);
+    }
+  }
+  if (refunded <= 0) return 0;
+  save.talents = {};
+  save.soulShards += refunded;
+  saveMetaSave(save);
+  return refunded;
+}
+
 export function computeTalentBonuses(save: MetaSaveData): {
   statMods: Partial<PlayerStats>;
   startGold: number;
@@ -76,30 +148,116 @@ export function computeTalentBonuses(save: MetaSaveData): {
   return { statMods, startGold };
 }
 
-export function recordRunResult(
+/**
+ * V5 Quest & Bounty Driven Soul Shard Evaluation!
+ * Shards are NO LONGER handed out freely in bulk every run; instead players earn them via:
+ * 1) Difficulty-scaled Wave Survival Milestones (Wave 5 / 10 / 15 / 20)
+ * 2) One-time Mastery Achievements (Perfect Pickup, Tier-4 Forge, Hero Clears, Combo, Endless 25)
+ * 3) Rotating Repeatable Bounties (3 active slots, auto-refreshed upon completion)
+ */
+export function evaluateRunQuestsAndSave(
   save: MetaSaveData,
-  mapId: string,
-  difficultyId: DifficultyId,
-  waveReached: number,
-  kills: number,
-  elitesKilled: number,
+  state: RunState,
   victory: boolean
-): number {
-  const diff = getDifficultyById(difficultyId);
-  const baseEarned =
-    waveReached * 10 +
-    Math.floor(kills * 0.25) +
-    elitesKilled * 16 +
-    (victory ? 70 : 0);
-  const earned = Math.round(baseEarned * diff.soulRewardMult);
+): { totalShards: number; rewards: CompletedQuestReward[] } {
+  const rewards: CompletedQuestReward[] = [];
+  const completedWaves = victory ? state.wave : Math.max(0, state.wave - 1);
+  const runDiffRank = DIFF_RANK[state.difficultyId];
 
-  save.soulShards += earned;
   save.totalRuns += 1;
-  save.totalKills += kills;
-  save.bestWaveByMap[mapId] = Math.max(save.bestWaveByMap[mapId] ?? 0, waveReached);
-  if (victory && !save.clearedMaps.includes(mapId)) {
-    save.clearedMaps.push(mapId);
+  save.totalKills += state.kills;
+  save.lifetimeBarrels += state.barrelsExploded;
+  save.lifetimeShrines += state.shrinesActivated;
+  save.lifetimeSeals += state.sealsCompleted;
+  save.bestWaveByMap[state.mapId] = Math.max(save.bestWaveByMap[state.mapId] ?? 0, state.wave);
+
+  if (completedWaves >= 10 && !save.clearedMaps.includes(state.mapId)) {
+    save.clearedMaps.push(state.mapId);
   }
+  if (completedWaves >= 20 && !save.clearedMaps20.includes(state.mapId)) {
+    save.clearedMaps20.push(state.mapId);
+  }
+
+  // 1. Wave Survival Milestones (clearing higher difficulty also unlocks lower difficulty milestones!)
+  for (const q of MILESTONE_QUESTS) {
+    if (save.completedQuests.includes(q.id)) continue;
+    const reqDiff = q.difficultyId ? DIFF_RANK[q.difficultyId] : 0;
+    if (runDiffRank >= reqDiff && completedWaves >= q.target) {
+      save.completedQuests.push(q.id);
+      rewards.push({ questId: q.id, name: q.name, shards: q.rewardShards, category: 'milestone' });
+    }
+  }
+
+  // 2. One-Time Achievements
+  for (const q of ACHIEVEMENT_QUESTS) {
+    if (save.completedQuests.includes(q.id)) continue;
+    let met = false;
+    switch (q.metric) {
+      case 'perfect_pickup':
+        met = state.hadPerfectPickupWave;
+        break;
+      case 'tier4_merge':
+        met = state.mergedTier4;
+        break;
+      case 'max_combo':
+        met = state.maxCombo >= q.target;
+        break;
+      case 'barrels_exploded':
+        met = save.lifetimeBarrels >= q.target;
+        break;
+      case 'seals_run':
+        met = save.lifetimeSeals >= q.target;
+        break;
+      case 'endless_wave':
+        met = state.isEndless && completedWaves >= q.target;
+        break;
+      case 'hero_wave10':
+        met = state.heroId === q.heroId && completedWaves >= q.target;
+        break;
+    }
+    if (met) {
+      save.completedQuests.push(q.id);
+      rewards.push({ questId: q.id, name: q.name, shards: q.rewardShards, category: 'achievement' });
+    }
+  }
+
+  // 3. Repeatable Active Bounties (progress accumulates across runs; completed slots rotate immediately!)
+  const diffBountyBonus = state.difficultyId === 'hell' ? 1.35 : state.difficultyId === 'nightmare' ? 1.18 : 1.0;
+  const keptBounties: BountySlot[] = [];
+  const replacedIds: string[] = [];
+
+  for (const slot of save.activeBounties) {
+    const q = getQuestById(slot.questId);
+    if (!q) continue;
+
+    let delta = 0;
+    if (q.metric === 'kills_run') delta = state.kills;
+    else if (q.metric === 'elites_run') delta = state.elitesKilled;
+    else if (q.metric === 'shrines_run') delta = state.shrinesActivated;
+    else if (q.metric === 'barrels_exploded') delta = state.barrelsExploded;
+    else if (q.metric === 'goblins_run') delta = state.goblinsKilled;
+    else if (q.metric === 'seals_run') delta = state.sealsCompleted;
+
+    slot.progress += delta;
+    if (slot.progress >= slot.target) {
+      const shards = Math.round(q.rewardShards * diffBountyBonus);
+      rewards.push({ questId: q.id, name: q.name, shards, category: 'bounty' });
+      replacedIds.push(q.id);
+    } else {
+      keptBounties.push(slot);
+    }
+  }
+
+  if (keptBounties.length < 3) {
+    const existingIds = [...keptBounties.map((b) => b.questId), ...replacedIds];
+    const replacements = pickFreshBounties(existingIds, 3 - keptBounties.length);
+    save.activeBounties = [...keptBounties, ...replacements];
+  } else {
+    save.activeBounties = keptBounties;
+  }
+
+  const totalShards = rewards.reduce((sum, r) => sum + r.shards, 0);
+  save.soulShards += totalShards;
   saveMetaSave(save);
-  return earned;
+  return { totalShards, rewards };
 }
