@@ -76,6 +76,7 @@ export interface UIActions {
   onSellWeapon: (weaponUid: string) => void;
   onStartNextWave: () => void;
   onContinueEndless: () => void;
+  onVirtualMove: (vx: number, vy: number) => void;
   onTriggerDodge: () => void;
   onTriggerSkill: () => void;
   onTriggerUlt: () => void;
@@ -381,13 +382,16 @@ export class GameUI {
           </div>
 
           <div class="menu-footer">
-            <div class="controls-hint">
+            <div class="controls-hint desktop-only">
               <span><span class="kbd">WASD</span> ${t('移动', 'Move')}</span>
               <span><span class="kbd">Shift</span> ${t('无敌闪避', 'Dodge')}</span>
               <span><span class="kbd">Space</span> ${t('主动技', 'Skill')}</span>
               <span><span class="kbd">Q / ${t('右键', 'RMB')}</span> ${t('大招', 'Ult')}</span>
               <span><span class="kbd">Tab</span> ${t('瞄准切换', 'Aim')}</span>
               <span><span class="kbd">Esc</span> ${t('暂停/查概率', 'Pause')}</span>
+            </div>
+            <div class="controls-hint mobile-only">
+              <span>🕹️ ${t('左手滑动虚拟摇杆移动 · 右手点击闪避/技能/大招 · 自动锁敌射击', 'Left thumb joystick to move · Right buttons for Dodge / Skill / Ult')}</span>
             </div>
             <button class="btn btn-primary" id="btn-start-run">⚔️ ${t('踏入深渊（开始战斗）', 'Enter the Abyss (Play)')}</button>
           </div>
@@ -681,6 +685,11 @@ export class GameUI {
     this.root.innerHTML = `
       <div class="combat-vignette"></div>
       <div class="low-hp-vignette" id="hud-low-hp"></div>
+      <div class="touch-joy-zone" id="touch-joy-zone">
+        <div class="touch-joy-base" id="touch-joy-base">
+          <div class="touch-joy-knob" id="touch-joy-knob"></div>
+        </div>
+      </div>
       <div class="hud-layer">
         <div class="hud-top">
           <div class="hud-bars">
@@ -777,17 +786,84 @@ export class GameUI {
       (e.currentTarget as HTMLButtonElement).blur();
       this.actions.onTogglePause();
     });
-    this.root.querySelector<HTMLButtonElement>('#hud-dodge-box')?.addEventListener('click', (e) => {
-      (e.currentTarget as HTMLButtonElement).blur();
-      this.actions.onTriggerDodge();
+    const bindActionBtn = (sel: string, fn: () => void) => {
+      const btn = this.root.querySelector<HTMLButtonElement>(sel);
+      if (!btn) return;
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        btn.blur();
+        fn();
+      });
+    };
+    bindActionBtn('#hud-dodge-box', () => this.actions.onTriggerDodge());
+    bindActionBtn('#hud-skill-box', () => this.actions.onTriggerSkill());
+    bindActionBtn('#hud-ult-box', () => this.actions.onTriggerUlt());
+
+    this.bindVirtualJoystick();
+  }
+
+  private bindVirtualJoystick(): void {
+    const zone = this.root.querySelector<HTMLElement>('#touch-joy-zone');
+    const base = this.root.querySelector<HTMLElement>('#touch-joy-base');
+    const knob = this.root.querySelector<HTMLElement>('#touch-joy-knob');
+    if (!zone || !base || !knob) return;
+
+    let activePointerId: number | null = null;
+    let originX = 0;
+    let originY = 0;
+    const maxRadius = 46;
+
+    const resetJoy = () => {
+      activePointerId = null;
+      base.classList.remove('active');
+      base.style.left = '';
+      base.style.top = '';
+      knob.style.transform = 'translate(-50%, -50%)';
+      this.actions.onVirtualMove(0, 0);
+    };
+
+    zone.addEventListener('pointerdown', (e) => {
+      // Only activate floating joystick on touch/pen (or narrow mobile screens), never hijack desktop mouse clicks
+      if (e.pointerType === 'mouse' && window.innerWidth > 900) return;
+      if (activePointerId !== null) return;
+      e.preventDefault();
+      activePointerId = e.pointerId;
+      zone.setPointerCapture(e.pointerId);
+      const rect = zone.getBoundingClientRect();
+      originX = e.clientX - rect.left;
+      originY = e.clientY - rect.top;
+      base.style.left = `${originX}px`;
+      base.style.top = `${originY}px`;
+      base.classList.add('active');
+      knob.style.transform = 'translate(-50%, -50%)';
+      this.actions.onVirtualMove(0, 0);
     });
-    this.root.querySelector<HTMLButtonElement>('#hud-skill-box')?.addEventListener('click', (e) => {
-      (e.currentTarget as HTMLButtonElement).blur();
-      this.actions.onTriggerSkill();
+
+    zone.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== activePointerId) return;
+      e.preventDefault();
+      const rect = zone.getBoundingClientRect();
+      const dx = e.clientX - rect.left - originX;
+      const dy = e.clientY - rect.top - originY;
+      const dist = Math.hypot(dx, dy);
+      const clamped = Math.min(maxRadius, dist);
+      const ang = Math.atan2(dy, dx);
+      const kx = Math.cos(ang) * clamped;
+      const ky = Math.sin(ang) * clamped;
+      knob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+      if (dist > 6) {
+        this.actions.onVirtualMove(kx / maxRadius, ky / maxRadius);
+      } else {
+        this.actions.onVirtualMove(0, 0);
+      }
     });
-    this.root.querySelector<HTMLButtonElement>('#hud-ult-box')?.addEventListener('click', (e) => {
-      (e.currentTarget as HTMLButtonElement).blur();
-      this.actions.onTriggerUlt();
+
+    zone.addEventListener('pointerup', (e) => {
+      if (e.pointerId === activePointerId) resetJoy();
+    });
+    zone.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === activePointerId) resetJoy();
     });
   }
 
@@ -808,11 +884,21 @@ export class GameUI {
       if (el) el.textContent = txt;
     };
 
+    const isNarrow = window.innerWidth <= 600;
     setW('#hud-hp-fill', hpPct);
     setW('#hud-shield-fill', shieldPct);
-    setT('#hud-hp-text', snap.shield > 0 ? `${snap.hp} / ${snap.maxHp} (+🛡️${snap.shield})` : `${snap.hp} / ${snap.maxHp}`);
+    setT(
+      '#hud-hp-text',
+      snap.shield > 0
+        ? isNarrow
+          ? `${snap.hp}/${snap.maxHp}+${snap.shield}`
+          : `${snap.hp} / ${snap.maxHp} (+🛡️${snap.shield})`
+        : isNarrow
+        ? `${snap.hp}/${snap.maxHp}`
+        : `${snap.hp} / ${snap.maxHp}`
+    );
     setW('#hud-mp-fill', mpPct);
-    setT('#hud-mp-text', `${snap.mp} / ${snap.maxMp} (+${snap.mpRegen}/s)`);
+    setT('#hud-mp-text', isNarrow ? `${snap.mp}/${snap.maxMp}` : `${snap.mp} / ${snap.maxMp} (+${snap.mpRegen}/s)`);
     setW('#hud-xp-fill', xpPct);
     setT('#hud-lvl-text', `Lv.${snap.level}`);
     setT('#hud-xp-text', `${snap.xp} / ${snap.xpToNext}`);
@@ -826,7 +912,7 @@ export class GameUI {
     if (pendingEl) {
       pendingEl.innerHTML =
         snap.pendingLevelUps > 0
-          ? `<span class="pending-lvl-badge">${t(`待选强化 +${snap.pendingLevelUps}`, `Upgrades +${snap.pendingLevelUps}`)}</span>`
+          ? `<span class="pending-lvl-badge">${isNarrow ? `⬆+${snap.pendingLevelUps}` : t(`待选强化 +${snap.pendingLevelUps}`, `Upgrades +${snap.pendingLevelUps}`)}</span>`
           : '';
     }
 

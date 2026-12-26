@@ -83,6 +83,7 @@ class GameApp {
       onSellWeapon: (uid) => this.handleSellWeapon(uid),
       onStartNextWave: () => this.startNextWave(),
       onContinueEndless: () => this.handleContinueEndless(),
+      onVirtualMove: (vx, vy) => this.scene.setVirtualMove(vx, vy),
       onTriggerDodge: () => this.scene.triggerDodgeFromUI(),
       onTriggerSkill: () => this.scene.triggerSkillFromUI(),
       onTriggerUlt: () => this.scene.triggerUltFromUI(),

@@ -438,6 +438,8 @@ export class ArenaScene extends Phaser.Scene {
   private afterimageAccum = 0;
   private lastMoveX = 1;
   private lastMoveY = 0;
+  private virtualMoveX = 0;
+  private virtualMoveY = 0;
   private walkAnimTime = 0;
 
   // Skills, Dodge Roll, Mana & Ultimates
@@ -707,7 +709,35 @@ export class ArenaScene extends Phaser.Scene {
       window.removeEventListener('blur', resetInputKeys);
     });
 
+    this.scale.on('resize', () => {
+      this.updateResponsiveCameraZoom();
+    });
+
     this.callbacks?.onTexturesReady();
+  }
+
+  private updateResponsiveCameraZoom(): void {
+    const cam = this.cameras?.main;
+    if (!cam) return;
+    const w = this.scale.width || window.innerWidth;
+    const h = this.scale.height || window.innerHeight;
+    const minDim = Math.min(w, h);
+    if (w >= 960 && h >= 620) {
+      cam.setZoom(1);
+    } else if (h > w) {
+      // Mobile portrait: zoom out slightly so player has wide tactical visibility around hero
+      const z = Phaser.Math.Clamp(minDim / 640, 0.56, 0.86);
+      cam.setZoom(z);
+    } else {
+      // Mobile landscape: balanced wider arena view
+      const z = Phaser.Math.Clamp(minDim / 540, 0.62, 0.88);
+      cam.setZoom(z);
+    }
+  }
+
+  public setVirtualMove(vx: number, vy: number): void {
+    this.virtualMoveX = Phaser.Math.Clamp(vx, -1, 1);
+    this.virtualMoveY = Phaser.Math.Clamp(vy, -1, 1);
   }
 
   public toggleAimMode(): void {
@@ -811,6 +841,9 @@ export class ArenaScene extends Phaser.Scene {
     const map = this.mapDef;
     this.cameras.main.setBackgroundColor(map.palette.bgHex);
     this.cameras.main.setBounds(0, 0, map.arenaWidth, map.arenaHeight);
+    this.updateResponsiveCameraZoom();
+    this.virtualMoveX = 0;
+    this.virtualMoveY = 0;
 
     const groundKey = generateMapGroundTexture(this, map);
     this.groundTile = this.add
@@ -1381,14 +1414,20 @@ export class ArenaScene extends Phaser.Scene {
     if (this.keys.d.isDown || this.keys.right.isDown) ix += 1;
     if (this.keys.w.isDown || this.keys.up.isDown) iy -= 1;
     if (this.keys.s.isDown || this.keys.down.isDown) iy += 1;
+    if (ix === 0 && iy === 0 && (Math.abs(this.virtualMoveX) > 0.08 || Math.abs(this.virtualMoveY) > 0.08)) {
+      ix = this.virtualMoveX;
+      iy = this.virtualMoveY;
+    }
 
     const moving = ix !== 0 || iy !== 0;
     if (moving) {
       const len = Math.hypot(ix, iy);
-      ix /= len;
-      iy /= len;
-      this.lastMoveX = ix;
-      this.lastMoveY = iy;
+      if (len > 1) {
+        ix /= len;
+        iy /= len;
+      }
+      this.lastMoveX = ix / Math.max(0.001, Math.hypot(ix, iy));
+      this.lastMoveY = iy / Math.max(0.001, Math.hypot(ix, iy));
       this.walkAnimTime += dt * 11;
     } else {
       this.walkAnimTime += dt * 3.5;
@@ -1515,6 +1554,10 @@ export class ArenaScene extends Phaser.Scene {
     if (this.keys.d.isDown || this.keys.right.isDown) dx += 1;
     if (this.keys.w.isDown || this.keys.up.isDown) dy -= 1;
     if (this.keys.s.isDown || this.keys.down.isDown) dy += 1;
+    if (dx === 0 && dy === 0 && (Math.abs(this.virtualMoveX) > 0.1 || Math.abs(this.virtualMoveY) > 0.1)) {
+      dx = this.virtualMoveX;
+      dy = this.virtualMoveY;
+    }
 
     if (dx !== 0 || dy !== 0) {
       const len = Math.hypot(dx, dy);
