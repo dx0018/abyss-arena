@@ -1,4 +1,4 @@
-import { ENCHANTS, EnchantId, Tier, TIER_META, WeaponDef } from '../types';
+import { ENCHANTS, Tier, TIER_META, WeaponDef, WeaponEnchant } from '../types';
 
 export const WEAPONS: WeaponDef[] = [
   // =====================================
@@ -579,13 +579,16 @@ export function getWeaponSellValue(def: WeaponDef, tier: Tier): number {
   return Math.max(8, Math.round(getWeaponPrice(def, tier) * 0.52));
 }
 
-export function getWeaponTierDamage(def: WeaponDef, tier: Tier, enchant?: EnchantId): number {
-  const enchMult = enchant ? ENCHANTS[enchant].damageMult ?? 1 : 1;
+export function getWeaponTierDamage(def: WeaponDef, tier: Tier, enchant?: WeaponEnchant): number {
+  const enchMult = enchant && enchant.id === 'sharp' ? 1 + ENCHANTS.sharp.valuesByTier[enchant.tier] / 100 : 1;
   return Math.round(def.baseDamage * TIER_META[tier].mult * enchMult);
 }
 
-export function getWeaponTierCooldown(def: WeaponDef, tier: Tier, enchant?: EnchantId): number {
+export function getWeaponTierCooldown(def: WeaponDef, tier: Tier, enchant?: WeaponEnchant): number {
   const speedBoost = 1 - (tier - 1) * 0.075;
-  const enchCd = enchant ? ENCHANTS[enchant].cooldownMult ?? 1 : 1;
+  const enchCd =
+    enchant && enchant.id === 'swift'
+      ? 1 / (1 + ENCHANTS.swift.valuesByTier[enchant.tier] / 100)
+      : 1;
   return Number(Math.max(0.14, def.attackCooldown * speedBoost * enchCd).toFixed(2));
 }

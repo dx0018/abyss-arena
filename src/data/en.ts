@@ -59,7 +59,7 @@ export interface EnemyEnText {
 
 export interface EnchantEnText {
   name: string;
-  desc: string;
+  descTemplate: string;
 }
 
 export interface QuestEnText {
@@ -103,11 +103,13 @@ export const STAT_EN_LABELS: Record<string, { name: string; suffix: string }> = 
 };
 
 export const ENCHANTS_EN: Record<string, EnchantEnText> = {
-  sharp: { name: 'Sharp', desc: 'DMG +20%' },
-  swift: { name: 'Swift', desc: 'Atk Spd +20%' },
-  wide: { name: 'Wide', desc: 'Range +25%' },
-  vampiric: { name: 'Vampiric', desc: 'Lifesteal +6%' },
-  lethal: { name: 'Lethal', desc: 'Crit +16%' }
+  sharp: { name: 'Sharp', descTemplate: 'Weapon DMG +{v}%' },
+  swift: { name: 'Swift', descTemplate: 'Weapon Atk Spd +{v}%' },
+  wide: { name: 'Wide', descTemplate: 'Range & AoE +{v}%' },
+  vampiric: { name: 'Vampiric', descTemplate: 'Lifesteal +{v}%' },
+  lethal: { name: 'Lethal', descTemplate: 'Weapon Crit +{v}%' },
+  executioner: { name: 'Executioner', descTemplate: 'Boss/Elite/Low-HP DMG +{v}%' },
+  arcane: { name: 'Arcane', descTemplate: 'Restore +{v} MP on hit' }
 };
 
 export const HEROES_EN: Record<string, HeroEnText> = {
@@ -576,8 +578,8 @@ export const RELICS_EN: Record<string, RelicEnText> = {
 
 export const TALENTS_EN: Record<string, TalentEnText> = {
   t_vitality: { name: 'Abyssal Vitality', desc: 'Permanently increases starting Max HP by +12 per rank.' },
-  t_mana: { name: 'Arcane Well', desc: 'Permanently increases Max MP by +15 per rank.' },
-  t_mpregen: { name: 'Starlight Focus', desc: 'Permanently increases MP Regen by +1.2/s per rank.' },
+  t_mana: { name: 'Arcane Well', desc: 'Permanently increases Max MP by +8 per rank.' },
+  t_mpregen: { name: 'Starlight Focus', desc: 'Permanently increases MP Regen by +0.45/s per rank.' },
   t_might: { name: 'Will to Slay', desc: 'Permanently increases total Damage by +6% per rank.' },
   t_haste: { name: 'Swift Instinct', desc: 'Permanently increases Attack Speed by +6% per rank.' },
   t_armor: { name: 'Obsidian Skin', desc: 'Permanently increases Armor by +2 per rank.' },

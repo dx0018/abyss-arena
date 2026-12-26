@@ -12,6 +12,7 @@ import {
   ShopOffer,
   Tier,
   UpgradeCard,
+  WeaponEnchant,
   WeaponInstance
 } from '../types';
 import { getHeroById } from '../data/heroes';
@@ -133,8 +134,8 @@ export function computeEffectiveStats(state: RunState): PlayerStats {
   }
 
   for (const w of state.weapons) {
-    if (w.enchant && ENCHANTS[w.enchant].lifestealBonus) {
-      stats.lifesteal += ENCHANTS[w.enchant].lifestealBonus!;
+    if (w.enchant && w.enchant.id === 'vampiric') {
+      stats.lifesteal += ENCHANTS.vampiric.valuesByTier[w.enchant.tier];
     }
   }
 
@@ -150,14 +151,14 @@ export function computeEffectiveStats(state: RunState): PlayerStats {
 
   stats.maxHp = Math.max(35, Math.round(stats.maxHp));
   stats.hpRegen = Math.max(0, Number(stats.hpRegen.toFixed(1)));
-  stats.maxMp = Math.max(50, Math.round(stats.maxMp));
-  stats.mpRegen = Math.max(1.2, Number(stats.mpRegen.toFixed(1)));
+  stats.maxMp = Math.max(40, Math.round(stats.maxMp));
+  stats.mpRegen = Math.max(0.6, Number(stats.mpRegen.toFixed(1)));
   stats.moveSpeed = Math.max(140, Math.min(450, Math.round(stats.moveSpeed)));
   stats.critChance = Math.max(0, Math.min(92, Math.round(stats.critChance)));
   stats.critDamage = Math.max(125, Math.round(stats.critDamage));
   stats.dodge = Math.max(0, Math.min(60, Math.round(stats.dodge)));
   stats.lifesteal = Math.max(0, Math.min(55, Math.round(stats.lifesteal)));
-  stats.cooldownReduction = Math.max(0, Math.min(55, Math.round(stats.cooldownReduction)));
+  stats.cooldownReduction = Math.max(0, Math.min(38, Math.round(stats.cooldownReduction)));
   stats.attackSpeedPct = Math.max(-40, Math.min(280, Math.round(stats.attackSpeedPct)));
   stats.pickupRange = Math.max(70, Math.round(stats.pickupRange + Math.max(0, stats.luck) * 0.75));
 
@@ -196,7 +197,7 @@ export function grantXp(state: RunState, amount: number): boolean {
     state.xpToNext = Math.round(24 + state.level * 15 + Math.pow(state.level, 1.42) * 3.8);
     const eff = computeEffectiveStats(state);
     state.hp = Math.min(eff.maxHp, state.hp + Math.round(eff.maxHp * 0.06));
-    state.mp = Math.min(eff.maxMp, state.mp + Math.round(eff.maxMp * 0.18));
+    state.mp = Math.min(eff.maxMp, state.mp + Math.round(eff.maxMp * 0.1));
     leveled = true;
   }
   return leveled;
@@ -342,8 +343,8 @@ export function mergeOwnedWeapon(state: RunState, weaponUid: string): boolean {
   const partner = findMergePartner(state, weaponUid);
   if (!src || !partner) return false;
   src.tier = (src.tier + 1) as Tier;
-  if (!src.enchant && partner.enchant) {
-    src.enchant = partner.enchant;
+  if (partner.enchant && (!src.enchant || partner.enchant.tier > src.enchant.tier)) {
+    src.enchant = { ...partner.enchant };
   }
   if (src.tier === 4) state.mergedTier4 = true;
   state.weapons = state.weapons.filter((w) => w.uid !== partner.uid);
@@ -371,23 +372,36 @@ export function autoMergeAllWeapons(state: RunState): number {
   return mergedCount;
 }
 
-export function getEnchantCost(tier: Tier): number {
-  return 24 + tier * 10;
+export function getEnchantCost(tier: Tier, lockedEnchantId?: EnchantId): number {
+  const base = 18 + tier * 8;
+  return lockedEnchantId ? Math.round(base * 2.35) : base;
 }
 
 export function enchantOwnedWeapon(
   state: RunState,
-  weaponUid: string
-): { ok: boolean; enchant?: EnchantId; reason?: string } {
+  weaponUid: string,
+  lockedEnchantId?: EnchantId
+): { ok: boolean; enchant?: WeaponEnchant; reason?: string } {
   const target = state.weapons.find((w) => w.uid === weaponUid);
   if (!target) return { ok: false, reason: '找不到该武器' };
-  const cost = getEnchantCost(target.tier);
+  const cost = getEnchantCost(target.tier, lockedEnchantId);
   if (state.gold < cost) return { ok: false, reason: '金币不足' };
-  const keys = (Object.keys(ENCHANTS) as EnchantId[]).filter((k) => k !== target.enchant);
-  const chosen = keys[Math.floor(Math.random() * keys.length)] ?? 'sharp';
+  const eff = computeEffectiveStats(state);
+
+  let chosenId: EnchantId;
+  if (lockedEnchantId) {
+    chosenId = lockedEnchantId;
+  } else {
+    const allKeys = Object.keys(ENCHANTS) as EnchantId[];
+    const pool = target.enchant ? allKeys.filter((k) => k !== target.enchant!.id) : allKeys;
+    chosenId = pool[Math.floor(Math.random() * pool.length)] ?? 'sharp';
+  }
+
+  // Enchant quality tier follows the exact same wave-gated + luck probability model!
+  const rolledTier = rollTier(state.wave, eff.luck);
   state.gold -= cost;
-  target.enchant = chosen;
-  return { ok: true, enchant: chosen };
+  target.enchant = { id: chosenId, tier: rolledTier };
+  return { ok: true, enchant: target.enchant };
 }
 
 export function sellOwnedWeapon(state: RunState, weaponUid: string): { ok: boolean; value: number } {

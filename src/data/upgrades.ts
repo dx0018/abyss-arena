@@ -21,10 +21,10 @@ const BLUEPRINTS: UpgradeBlueprint[] = [
   {
     statKey: 'maxMp',
     label: '法力源泉',
-    desc: '大幅提升最大法力值上限，支撑高频技能与大招连发',
+    desc: '提升最大法力上限，让你在关键时刻留足大招能量',
     icon: '💧',
     unit: '',
-    valuesByTier: { 1: 18, 2: 32, 3: 50, 4: 75 }
+    valuesByTier: { 1: 10, 2: 18, 3: 28, 4: 42 }
   },
   {
     statKey: 'mpRegen',
@@ -32,7 +32,7 @@ const BLUEPRINTS: UpgradeBlueprint[] = [
     desc: '提高每秒自动法力回复速度',
     icon: '🌊',
     unit: '/秒',
-    valuesByTier: { 1: 2.0, 2: 3.5, 3: 5.5, 4: 8.5 }
+    valuesByTier: { 1: 0.6, 2: 1.1, 3: 1.8, 4: 2.8 }
   },
   {
     statKey: 'damagePct',
@@ -149,10 +149,10 @@ const BLUEPRINTS: UpgradeBlueprint[] = [
   {
     statKey: 'cooldownReduction',
     label: '秘能涌动',
-    desc: '缩短主动技能 [Space]、闪避与大招 [Q] 的冷却时间',
+    desc: '缩短主动技能 [Space]、闪避与大招 [Q] 的冷却时间（上限 38%）',
     icon: '⏳',
     unit: '%',
-    valuesByTier: { 1: 6, 2: 11, 3: 16, 4: 24 }
+    valuesByTier: { 1: 4, 2: 7, 3: 11, 4: 16 }
   },
   {
     statKey: 'luck',

@@ -3,12 +3,13 @@ import './style.css';
 import {
   AbyssPactOption,
   DifficultyId,
-  ENCHANTS,
+  EnchantId,
   getDifficultyById,
   MetaSaveData,
   RunModeId,
   RunState,
   RunSummary,
+  TIER_META,
   UpgradeCard
 } from './types';
 import { getHeroById } from './data/heroes';
@@ -39,7 +40,7 @@ import {
 import { ArenaScene } from './game/ArenaScene';
 import { GameUI } from './ui/GameUI';
 import { sound } from './game/SoundEngine';
-import { getLang, locDifficulty, locEnchant, locHero, locMap, setLang, t, toggleLang } from './game/i18n';
+import { getLang, getTierName, locDifficulty, locEnchantInstance, locHero, locMap, setLang, t, toggleLang } from './game/i18n';
 
 class GameApp {
   private game: Phaser.Game;
@@ -78,7 +79,7 @@ class GameApp {
       onRerollShop: () => this.handleRerollShop(),
       onMergeWeapon: (uid) => this.handleMergeWeapon(uid),
       onAutoMergeAll: () => this.handleAutoMergeAll(),
-      onEnchantWeapon: (uid) => this.handleEnchantWeapon(uid),
+      onEnchantWeapon: (uid, lockedId) => this.handleEnchantWeapon(uid, lockedId),
       onSellWeapon: (uid) => this.handleSellWeapon(uid),
       onStartNextWave: () => this.startNextWave(),
       onContinueEndless: () => this.handleContinueEndless(),
@@ -324,18 +325,22 @@ class GameApp {
     }
   }
 
-  private handleEnchantWeapon(uid: string): void {
+  private handleEnchantWeapon(uid: string, lockedEnchantId?: EnchantId): void {
     if (!this.runState) return;
-    const res = enchantOwnedWeapon(this.runState, uid);
+    const res = enchantOwnedWeapon(this.runState, uid, lockedEnchantId);
     if (!res.ok || !res.enchant) {
       this.ui.renderShop(this.runState, res.reason ?? t('金币不足，无法附魔', 'Not enough gold to enchant'));
       return;
     }
-    const enc = locEnchant(ENCHANTS[res.enchant]);
+    const enc = locEnchantInstance(res.enchant);
+    const tName = getTierName(res.enchant.tier, TIER_META[res.enchant.tier].name);
     sound.merge();
     this.ui.renderShop(
       this.runState,
-      t(`🔨 铁匠锻造附魔成功：【${enc.name}】(${enc.desc})！`, `🔨 Enchanted weapon: [${enc.name}] (${enc.desc})!`)
+      t(
+        `🔨 锻造成功：【${tName} · ${enc.icon}${enc.name}】(${enc.desc})！`,
+        `🔨 Forged: [${tName} · ${enc.icon}${enc.name}] (${enc.desc})!`
+      )
     );
   }
 

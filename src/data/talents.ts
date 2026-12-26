@@ -18,22 +18,22 @@ export const META_TALENTS: TalentDef[] = [
     id: 't_mana',
     name: '秘法泉眼',
     icon: '💧',
-    desc: '每级永久增加最大法力 +15，支撑高频大招循环',
+    desc: '每级永久增加最大法力 +8，拓宽技能战术空间',
     maxRank: 5,
     costs: TIERED_COSTS,
     statKey: 'maxMp',
-    amountPerRank: 15,
+    amountPerRank: 8,
     unit: ''
   },
   {
     id: 't_mpregen',
     name: '星辰冥想',
     icon: '🌀',
-    desc: '每级永久增加法力回复 +1.2/秒',
+    desc: '每级永久增加法力回复 +0.45/秒',
     maxRank: 5,
     costs: [40, 85, 150, 240, 360],
     statKey: 'mpRegen',
-    amountPerRank: 1.2,
+    amountPerRank: 0.45,
     unit: '/秒'
   },
   {

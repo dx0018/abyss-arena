@@ -1,6 +1,7 @@
 import {
   AbyssPactOption,
   DifficultyDef,
+  ENCHANTS,
   EnchantDef,
   EnemyDef,
   HeroDef,
@@ -12,7 +13,8 @@ import {
   TalentDef,
   Tier,
   UpgradeCard,
-  WeaponDef
+  WeaponDef,
+  WeaponEnchant
 } from '../types';
 import {
   DIFFICULTIES_EN,
@@ -173,6 +175,18 @@ export function locEnchant(enc: EnchantDef) {
     return { ...enc, ...ENCHANTS_EN[enc.id] };
   }
   return enc;
+}
+
+export function locEnchantInstance(enc: WeaponEnchant): { name: string; desc: string; icon: string; color: string; value: number } {
+  const def = locEnchant(ENCHANTS[enc.id]);
+  const val = def.valuesByTier[enc.tier];
+  return {
+    name: def.name,
+    desc: def.descTemplate.replace('{v}', String(val)),
+    icon: def.icon,
+    color: def.color,
+    value: val
+  };
 }
 
 export function locQuest(q: QuestDef) {

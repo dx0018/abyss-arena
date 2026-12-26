@@ -75,27 +75,105 @@ export type EnemyRole =
 
 export type AimMode = 'auto' | 'manual';
 
-export type EnchantId = 'sharp' | 'swift' | 'wide' | 'vampiric' | 'lethal';
+export type EnchantId =
+  | 'sharp'
+  | 'swift'
+  | 'wide'
+  | 'vampiric'
+  | 'lethal'
+  | 'executioner'
+  | 'arcane';
 
 export interface EnchantDef {
   id: EnchantId;
+  icon: string;
   name: string;
-  desc: string;
   color: string;
-  damageMult?: number;
-  cooldownMult?: number;
-  rangeMult?: number;
-  critBonus?: number;
-  lifestealBonus?: number;
+  unit: string;
+  valuesByTier: Record<Tier, number>;
+  /** Brief label template (e.g. "伤害 +{v}%") */
+  descTemplate: string;
+}
+
+export interface WeaponEnchant {
+  id: EnchantId;
+  tier: Tier;
 }
 
 export const ENCHANTS: Record<EnchantId, EnchantDef> = {
-  sharp: { id: 'sharp', name: '锋锐', desc: '伤害 +20%', color: '#ff8a5c', damageMult: 1.2 },
-  swift: { id: 'swift', name: '极速', desc: '攻速 +20%', color: '#5ce8ff', cooldownMult: 0.83 },
-  wide: { id: 'wide', name: '广域', desc: '范围 +25%', color: '#c77dff', rangeMult: 1.25 },
-  vampiric: { id: 'vampiric', name: '嗜血', desc: '吸血 +6%', color: '#ff4d79', lifestealBonus: 6 },
-  lethal: { id: 'lethal', name: '致命', desc: '暴击 +16%', color: '#ffd54a', critBonus: 16 }
+  sharp: {
+    id: 'sharp',
+    icon: '🔥',
+    name: '锋锐',
+    color: '#ff8a5c',
+    unit: '%',
+    valuesByTier: { 1: 8, 2: 15, 3: 24, 4: 36 },
+    descTemplate: '武器伤害 +{v}%'
+  },
+  swift: {
+    id: 'swift',
+    icon: '⚡',
+    name: '极速',
+    color: '#5ce8ff',
+    unit: '%',
+    valuesByTier: { 1: 8, 2: 15, 3: 24, 4: 34 },
+    descTemplate: '武器攻速 +{v}%'
+  },
+  wide: {
+    id: 'wide',
+    icon: '🌀',
+    name: '广域',
+    color: '#c77dff',
+    unit: '%',
+    valuesByTier: { 1: 10, 2: 18, 3: 28, 4: 40 },
+    descTemplate: '射程与范围 +{v}%'
+  },
+  vampiric: {
+    id: 'vampiric',
+    icon: '🩸',
+    name: '嗜血',
+    color: '#ff4d79',
+    unit: '%',
+    valuesByTier: { 1: 2, 2: 4, 3: 7, 4: 11 },
+    descTemplate: '攻击吸血 +{v}%'
+  },
+  lethal: {
+    id: 'lethal',
+    icon: '🎯',
+    name: '致命',
+    color: '#ffd54a',
+    unit: '%',
+    valuesByTier: { 1: 6, 2: 11, 3: 18, 4: 27 },
+    descTemplate: '武器暴击 +{v}%'
+  },
+  executioner: {
+    id: 'executioner',
+    icon: '💀',
+    name: '处决',
+    color: '#ff5268',
+    unit: '%',
+    valuesByTier: { 1: 14, 2: 24, 3: 38, 4: 55 },
+    descTemplate: '对精英/Boss与残血增伤 +{v}%'
+  },
+  arcane: {
+    id: 'arcane',
+    icon: '💧',
+    name: '秘能',
+    color: '#63b8ff',
+    unit: ' MP',
+    valuesByTier: { 1: 0.8, 2: 1.4, 3: 2.2, 4: 3.2 },
+    descTemplate: '命中回蓝 +{v} MP'
+  }
 };
+
+export function getEnchantValue(enc: WeaponEnchant): number {
+  return ENCHANTS[enc.id].valuesByTier[enc.tier];
+}
+
+export function formatEnchantDesc(enc: WeaponEnchant): string {
+  const def = ENCHANTS[enc.id];
+  return def.descTemplate.replace('{v}', String(def.valuesByTier[enc.tier]));
+}
 
 export interface PlayerStats {
   maxHp: number;
@@ -180,7 +258,7 @@ export interface WeaponInstance {
   uid: string;
   defId: string;
   tier: Tier;
-  enchant?: EnchantId;
+  enchant?: WeaponEnchant;
 }
 
 export type RelicSpecial =
@@ -511,8 +589,8 @@ export const TIER_META: Record<Tier, { name: string; color: string; bg: string; 
 export const DEFAULT_BASE_STATS: PlayerStats = {
   maxHp: 100,
   hpRegen: 0.4,
-  maxMp: 100,
-  mpRegen: 3.8,
+  maxMp: 65,
+  mpRegen: 1.4,
   armor: 2,
   damagePct: 0,
   meleeDamage: 0,

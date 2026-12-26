@@ -1838,4 +1838,59 @@ body {
   .talents-grid.five-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .quests-list { grid-template-columns: 1fr; }
   .quest-card.active-bounty { grid-column: span 1; }
+  .forge-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Blacksmith Forge Modal */
+.forge-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.forge-enc-card {
+  background: rgba(14, 18, 30, 0.95);
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.forge-enc-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(208, 145, 255, 0.65);
+}
+
+.forge-enc-card.locked {
+  border-color: #ffd54a;
+  background: linear-gradient(135deg, rgba(145, 62, 232, 0.25), rgba(18, 22, 36, 0.98));
+  box-shadow: 0 0 16px rgba(255, 213, 74, 0.3);
+}
+
+.forge-lock-pill {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+}
+
+.forge-enc-card.locked .forge-lock-pill {
+  background: rgba(255, 213, 74, 0.22);
+  color: #ffe478;
+}
+
+.forge-tier-scale {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  padding-top: 3px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
 }

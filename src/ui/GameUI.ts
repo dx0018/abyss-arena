@@ -3,6 +3,7 @@ import {
   DIFFICULTIES,
   DifficultyId,
   ENCHANTS,
+  EnchantId,
   getDifficultyById,
   MetaSaveData,
   PlayerStats,
@@ -42,6 +43,7 @@ import {
   isEn,
   locDifficulty,
   locEnchant,
+  locEnchantInstance,
   locHero,
   locMap,
   locPact,
@@ -70,7 +72,7 @@ export interface UIActions {
   onRerollShop: () => void;
   onMergeWeapon: (weaponUid: string) => void;
   onAutoMergeAll: () => void;
-  onEnchantWeapon: (weaponUid: string) => void;
+  onEnchantWeapon: (weaponUid: string, lockedEnchantId?: EnchantId) => void;
   onSellWeapon: (weaponUid: string) => void;
   onStartNextWave: () => void;
   onContinueEndless: () => void;
@@ -204,6 +206,8 @@ export class GameUI {
   private lastBannerText = '';
   private activeSubModal: 'none' | 'talents' | 'codex' | 'quests' = 'none';
   private activeQuestTab: 'bounties' | 'milestones' | 'achievements' = 'bounties';
+  private activeForgeWeaponUid: string | null = null;
+  private selectedLockEnchantId: EnchantId | null = null;
 
   constructor(root: HTMLElement, actions: UIActions) {
     this.root = root;
@@ -662,11 +666,12 @@ export class GameUI {
         }
         const def = locWeapon(getWeaponById(w.defId));
         const tm = TIER_META[w.tier];
-        const enc = w.enchant ? locEnchant(ENCHANTS[w.enchant]) : null;
+        const enc = w.enchant ? locEnchantInstance(w.enchant) : null;
+        const encTm = w.enchant ? TIER_META[w.enchant.tier] : null;
         return `
-          <div class="weapon-hud-slot" style="border-color:${tm.color};background:${tm.bg};box-shadow:0 0 10px ${tm.glow}" title="${def.name} (${getTierName(w.tier, tm.name)})${enc ? ` · [${enc.name}] ${enc.desc}` : ''}">
+          <div class="weapon-hud-slot" style="border-color:${tm.color};background:${tm.bg};box-shadow:0 0 10px ${tm.glow}" title="${def.name} (${getTierName(w.tier, tm.name)})${enc && encTm ? ` · [${getTierName(w.enchant!.tier, encTm.name)} ${enc.name}] ${enc.desc}` : ''}">
             <img class="art-img" src="${getSpriteDataUrl(def.spriteKey)}" alt="${def.name}" />
-            ${enc ? `<span class="enc-dot" style="background:${enc.color}"></span>` : ''}
+            ${enc && encTm ? `<span class="enc-dot" style="background:${encTm.color}"></span>` : ''}
             <span class="tier-dot" style="color:${tm.color}">T${w.tier}</span>
           </div>
         `;
@@ -1410,18 +1415,20 @@ export class GameUI {
         const partner = findMergePartner(state, w.uid);
         const sellVal = getWeaponSellValue(def, w.tier);
         const enchCost = getEnchantCost(w.tier);
-        const enc = w.enchant ? locEnchant(ENCHANTS[w.enchant]) : null;
+        const enc = w.enchant ? locEnchantInstance(w.enchant) : null;
+        const encTm = w.enchant ? TIER_META[w.enchant.tier] : null;
+        const encTierName = w.enchant && encTm ? getTierName(w.enchant.tier, encTm.name) : '';
         return `
           <div class="inv-slot" style="border-color:${tm.color};background:linear-gradient(180deg, ${tm.bg}, rgba(12,15,24,0.95));box-shadow:0 0 12px ${tm.glow}">
             <img class="art-img" src="${getSpriteDataUrl(def.spriteKey)}" alt="${def.name}" />
             <div>
               <div style="font-size:11.5px;font-weight:800;color:${tm.color}">${def.name}</div>
               <div style="font-size:10px;color:var(--muted)">T${w.tier} ${tName} · ${t('伤', 'DMG ')}${getWeaponTierDamage(def, w.tier, w.enchant)}</div>
-              ${enc ? `<div class="enchant-pill" style="color:${enc.color};border-color:${enc.color}66;" title="${enc.desc}">🔨 ${enc.name} · ${enc.desc}</div>` : ''}
+              ${enc && encTm ? `<div class="enchant-pill" style="color:${encTm.color};border-color:${encTm.color}88;" title="${encTierName} ${enc.name}: ${enc.desc}">${enc.icon} ${encTierName}·${enc.name}</div>` : ''}
             </div>
             <div class="inv-slot-btns">
               ${partner ? `<button class="btn btn-sm btn-gold" data-merge-wpn="${w.uid}" style="padding:3px 6px;font-size:10.5px;">⚡ ${t(`合成 T${w.tier + 1}`, `Merge T${w.tier + 1}`)}</button>` : ''}
-              <button class="btn btn-sm btn-soul" data-enchant-wpn="${w.uid}" ${state.gold < enchCost ? 'disabled' : ''} style="padding:3px 6px;font-size:10.5px;" title="${t('铁匠随机赋予锋锐/极速/广域/嗜血/致命附魔', 'Roll Sharp / Swift / Wide / Vampiric / Lethal enchant')}">🔨 ${enc ? t('重附魔', 'Re-Enc') : t('附魔', 'Enchant')} -${enchCost}</button>
+              <button class="btn btn-sm btn-soul" data-open-forge="${w.uid}" style="padding:3px 6px;font-size:10.5px;" title="${t('打开铁匠附魔炉：可随机附魔或高价锁定指定属性，品质随波次与幸运概率波动', 'Open Blacksmith Forge: Random or Premium Stat-Locked Enchant with wave-gated tier odds')}">🔨 ${enc ? t('重锻附魔', 'Forge') : t('铁匠附魔', 'Enchant')} (${enchCost}g+)</button>
               <button class="btn btn-sm btn-danger" data-sell-wpn="${w.uid}" ${state.weapons.length <= 1 ? 'disabled' : ''} style="padding:3px 6px;font-size:10.5px;">${t('出售', 'Sell')} +${sellVal}</button>
             </div>
           </div>
@@ -1538,15 +1545,152 @@ export class GameUI {
     this.root.querySelectorAll<HTMLElement>('[data-merge-wpn]').forEach((el) => {
       el.addEventListener('click', () => this.actions.onMergeWeapon(el.dataset.mergeWpn!));
     });
-    this.root.querySelectorAll<HTMLElement>('[data-enchant-wpn]').forEach((el) => {
-      el.addEventListener('click', () => this.actions.onEnchantWeapon(el.dataset.enchantWpn!));
+    this.root.querySelectorAll<HTMLElement>('[data-open-forge]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.activeForgeWeaponUid = el.dataset.openForge!;
+        this.selectedLockEnchantId = null;
+        this.renderShop(state);
+      });
     });
     this.root.querySelector('#btn-auto-merge-all')?.addEventListener('click', () => this.actions.onAutoMergeAll());
     this.root.querySelectorAll<HTMLElement>('[data-sell-wpn]').forEach((el) => {
-      el.addEventListener('click', () => this.actions.onSellWeapon(el.dataset.sellWpn!));
+      el.addEventListener('click', () => {
+        if (this.activeForgeWeaponUid === el.dataset.sellWpn) this.activeForgeWeaponUid = null;
+        this.actions.onSellWeapon(el.dataset.sellWpn!);
+      });
     });
     this.root.querySelector('#btn-reroll-shop')?.addEventListener('click', () => this.actions.onRerollShop());
-    this.root.querySelector('#btn-next-wave')?.addEventListener('click', () => this.actions.onStartNextWave());
+    this.root.querySelector('#btn-next-wave')?.addEventListener('click', () => {
+      this.activeForgeWeaponUid = null;
+      this.selectedLockEnchantId = null;
+      this.actions.onStartNextWave();
+    });
+
+    // If Blacksmith Enchant Forge modal is open for a weapon, render it cleanly on top!
+    if (this.activeForgeWeaponUid) {
+      const wpn = state.weapons.find((w) => w.uid === this.activeForgeWeaponUid);
+      if (wpn) {
+        this.mountBlacksmithForgeModal(state, wpn, toastMsg);
+      } else {
+        this.activeForgeWeaponUid = null;
+      }
+    }
+  }
+
+  private mountBlacksmithForgeModal(state: RunState, wpn: RunState['weapons'][number], toastMsg: string): void {
+    const eff = computeEffectiveStats(state);
+    const def = locWeapon(getWeaponById(wpn.defId));
+    const wTm = TIER_META[wpn.tier];
+    const randCost = getEnchantCost(wpn.tier);
+    const lockCost = getEnchantCost(wpn.tier, 'sharp');
+    const curEnc = wpn.enchant ? locEnchantInstance(wpn.enchant) : null;
+    const curEncTm = wpn.enchant ? TIER_META[wpn.enchant.tier] : null;
+    const curEncTierName = wpn.enchant && curEncTm ? getTierName(wpn.enchant.tier, curEncTm.name) : '';
+
+    const enchantCards = (Object.keys(ENCHANTS) as EnchantId[])
+      .map((id) => {
+        const eDef = locEnchant(ENCHANTS[id]);
+        const isLocked = this.selectedLockEnchantId === id;
+        const v1 = eDef.valuesByTier[1];
+        const v2 = eDef.valuesByTier[2];
+        const v3 = eDef.valuesByTier[3];
+        const v4 = eDef.valuesByTier[4];
+        return `
+          <div class="forge-enc-card ${isLocked ? 'locked' : ''}" data-lock-enc="${id}">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-weight:900;color:${eDef.color};font-size:13px;">${eDef.icon} ${eDef.name}</span>
+              <span class="forge-lock-pill">${isLocked ? `🔒 ${t('已锁定', 'Locked')}` : t('点击锁定', 'Lock')}</span>
+            </div>
+            <div class="card-desc" style="font-size:10.8px;">${eDef.descTemplate.replace('{v}', `${v1}~${v4}`)}</div>
+            <div class="forge-tier-scale">
+              <span style="color:${TIER_META[1].color}">T1:${v1}${eDef.unit}</span>
+              <span style="color:${TIER_META[2].color}">T2:${v2}${eDef.unit}</span>
+              <span style="color:${TIER_META[3].color}">T3:${v3}${eDef.unit}</span>
+              <span style="color:${TIER_META[4].color}">T4:${v4}${eDef.unit}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const lockedDef = this.selectedLockEnchantId ? locEnchant(ENCHANTS[this.selectedLockEnchantId]) : null;
+    const overlay = document.createElement('div');
+    overlay.id = 'forge-modal';
+    overlay.className = 'screen-overlay transparent-dim';
+    overlay.style.zIndex = '45';
+    overlay.innerHTML = `
+      <div class="modal-box" style="max-width:860px;border-color:#c875ff;">
+        <div class="modal-header" style="margin-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div class="offer-icon" style="border:2px solid ${wTm.color};background:${wTm.bg};width:54px;height:54px;">
+              <img class="art-img" src="${getSpriteDataUrl(def.spriteKey)}" style="width:46px;height:46px;" alt="${def.name}" />
+            </div>
+            <div>
+              <div class="modal-title" style="font-size:19px;color:#e5b3ff;">🔨 ${t('深渊铁匠附魔炉', 'Abyss Blacksmith Forge')} · <span style="color:${wTm.color}">${def.name} (T${wpn.tier})</span></div>
+              <div class="card-sub">
+                ${t('当前附魔：', 'Current Enchant: ')}
+                ${
+                  curEnc && curEncTm
+                    ? `<strong style="color:${curEncTm.color}">[${curEncTierName} · ${curEnc.icon}${curEnc.name}] ${curEnc.desc}</strong>`
+                    : `<span style="color:var(--muted)">${t('暂无附魔', 'None')}</span>`
+                }
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="gold-text" style="font-weight:900;font-size:16px;">🪙 ${state.gold}</span>
+            <button class="btn btn-sm" id="btn-close-forge">${t('返回商店', 'Back to Shop')}</button>
+          </div>
+        </div>
+
+        ${renderTierOddsBar(state.wave, eff.luck)}
+
+        <div class="card-sub" style="margin:8px 0 6px;">
+          ${t(
+            '附魔品质（普通/精良/史诗/传说）遵循当前波次与幸运概率；可低价随机锻造，或点击下方任意属性锁定后支付高额金币定向锻造！',
+            'Enchant quality (Common/Rare/Epic/Legendary) uses current wave & Luck odds. Forge randomly for cheap, or click any stat below to LOCK it at a premium price!'
+          )}
+        </div>
+
+        <div class="forge-grid">${enchantCards}</div>
+
+        <div class="shop-toast" style="text-align:center;color:#ffe478;font-weight:800;margin:8px 0;">${toastMsg}</div>
+
+        <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:6px;">
+          <button class="btn btn-gold" id="btn-forge-random" ${state.gold < randCost ? 'disabled' : ''}>
+            🎲 ${t('随机属性附魔', 'Random Enchant')} (-🪙${randCost})
+          </button>
+          <button class="btn btn-soul" id="btn-forge-locked" ${!lockedDef || state.gold < lockCost ? 'disabled' : ''}>
+            🔒 ${
+              lockedDef
+                ? t(`锁定【${lockedDef.icon}${lockedDef.name}】定向附魔`, `Locked [${lockedDef.icon}${lockedDef.name}] Forge`)
+                : t('请先在上方选择要锁定的属性', 'Select a Stat Above to Lock')
+            } (-🪙${lockCost})
+          </button>
+        </div>
+      </div>
+    `;
+    this.root.appendChild(overlay);
+
+    overlay.querySelectorAll<HTMLElement>('[data-lock-enc]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const id = el.dataset.lockEnc as EnchantId;
+        this.selectedLockEnchantId = this.selectedLockEnchantId === id ? null : id;
+        this.renderShop(state);
+      });
+    });
+    overlay.querySelector('#btn-forge-random')?.addEventListener('click', () => {
+      this.actions.onEnchantWeapon(wpn.uid);
+    });
+    overlay.querySelector('#btn-forge-locked')?.addEventListener('click', () => {
+      if (!this.selectedLockEnchantId) return;
+      this.actions.onEnchantWeapon(wpn.uid, this.selectedLockEnchantId);
+    });
+    overlay.querySelector('#btn-close-forge')?.addEventListener('click', () => {
+      this.activeForgeWeaponUid = null;
+      this.selectedLockEnchantId = null;
+      this.renderShop(state);
+    });
   }
 
   public renderPauseOverlay(show: boolean, state?: RunState | null): void {

@@ -14,6 +14,7 @@ import {
 import { getHeroById } from '../data/heroes';
 import { getMapById } from '../data/maps';
 import { getWeaponById, getWeaponTierCooldown, getWeaponTierDamage } from '../data/weapons';
+import { evaluateSynergies } from '../data/synergies';
 import { ENEMIES } from '../data/enemies';
 import {
   computeEffectiveStats,
@@ -29,7 +30,14 @@ import {
 import { sound } from './SoundEngine';
 import { locDifficulty, locEnemy, locHero, locMap, t } from './i18n';
 
-export type WaveEventId = 'none' | 'bounty' | 'mana_storm' | 'twin_shrines' | 'volatile_arena';
+export type WaveEventId =
+  | 'none'
+  | 'bounty'
+  | 'mana_storm'
+  | 'twin_shrines'
+  | 'volatile_arena'
+  | 'blood_moon'
+  | 'mana_drought';
 
 export interface RadarBlip {
   x: number;
@@ -436,6 +444,12 @@ export class ArenaScene extends Phaser.Scene {
   private dodgeCooldownLeft = 0;
   private skillCooldownLeft = 0;
   private ultCooldownLeft = 0;
+  private perfectDodgeWindow = 0;
+  private perfectDodgeBuffTimer = 0;
+  private critMpCooldown = 0;
+  private arcaneEnchantMpCd = 0;
+  private meleeSwingCounter = 0;
+  private activeSynergyCounts: Record<string, number> = {};
   private paladinSwordsTimer = 0;
   private paladinSwordSprites: Phaser.GameObjects.Image[] = [];
   private paladinSwordHitMap = new Map<number, number>();
@@ -837,6 +851,15 @@ export class ArenaScene extends Phaser.Scene {
     this.dodgeCooldownLeft = 0;
     this.skillCooldownLeft = 0;
     this.ultCooldownLeft = 0;
+    this.perfectDodgeWindow = 0;
+    this.perfectDodgeBuffTimer = 0;
+    this.critMpCooldown = 0;
+    this.arcaneEnchantMpCd = 0;
+    this.meleeSwingCounter = 0;
+    this.activeSynergyCounts = {};
+    for (const s of evaluateSynergies(state.weapons)) {
+      this.activeSynergyCounts[s.def.id] = s.count;
+    }
     this.regenAccum = 0;
     this.playerSlowTimer = 0;
     this.combo = 0;
@@ -850,7 +873,7 @@ export class ArenaScene extends Phaser.Scene {
       const missingHp = Math.max(0, this.effStats.maxHp - state.hp);
       state.hp = Math.min(this.effStats.maxHp, state.hp + Math.round(missingHp * 0.35));
       const missingMp = Math.max(0, this.effStats.maxMp - state.mp);
-      state.mp = Math.min(this.effStats.maxMp, state.mp + Math.round(missingMp * 0.65));
+      state.mp = Math.min(this.effStats.maxMp, state.mp + Math.round(missingMp * 0.35));
       if (getHeroById(state.heroId).specialTrait === 'seraph_shield') {
         state.shield = Math.max(state.shield, Math.round(this.effStats.maxHp * 0.18));
       } else {
@@ -907,9 +930,13 @@ export class ArenaScene extends Phaser.Scene {
       : 0;
 
     this.waveEvent = 'none';
-    if (!isBossWave && state.wave >= 2 && state.wave % 2 === 0) {
-      const events: WaveEventId[] = ['bounty', 'mana_storm', 'twin_shrines', 'volatile_arena'];
-      this.waveEvent = events[(state.wave / 2 + map.difficulty) % events.length];
+    if (!isBossWave && state.wave >= 2) {
+      if (state.wave % 2 === 0) {
+        const events: WaveEventId[] = ['bounty', 'mana_storm', 'twin_shrines', 'volatile_arena'];
+        this.waveEvent = events[(state.wave / 2 + map.difficulty) % events.length];
+      } else if (state.wave >= 3 && state.wave % 2 === 1) {
+        this.waveEvent = (state.wave + map.difficulty) % 4 === 1 ? 'blood_moon' : 'mana_drought';
+      }
     }
 
     this.goblinsSpawnedCount = 0;
@@ -930,9 +957,11 @@ export class ArenaScene extends Phaser.Scene {
     const eventBannerMap: Record<WaveEventId, string> = {
       none: '',
       bounty: t('💰 特殊波次：黄金赏金潮（金币掉落+50% · 双倍宝藏哥布林）！', '💰 Event Wave: Golden Bounty (+50% Gold · 2x Goblins)!'),
-      mana_storm: t('⚡ 特殊波次：秘能涌动潮（回蓝激增 · 技能冷却加快25%）！', '⚡ Event Wave: Mana Storm (High MP Regen · 25% faster CDs)!'),
+      mana_storm: t('⚡ 特殊波次：秘能涌动潮（回蓝加速 · 技能冷却加快12%）！', '⚡ Event Wave: Mana Storm (Bonus MP Regen · 12% faster CDs)!'),
       twin_shrines: t('⛩️ 特殊波次：双重祭坛赐福（双祭坛同时降临战场）！', '⛩️ Event Wave: Twin Shrines (2 Shrines spawn at once)!'),
-      volatile_arena: t('💥 特殊波次：爆裂战场潮（海量元素爆裂桶高频刷新）！', '💥 Event Wave: Volatile Arena (Extra blast barrels)!')
+      volatile_arena: t('💥 特殊波次：爆裂战场潮（海量元素爆裂桶高频刷新）！', '💥 Event Wave: Volatile Arena (Extra blast barrels)!'),
+      blood_moon: t('🩸 险境词缀：血月狂潮（敌速+14% 敌伤+15% · 金币+60% 暴伤+35%）！', '🩸 Mutator: Blood Moon (Foes +14% Spd/+15% DMG · +60% Gold & +35% Crit DMG)!'),
+      mana_drought: t('🌑 险境词缀：秘法枯竭（自然回蓝-40% · 武器伤+25% · 极限闪避回+24MP）！', '🌑 Mutator: Mana Drought (-40% MP Regen · +25% Weapon DMG · Perfect Dodge +24 MP)!')
     };
 
     const localizedMap = locMap(map);
@@ -1301,11 +1330,28 @@ export class ArenaScene extends Phaser.Scene {
     const map = this.mapDef!;
     const hero = getHeroById(state.heroId);
 
-    const cdTick = this.waveEvent === 'mana_storm' ? dt * 1.25 : dt;
+    const cdTick = this.waveEvent === 'mana_storm' ? dt * 1.12 : dt;
+    const isSkillActive = this.shadowDanceTimer > 0 || this.zones.some((z) => z.alive && z.kind === 'player_sanctuary');
+    const isUltActive =
+      this.paladinSwordsTimer > 0 ||
+      this.rangerVolleyTimer > 0 ||
+      this.bloodMoonTimer > 0 ||
+      this.undyingTimer > 0 ||
+      this.turretOverdriveTimer > 0;
+
     if (this.playerInvuln > 0) this.playerInvuln -= dt;
+    if (this.perfectDodgeWindow > 0) this.perfectDodgeWindow = Math.max(0, this.perfectDodgeWindow - dt);
+    if (this.perfectDodgeBuffTimer > 0) this.perfectDodgeBuffTimer = Math.max(0, this.perfectDodgeBuffTimer - dt);
+    if (this.critMpCooldown > 0) this.critMpCooldown = Math.max(0, this.critMpCooldown - dt);
+    if (this.arcaneEnchantMpCd > 0) this.arcaneEnchantMpCd = Math.max(0, this.arcaneEnchantMpCd - dt);
     if (this.dodgeCooldownLeft > 0) this.dodgeCooldownLeft = Math.max(0, this.dodgeCooldownLeft - dt);
-    if (this.skillCooldownLeft > 0) this.skillCooldownLeft = Math.max(0, this.skillCooldownLeft - cdTick);
-    if (this.ultCooldownLeft > 0) this.ultCooldownLeft = Math.max(0, this.ultCooldownLeft - cdTick);
+    // Cooldowns pause while active buff/channel is running — prevents infinite uptime!
+    if (this.skillCooldownLeft > 0 && !isSkillActive) {
+      this.skillCooldownLeft = Math.max(0, this.skillCooldownLeft - cdTick);
+    }
+    if (this.ultCooldownLeft > 0 && !isUltActive) {
+      this.ultCooldownLeft = Math.max(0, this.ultCooldownLeft - cdTick);
+    }
     if (this.playerSlowTimer > 0) this.playerSlowTimer -= dt;
     if (this.lifestealCooldown > 0) this.lifestealCooldown -= dt;
     if (this.shrineFrenzyTimer > 0) this.shrineFrenzyTimer = Math.max(0, this.shrineFrenzyTimer - dt);
@@ -1323,7 +1369,8 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    const effMpRegen = stats.mpRegen + (this.waveEvent === 'mana_storm' ? 4 : 0);
+    const baseMpRegen = stats.mpRegen * (this.waveEvent === 'mana_drought' ? 0.6 : 1);
+    const effMpRegen = baseMpRegen + (this.waveEvent === 'mana_storm' ? 1.8 : 0);
     if (state.mp < stats.maxMp) {
       state.mp = Math.min(stats.maxMp, state.mp + effMpRegen * dt);
     }
@@ -1360,6 +1407,7 @@ export class ArenaScene extends Phaser.Scene {
       if (this.combo >= 15) speed *= 1.09;
       if (this.shrineFrenzyTimer > 0) speed *= 1.18;
       if (this.windBoostTimer > 0) speed *= 1.32;
+      if (this.perfectDodgeBuffTimer > 0) speed *= 1.22;
       if (this.undyingTimer > 0) speed *= 1.3;
       if (this.playerSlowTimer > 0) speed *= 0.65;
       if (this.shadowDanceTimer > 0) speed *= 1.72;
@@ -1441,11 +1489,15 @@ export class ArenaScene extends Phaser.Scene {
       this.playerAuraGfx.lineStyle(2.2, 0x66f3ff, 0.65);
       this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 32 + Math.cos(this.time.now / 75) * 3);
     }
+    if (this.perfectDodgeBuffTimer > 0) {
+      this.playerAuraGfx.lineStyle(2.8, 0xffe46b, 0.85);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 40 + Math.sin(this.time.now / 60) * 3);
+    }
   }
 
   private getDodgeCooldownMax(): number {
-    const cdr = this.effStats ? Math.min(55, Math.max(0, this.effStats.cooldownReduction)) : 0;
-    return Number(Math.max(2.2, 3.6 * (1 - cdr * 0.006)).toFixed(2));
+    const cdr = this.effStats ? Math.min(38, Math.max(0, this.effStats.cooldownReduction)) : 0;
+    return Number(Math.max(2.6, 3.8 * (1 - cdr * 0.006)).toFixed(2));
   }
 
   private tryDodgeRoll(): void {
@@ -1453,8 +1505,9 @@ export class ArenaScene extends Phaser.Scene {
     if (this.dodgeCooldownLeft > 0) return;
 
     this.dodgeCooldownLeft = this.getDodgeCooldownMax();
-    this.playerDashTimer = 0.21;
-    this.playerInvuln = Math.max(this.playerInvuln, 0.38);
+    this.playerDashTimer = 0.22;
+    this.perfectDodgeWindow = 0.27;
+    this.playerInvuln = Math.max(this.playerInvuln, 0.36);
 
     let dx = 0;
     let dy = 0;
@@ -1645,11 +1698,19 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     state.mp -= hero.skillManaCost;
-    const cdrMult = Math.max(0.35, 1 - stats.cooldownReduction / 100);
+    const cdrMult = Math.max(0.62, 1 - stats.cooldownReduction / 100);
     this.skillCooldownLeft = Number((hero.skillCooldown * cdrMult).toFixed(2));
     sound.skill();
 
     this.triggerManaSurgeRelic(hero.skillManaCost);
+    // Magic (4+) Synergy Proc: Casting Skill unleashes a free 3-bounce Chain Lightning!
+    if ((this.activeSynergyCounts.magic ?? 0) >= 4) {
+      const target = this.findNearestEnemy(this.playerX, this.playerY, 390);
+      if (target) {
+        const procDmg = Math.round((28 + stats.magicDamage * 2.2) * (1 + stats.damagePct / 100));
+        this.castChainLightning(this.playerX, this.playerY, target, procDmg, true, 3, 0xc270ff, 'skill');
+      }
+    }
     const totalDmgMult = 1 + (stats.damagePct + rage.dmgPct) / 100;
 
     if (hero.specialTrait === 'paladin_thorns') {
@@ -1819,7 +1880,7 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     state.mp -= hero.ultManaCost;
-    const cdrMult = Math.max(0.35, 1 - stats.cooldownReduction / 100);
+    const cdrMult = Math.max(0.62, 1 - stats.cooldownReduction / 100);
     this.ultCooldownLeft = Number((hero.ultCooldown * cdrMult).toFixed(2));
     sound.ultimate();
     this.cameras.main.shake(220, 0.011);
@@ -2118,7 +2179,10 @@ export class ArenaScene extends Phaser.Scene {
       const anchorX = this.playerX + Math.cos(orbitAngle) * orbitRadius;
       const anchorY = this.playerY + Math.sin(orbitAngle) * (orbitRadius * 0.84) + hoverBob;
 
-      const enchRange = w.instance.enchant ? ENCHANTS[w.instance.enchant].rangeMult ?? 1 : 1;
+      const enchRange =
+        w.instance.enchant && w.instance.enchant.id === 'wide'
+          ? 1 + ENCHANTS.wide.valuesByTier[w.instance.enchant.tier] / 100
+          : 1;
       const effRange = w.def.range * baseRangeMult * enchRange;
       let aimAngle = orbitAngle;
       let targetEnemy: EnemyEntity | null = null;
@@ -2157,7 +2221,7 @@ export class ArenaScene extends Phaser.Scene {
 
       if (w.instance.tier >= 3 || w.instance.enchant) {
         const tierCol = w.instance.enchant
-          ? Phaser.Display.Color.HexStringToColor(ENCHANTS[w.instance.enchant].color).color
+          ? Phaser.Display.Color.HexStringToColor(ENCHANTS[w.instance.enchant.id].color).color
           : Phaser.Display.Color.HexStringToColor(TIER_META[w.instance.tier].color).color;
         this.fxGfx.fillStyle(tierCol, 0.16);
         this.fxGfx.fillCircle(wx, wy, 15);
@@ -2171,7 +2235,8 @@ export class ArenaScene extends Phaser.Scene {
 
       if (shouldFire) {
         const baseCd = getWeaponTierCooldown(w.def, w.instance.tier, w.instance.enchant);
-        w.cooldown = Math.max(0.11, baseCd / atkSpeedMult);
+        const perfectSpdMult = this.perfectDodgeBuffTimer > 0 ? 1.2 : 1;
+        w.cooldown = Math.max(0.11, baseCd / (atkSpeedMult * perfectSpdMult));
         w.recoil = 1;
         this.fireWeapon(w, anchorX, anchorY, aimAngle, targetEnemy, effRange);
       }
@@ -2190,12 +2255,23 @@ export class ArenaScene extends Phaser.Scene {
         : stats.magicDamage;
 
     const comboBonus = this.combo >= 40 ? 15 : 0;
-    const raw = (base + catBonus) * (1 + (stats.damagePct + comboBonus + rage.dmgPct) / 100);
+    const droughtDmgBonus = this.waveEvent === 'mana_drought' ? 25 : 0;
+    const raw = (base + catBonus) * (1 + (stats.damagePct + comboBonus + rage.dmgPct + droughtDmgBonus) / 100);
     const bloodMoonCrit = this.bloodMoonTimer > 0 ? 38 : 0;
-    const enchCrit = w.instance.enchant ? ENCHANTS[w.instance.enchant].critBonus ?? 0 : 0;
-    const critChance = Math.min(98, stats.critChance + w.def.critBonus + bloodMoonCrit + enchCrit);
+    const perfectCrit = this.perfectDodgeBuffTimer > 0 ? 25 : 0;
+    const enchCrit =
+      w.instance.enchant && w.instance.enchant.id === 'lethal'
+        ? ENCHANTS.lethal.valuesByTier[w.instance.enchant.tier]
+        : 0;
+    const critChance = Math.min(98, stats.critChance + w.def.critBonus + bloodMoonCrit + perfectCrit + enchCrit);
     const crit = Math.random() * 100 < critChance;
-    const finalDmg = Math.max(1, Math.round(raw * (crit ? stats.critDamage / 100 : 1)));
+    const waveCritDmgBonus = this.waveEvent === 'blood_moon' ? 35 : 0;
+    const arcaneCritDmgBonus =
+      w.instance.enchant && w.instance.enchant.id === 'arcane'
+        ? ENCHANTS.sharp.valuesByTier[w.instance.enchant.tier]
+        : 0;
+    const effCritDmg = stats.critDamage + waveCritDmgBonus + arcaneCritDmgBonus;
+    const finalDmg = Math.max(1, Math.round(raw * (crit ? effCritDmg / 100 : 1)));
     return { damage: finalDmg, crit };
   }
 
@@ -2214,6 +2290,22 @@ export class ArenaScene extends Phaser.Scene {
     const src = w.def.id;
 
     if (w.def.category === 'melee') {
+      // Melee (4+) Synergy Proc: Every 5th melee swing unleashes a golden shockwave slam!
+      if ((this.activeSynergyCounts.melee ?? 0) >= 4) {
+        this.meleeSwingCounter += 1;
+        if (this.meleeSwingCounter >= 5) {
+          this.meleeSwingCounter = 0;
+          const shockRad = 128 * (1 + stats.rangePct / 100);
+          const shockDmg = Math.round(damage * 0.52);
+          this.spawnRingEffect(this.playerX, this.playerY, shockRad, 0xffd54a, 0.24);
+          for (const e of [...this.enemies]) {
+            if (!e.alive) continue;
+            if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= shockRad + e.def.radius) {
+              this.damageEnemy(e, shockDmg, false, 190, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, src);
+            }
+          }
+        }
+      }
       if (w.def.behavior === 'spin' || w.def.behavior === 'shield_bash') {
         this.damageInteractablesInRadius(this.playerX, this.playerY, effRange, damage);
       } else if (w.def.behavior === 'hammer') {
@@ -4005,6 +4097,22 @@ export class ArenaScene extends Phaser.Scene {
       if (slayerStacks > 0) dmg = Math.round(dmg * (1 + 0.45 * slayerStacks));
     }
 
+    // Check Executioner & Arcane weapon enchants for the matching weapon source
+    const matchingWpn = this.runState.weapons.find((w) => w.defId === sourceKey && w.enchant);
+    if (matchingWpn?.enchant) {
+      if (
+        matchingWpn.enchant.id === 'executioner' &&
+        (e.def.role === 'elite' || e.def.role === 'boss' || e.hp / e.maxHp <= 0.35)
+      ) {
+        const bonus = ENCHANTS.executioner.valuesByTier[matchingWpn.enchant.tier];
+        dmg = Math.round(dmg * (1 + bonus / 100));
+      } else if (matchingWpn.enchant.id === 'arcane' && !isDot && this.arcaneEnchantMpCd <= 0) {
+        this.arcaneEnchantMpCd = 0.48;
+        const mpRef = ENCHANTS.arcane.valuesByTier[matchingWpn.enchant.tier];
+        this.runState.mp = Math.min(this.effStats.maxMp, this.runState.mp + mpRef);
+      }
+    }
+
     const executeStacks = hasRelicSpecial(this.runState, 'execute_low_hp');
     let executed = false;
     if (!isDot && executeStacks > 0 && e.def.role !== 'boss' && e.hp / e.maxHp <= 0.2) {
@@ -4022,10 +4130,37 @@ export class ArenaScene extends Phaser.Scene {
       if (e.sprite.active) e.sprite.setTintFill(0xffffff);
       sound.hit(crit);
 
-      if (crit) {
+      if (crit && this.critMpCooldown <= 0) {
+        this.critMpCooldown = 0.45;
         const hero = getHeroById(this.runState.heroId);
-        const mpGain = hero.specialTrait === 'assassin_crit' ? 3 : 1.5;
+        const mpGain = hero.specialTrait === 'assassin_crit' ? 1.8 : 0.6;
         this.runState.mp = Math.min(this.effStats.maxMp, this.runState.mp + mpGain);
+      }
+
+      // Ranged (4+) Synergy Proc: Crits ricochet a bonus emerald splinter arrow!
+      if (crit && this.reactionDepth < 1 && (this.activeSynergyCounts.ranged ?? 0) >= 4 && Math.random() < 0.38) {
+        const other = this.enemies.find(
+          (o) => o.alive && o.id !== e.id && Phaser.Math.Distance.Between(e.x, e.y, o.x, o.y) <= 270
+        );
+        if (other) {
+          this.reactionDepth += 1;
+          const ang = Math.atan2(other.y - e.y, other.x - e.x);
+          this.spawnPlayerProjectile({
+            sourceKey,
+            x: e.x,
+            y: e.y,
+            angle: ang,
+            speed: 740,
+            radius: 4.5,
+            damage: Math.max(5, Math.round(dmg * 0.48)),
+            crit: false,
+            knockback: 40,
+            pierce: 1,
+            life: 0.42,
+            color: 0x52e890
+          });
+          this.reactionDepth -= 1;
+        }
       }
 
       const kbResist = e.def.role === 'boss' ? 0.07 : e.def.role === 'elite' ? 0.2 : e.def.role === 'tank' ? 0.4 : 1.0;
@@ -4122,7 +4257,12 @@ export class ArenaScene extends Phaser.Scene {
       }
       this.spawnPickup('heart', x, y, 18);
     } else {
-      let goldVal = this.waveEvent === 'bounty' ? Math.ceil(def.goldValue * 1.5) : def.goldValue;
+      let goldVal =
+        this.waveEvent === 'blood_moon'
+          ? Math.ceil(def.goldValue * 1.6)
+          : this.waveEvent === 'bounty'
+          ? Math.ceil(def.goldValue * 1.5)
+          : def.goldValue;
       // Drain Brotato-style Scavenger Bag bonus gold!
       if (this.runState.bankedScavengerGold > 0) {
         const take = Math.min(this.runState.bankedScavengerGold, Math.max(2, goldVal));
@@ -4134,9 +4274,9 @@ export class ArenaScene extends Phaser.Scene {
       this.spawnPickup('xp', x + (Math.random() - 0.5) * 14, y + (Math.random() - 0.5) * 14, def.xpValue);
       this.spawnPickup('gold', x + (Math.random() - 0.5) * 18, y + (Math.random() - 0.5) * 18, goldVal);
 
-      const manaDropChance = this.waveEvent === 'mana_storm' ? 0.38 : 0.18;
+      const manaDropChance = this.waveEvent === 'mana_storm' ? 0.22 : this.waveEvent === 'mana_drought' ? 0.06 : 0.1;
       if (Math.random() < manaDropChance || def.role === 'elite') {
-        this.spawnPickup('mana', x + (Math.random() - 0.5) * 22, y + (Math.random() - 0.5) * 22, 16);
+        this.spawnPickup('mana', x + (Math.random() - 0.5) * 22, y + (Math.random() - 0.5) * 22, 10);
       }
       if (Math.random() < 0.035) {
         this.spawnPickup('heart', x, y, 12);
@@ -4161,7 +4301,29 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private damagePlayer(rawDmg: number, sourceX: number, sourceY: number): void {
-    if (!this.active || !this.runState || !this.effStats || this.playerInvuln > 0) return;
+    if (!this.active || !this.runState || !this.effStats) return;
+
+    // PERFECT DODGE Counter! Dodging through an attack during the 0.27s window refunds MP & boosts Crit/Speed!
+    if (this.perfectDodgeWindow > 0) {
+      this.perfectDodgeWindow = 0;
+      this.perfectDodgeBuffTimer = 2.4;
+      const mpRefund = this.waveEvent === 'mana_drought' ? 24 : 14;
+      this.runState.mp = Math.min(this.effStats.maxMp, this.runState.mp + mpRefund);
+      this.playerInvuln = Math.max(this.playerInvuln, 0.45);
+      sound.shrine();
+      this.spawnRingEffect(this.playerX, this.playerY, 96, 0xffe46b, 0.32);
+      this.spawnFloatingText(
+        this.playerX,
+        this.playerY - 36,
+        t(`⚡ 极限闪避! +${mpRefund} MP`, `⚡ PERFECT DODGE! +${mpRefund} MP`),
+        '#ffe46b',
+        16,
+        true
+      );
+      return;
+    }
+
+    if (this.playerInvuln > 0) return;
 
     if (Math.random() * 100 < this.effStats.dodge) {
       this.playerInvuln = 0.25;
@@ -4169,10 +4331,11 @@ export class ArenaScene extends Phaser.Scene {
       return;
     }
 
+    const bloodMoonDmgMult = this.waveEvent === 'blood_moon' ? 1.15 : 1;
     const armor = this.effStats.armor;
     let mult = armor >= 0 ? 100 / (100 + armor * 8) : 1 + Math.abs(armor) * 0.08;
     if (this.paladinSwordsTimer > 0) mult *= 0.7;
-    let dmg = Math.max(1, Math.round(rawDmg * mult));
+    let dmg = Math.max(1, Math.round(rawDmg * bloodMoonDmgMult * mult));
 
     // Absorb with Seraph Shield first!
     if (this.runState.shield > 0) {
@@ -5182,7 +5345,7 @@ export class ArenaScene extends Phaser.Scene {
     if (!this.runState || !this.effStats || !this.diffDef || !this.mapDef) return;
     const hero = locHero(getHeroById(this.runState.heroId));
     const diff = locDifficulty(this.diffDef);
-    const cdrMult = Math.max(0.35, 1 - this.effStats.cooldownReduction / 100);
+    const cdrMult = Math.max(0.62, 1 - this.effStats.cooldownReduction / 100);
     const bossOrElite =
       this.enemies.find((e) => e.alive && e.def.role === 'boss') ??
       this.enemies.find((e) => e.alive && e.def.role === 'elite') ??
@@ -5201,7 +5364,9 @@ export class ArenaScene extends Phaser.Scene {
       bounty: t('💰 黄金赏金潮', '💰 Golden Bounty'),
       mana_storm: t('⚡ 秘能涌动潮', '⚡ Mana Storm'),
       twin_shrines: t('⛩️ 双重祭坛', '⛩️ Twin Shrines'),
-      volatile_arena: t('💥 爆裂战场潮', '💥 Volatile Arena')
+      volatile_arena: t('💥 爆裂战场潮', '💥 Volatile Arena'),
+      blood_moon: t('🩸 血月狂潮 (敌强化·高掉金)', '🩸 Blood Moon (Harder·+60% Gold)'),
+      mana_drought: t('🌑 秘法枯竭 (回蓝-40%·伤+25%)', '🌑 Mana Drought (-40% MP·+25% DMG)')
     };
 
     const blips: RadarBlip[] = [];
@@ -5237,7 +5402,8 @@ export class ArenaScene extends Phaser.Scene {
       blips.push({ x: e.x, y: e.y, kind });
     }
 
-    const effMpRegen = Number((this.effStats.mpRegen + (this.waveEvent === 'mana_storm' ? 4 : 0)).toFixed(1));
+    const baseMpRegen = this.effStats.mpRegen * (this.waveEvent === 'mana_drought' ? 0.6 : 1);
+    const effMpRegen = Number((baseMpRegen + (this.waveEvent === 'mana_storm' ? 1.8 : 0)).toFixed(1));
     const isBoss = this.isCurrentWaveBoss(this.runState);
 
     this.callbacks?.onHudUpdate({

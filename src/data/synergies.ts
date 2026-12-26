@@ -9,7 +9,7 @@ export const SYNERGIES: SynergyDef[] = [
     color: '#f5b841',
     bonuses: [
       { threshold: 2, label: '生命+16 · 护甲+3', statMods: { maxHp: 16, armor: 3 } },
-      { threshold: 4, label: '生命+36 · 护甲+7 · 范围+15%', statMods: { maxHp: 36, armor: 7, rangePct: 15 } },
+      { threshold: 4, label: '生命+36 · 护甲+7 · 每5击震荡波', statMods: { maxHp: 36, armor: 7, rangePct: 15 } },
       { threshold: 6, label: '生命+68 · 护甲+13 · 近伤+14', statMods: { maxHp: 68, armor: 13, meleeDamage: 14 } }
     ]
   },
@@ -20,7 +20,7 @@ export const SYNERGIES: SynergyDef[] = [
     color: '#52e890',
     bonuses: [
       { threshold: 2, label: '攻速+12% · 暴击+5%', statMods: { attackSpeedPct: 12, critChance: 5 } },
-      { threshold: 4, label: '攻速+25% · 暴击+12% · 远伤+7', statMods: { attackSpeedPct: 25, critChance: 12, rangedDamage: 7 } },
+      { threshold: 4, label: '攻速+25% · 暴击弹射穿甲箭', statMods: { attackSpeedPct: 25, critChance: 12, rangedDamage: 7 } },
       { threshold: 6, label: '攻速+45% · 暴击+22% · 移速+28', statMods: { attackSpeedPct: 45, critChance: 22, moveSpeed: 28 } }
     ]
   },
@@ -30,9 +30,9 @@ export const SYNERGIES: SynergyDef[] = [
     icon: '🔮',
     color: '#c270ff',
     bonuses: [
-      { threshold: 2, label: '法力+25 · 回蓝+1.8/秒', statMods: { maxMp: 25, mpRegen: 1.8 } },
-      { threshold: 4, label: '法力+55 · 回蓝+4.2/秒 · 法伤+9', statMods: { maxMp: 55, mpRegen: 4.2, magicDamage: 9 } },
-      { threshold: 6, label: '法力+95 · 回蓝+8/秒 · 冷却-18%', statMods: { maxMp: 95, mpRegen: 8, cooldownReduction: 18 } }
+      { threshold: 2, label: '法力+14 · 回蓝+0.7/秒', statMods: { maxMp: 14, mpRegen: 0.7 } },
+      { threshold: 4, label: '法力+30 · 放技触发3连闪电', statMods: { maxMp: 30, mpRegen: 1.5, magicDamage: 9 } },
+      { threshold: 6, label: '法力+52 · 回蓝+2.8/秒 · 冷却-10%', statMods: { maxMp: 52, mpRegen: 2.8, cooldownReduction: 10 } }
     ]
   },
   {
