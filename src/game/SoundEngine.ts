@@ -1,14 +1,19 @@
 class SoundEngine {
   private ctx: AudioContext | null = null;
   public muted = false;
+  private adMuted = false;
   public masterVolume = 0.8;
   public sfxVolume = 1.0;
+
+  public setAdMute(flag: boolean): void {
+    this.adMuted = flag;
+  }
   private lastPlayTime: Record<string, number> = {};
   private activeVoices = 0;
   private readonly maxVoices = 16;
 
   private ensureContext(): AudioContext | null {
-    if (this.muted) return null;
+    if (this.muted || this.adMuted) return null;
     try {
       if (!this.ctx) {
         const AudioCtx =
@@ -44,7 +49,7 @@ class SoundEngine {
     delay = 0
   ): void {
     const effVol = volume * this.masterVolume * this.sfxVolume;
-    if (this.muted || effVol <= 0.001 || this.activeVoices >= this.maxVoices) return;
+    if (this.muted || this.adMuted || effVol <= 0.001 || this.activeVoices >= this.maxVoices) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 

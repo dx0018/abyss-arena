@@ -25,6 +25,7 @@ import {
   enchantOwnedWeapon,
   generateAbyssPacts,
   generateShopOffers,
+  getReviveCosts,
   mergeOwnedWeapon,
   openFreeChestReward,
   rerollShop,
@@ -33,15 +34,23 @@ import {
 } from './game/RunStateManager';
 import {
   evaluateRunQuestsAndSave,
+  grantSoulShards,
   loadMetaSave,
   resetAllTalents,
-  upgradeTalent
+  spendSoulShards,
+  upgradeTalent,
+  upgradeTalentFreeByAd
 } from './game/MetaProgression';
 import { ArenaScene } from './game/ArenaScene';
 import { GameUI } from './ui/GameUI';
 import { sound } from './game/SoundEngine';
 import { getSettings, updateSettings } from './game/SettingsManager';
-import { getLang, getTierName, locDifficulty, locEnchantInstance, locHero, locMap, setLang, t, toggleLang } from './game/i18n';
+import { adManager } from './game/AdManager';
+import { MONETIZATION_RULES } from './game/AdConfig';
+import { getWeaponById } from './data/weapons';
+import { getRelicById } from './data/relics';
+import { META_TALENTS } from './data/talents';
+import { getLang, getTierName, locDifficulty, locEnchantInstance, locHero, locMap, locRelic, locTalent, locWeapon, setLang, t, toggleLang } from './game/i18n';
 
 class GameApp {
   private game: Phaser.Game;
@@ -50,7 +59,7 @@ class GameApp {
   private metaSave: MetaSaveData;
 
   private runState: RunState | null = null;
-  private screenMode: 'home' | 'menu' | 'combat' | 'wavereport' | 'chest' | 'pact' | 'levelup' | 'shop' | 'gameover' = 'home';
+  private screenMode: 'home' | 'menu' | 'combat' | 'revive' | 'wavereport' | 'chest' | 'pact' | 'levelup' | 'shop' | 'gameover' = 'home';
   private waveReportPending = false;
   private lastChestReward: { relicId: string; bonusGold: number } | null = null;
   private currentPacts: AbyssPactOption[] = [];
@@ -61,6 +70,7 @@ class GameApp {
 
   constructor() {
     setLang(getLang());
+    adManager.init();
     this.metaSave = loadMetaSave();
     this.scene = new ArenaScene();
     const uiRoot = document.getElementById('ui-root')!;
@@ -70,7 +80,13 @@ class GameApp {
       onGoHome: () => this.returnToHome(),
       onStartRun: (heroId, mapId, diffId, runMode) => this.startNewRun(heroId, mapId, diffId, runMode),
       onUpgradeTalent: (talentId) => this.handleUpgradeTalent(talentId),
+      onAdUpgradeTalent: (talentId) => void this.handleAdUpgradeTalent(talentId),
+      onAdGrantTalentShards: () => void this.handleAdGrantTalentShards(),
       onResetTalents: () => this.handleResetTalents(),
+      onReviveWithGold: () => this.handleReviveWithGold(),
+      onReviveWithShards: () => this.handleReviveWithShards(),
+      onReviveWithAd: () => void this.handleReviveWithAd(),
+      onGiveUpRevive: () => this.handleGiveUpRevive(),
       onDismissWaveReport: () => this.handleDismissWaveReport(),
       onSelectPact: (pact) => this.handleSelectPact(pact),
       onSkipPact: () => this.handleSkipPact(),
@@ -78,11 +94,15 @@ class GameApp {
       onRerollUpgrades: () => this.handleRerollUpgrades(),
       onCloseChest: () => this.proceedPostWaveFlow(),
       onBuyOffer: (uid) => this.handleBuyOffer(uid),
+      onAdClaimOffer: (uid) => void this.handleAdClaimOffer(uid),
+      onAdShopGold: () => void this.handleAdShopGold(),
       onToggleLockOffer: (uid) => this.handleToggleLock(uid),
       onRerollShop: () => this.handleRerollShop(),
+      onAdRerollShop: () => void this.handleAdRerollShop(),
       onMergeWeapon: (uid) => this.handleMergeWeapon(uid),
       onAutoMergeAll: () => this.handleAutoMergeAll(),
       onEnchantWeapon: (uid, lockedId) => this.handleEnchantWeapon(uid, lockedId),
+      onAdEnchantWeapon: (uid) => void this.handleAdEnchantWeapon(uid),
       onSellWeapon: (uid) => this.handleSellWeapon(uid),
       onStartNextWave: () => this.startNextWave(),
       onContinueEndless: () => this.handleContinueEndless(),
@@ -126,7 +146,12 @@ class GameApp {
         }
       },
       onPlayerDefeated: () => {
-        this.showEndScreen(false);
+        if (this.runState && this.runState.revivesUsed < MONETIZATION_RULES.MAX_REVIVES_PER_RUN) {
+          this.screenMode = 'revive';
+          this.ui.renderReviveModal(this.runState, this.metaSave);
+        } else {
+          this.showEndScreen(false);
+        }
       },
       onPauseRequested: () => {
         this.handleTogglePause();
@@ -153,18 +178,136 @@ class GameApp {
   private handleUpgradeTalent(talentId: string): void {
     if (upgradeTalent(this.metaSave, talentId)) {
       sound.merge();
-      if (this.screenMode === 'home') this.ui.renderHome(this.metaSave);
-      else this.ui.renderMenu(this.metaSave);
+      this.refreshCurrentMetaScreen(t('✨ 天赋强化成功！', '✨ Talent upgraded!'));
     }
+  }
+
+  private async handleAdUpgradeTalent(talentId: string): Promise<void> {
+    if (adManager.getDailyTalentFreeUpgradeAdsLeft() <= 0) {
+      this.refreshCurrentMetaScreen(t('今日免费广告升阶次数已用完', 'Daily free ad talent upgrades reached'));
+      return;
+    }
+    const rawT = META_TALENTS.find((x) => x.id === talentId);
+    const tName = rawT ? locTalent(rawT).name : talentId;
+    const res = await adManager.showRewardedAd({
+      placementName: 'talent_free_upgrade',
+      title: t(`免费升级天赋 · ${tName}`, `Free Talent Upgrade · ${tName}`),
+      rewardText: t(`直接提升「${tName}」+1 级（不消耗魂晶）`, `Upgrade "${tName}" +1 Rank (0 Shards)`)
+    });
+    if (!res.rewarded) {
+      this.refreshCurrentMetaScreen(
+        t('广告未完整观看，未能免费升级天赋。', 'Ad skipped early — talent upgrade not granted.')
+      );
+      return;
+    }
+    if (upgradeTalentFreeByAd(this.metaSave, talentId)) {
+      adManager.consumeDailyTalentFreeUpgradeAd();
+      sound.merge();
+      this.refreshCurrentMetaScreen(
+        t(`🎬 广告奖励已到账：「${tName}」免费提升 +1 级！`, `🎬 Ad Reward: "${tName}" upgraded +1 Rank for free!`)
+      );
+    }
+  }
+
+  private async handleAdGrantTalentShards(): Promise<void> {
+    if (adManager.getDailyTalentShardAdsLeft() <= 0) {
+      this.refreshCurrentMetaScreen(t('今日广告魂晶补给次数已用完', 'Daily ad Shard supply limit reached'));
+      return;
+    }
+    const amt = MONETIZATION_RULES.DAILY_TALENT_AD_SHARDS_AMOUNT;
+    const res = await adManager.showRewardedAd({
+      placementName: 'talent_shard_supply',
+      title: t('深渊魂晶补给广告', 'Soul Shard Supply Ad'),
+      rewardText: t(`立即获得 +${amt} 💎 魂晶`, `Receive +${amt} 💎 Soul Shards`)
+    });
+    if (!res.rewarded) {
+      this.refreshCurrentMetaScreen(
+        t('广告提前关闭，未发放魂晶补给。', 'Ad dismissed early — Soul Shards not granted.')
+      );
+      return;
+    }
+    adManager.consumeDailyTalentShardAd();
+    grantSoulShards(this.metaSave, amt);
+    sound.pickupGold();
+    this.refreshCurrentMetaScreen(
+      t(`🎬 观影完成！已获得 +${amt} 💎 魂晶补给！`, `🎬 Ad Complete! Received +${amt} 💎 Soul Shards!`)
+    );
+  }
+
+  private refreshCurrentMetaScreen(toastMsg = ''): void {
+    this.ui.setTalentsToast(toastMsg);
+    if (this.screenMode === 'home') this.ui.renderHome(this.metaSave);
+    else this.ui.renderMenu(this.metaSave);
   }
 
   private handleResetTalents(): void {
     const refunded = resetAllTalents(this.metaSave);
     if (refunded > 0) {
       sound.pickupGold();
-      if (this.screenMode === 'home') this.ui.renderHome(this.metaSave);
-      else this.ui.renderMenu(this.metaSave);
+      this.refreshCurrentMetaScreen(t(`♻️ 已返还 ${refunded} 魂晶`, `♻️ Refunded ${refunded} Shards`));
     }
+  }
+
+  private handleReviveWithGold(): void {
+    if (!this.runState || this.screenMode !== 'revive') return;
+    const { goldCost } = getReviveCosts(this.runState.wave, this.runState.revivesUsed);
+    if (this.runState.gold < goldCost) {
+      this.ui.renderReviveModal(
+        this.runState,
+        this.metaSave,
+        t('金币不足！可使用魂晶或免费观看广告复活。', 'Not enough Gold! Use Shards or watch an Ad to revive free.')
+      );
+      return;
+    }
+    this.runState.gold -= goldCost;
+    this.runState.revivesUsed += 1;
+    this.ui.dismissReviveModal();
+    this.screenMode = 'combat';
+    this.scene.revivePlayer();
+  }
+
+  private handleReviveWithShards(): void {
+    if (!this.runState || this.screenMode !== 'revive') return;
+    const { shardCost } = getReviveCosts(this.runState.wave, this.runState.revivesUsed);
+    if (!spendSoulShards(this.metaSave, shardCost)) {
+      this.ui.renderReviveModal(
+        this.runState,
+        this.metaSave,
+        t('魂晶不足！点击下方观看广告即可免费满血复活。', 'Not enough Shards! Watch a Rewarded Ad below to revive free.')
+      );
+      return;
+    }
+    this.runState.revivesUsed += 1;
+    this.ui.dismissReviveModal();
+    this.screenMode = 'combat';
+    this.scene.revivePlayer();
+  }
+
+  private async handleReviveWithAd(): Promise<void> {
+    if (!this.runState || this.screenMode !== 'revive') return;
+    const res = await adManager.showRewardedAd({
+      placementName: 'battle_revive',
+      title: t('深渊圣光 · 濒死复活', 'Abyss Revival · Second Chance'),
+      rewardText: t('满血满蓝 + 3.5 秒无敌清屏，继续当前波次！', 'Full HP/MP + 3.5s Invulnerability Shockwave!')
+    });
+    if (!this.runState || this.screenMode !== 'revive') return;
+    if (!res.rewarded) {
+      this.ui.renderReviveModal(
+        this.runState,
+        this.metaSave,
+        t('⚠️ 广告提前关闭，未触发复活。完整观看即可免费复活！', '⚠️ Ad skipped early — revive canceled. Watch fully to revive free!')
+      );
+      return;
+    }
+    this.runState.revivesUsed += 1;
+    this.ui.dismissReviveModal();
+    this.screenMode = 'combat';
+    this.scene.revivePlayer();
+  }
+
+  private handleGiveUpRevive(): void {
+    this.ui.dismissReviveModal();
+    this.showEndScreen(false);
   }
 
   private openLobby(): void {
@@ -287,7 +430,7 @@ class GameApp {
 
   private handleBuyOffer(uid: string): void {
     if (!this.runState) return;
-    const res = buyShopOffer(this.runState, uid);
+    const res = buyShopOffer(this.runState, uid, false);
     if (!res.ok) {
       this.ui.renderShop(this.runState, res.reason ?? t('无法购买', 'Cannot purchase'));
       return;
@@ -310,6 +453,88 @@ class GameApp {
     }
   }
 
+  private async handleAdClaimOffer(uid: string): Promise<void> {
+    if (!this.runState) return;
+    if (this.runState.shopAdClaimUsedWave === this.runState.wave) {
+      this.ui.renderShop(this.runState, t('本波已使用过免费广告领取商品！', 'Free ad item claim already used this wave!'));
+      return;
+    }
+    const offer = this.runState.shopOffers.find((o) => o.uid === uid && !o.purchased);
+    if (!offer) return;
+    const itemName =
+      offer.kind === 'weapon'
+        ? locWeapon(getWeaponById(offer.itemId)).name
+        : offer.kind === 'relic'
+        ? locRelic(getRelicById(offer.itemId)).name
+        : t('猩红生命圣药', 'Crimson Potion');
+    const res = await adManager.showRewardedAd({
+      placementName: `shop_claim_${offer.kind}`,
+      title: t(`商店赞助 · 免费领取 ${itemName}`, `Shop Sponsor · Free ${itemName}`),
+      rewardText: t(`不花金币，直接获得【${itemName}】`, `Claim [${itemName}] for 0 Gold`)
+    });
+    if (!this.runState || this.screenMode !== 'shop') return;
+    if (!res.rewarded) {
+      this.ui.renderShop(
+        this.runState,
+        t('⚠️ 广告提前退出，未领取免费商品。', '⚠️ Ad skipped early — free item not claimed.')
+      );
+      return;
+    }
+    const buyRes = buyShopOffer(this.runState, uid, true);
+    if (!buyRes.ok) {
+      this.ui.renderShop(this.runState, buyRes.reason ?? t('无法领取', 'Cannot claim'));
+      return;
+    }
+    this.runState.shopAdClaimUsedWave = this.runState.wave;
+    if (buyRes.healed) {
+      sound.levelUp();
+      this.ui.renderShop(
+        this.runState,
+        t(`🎬 广告赞助成功！免费饮用圣药回复 +${buyRes.healed} HP！`, `🎬 Ad Sponsored! Free Potion (+${buyRes.healed} HP)!`)
+      );
+    } else if (buyRes.merged) {
+      sound.merge();
+      this.ui.renderShop(
+        this.runState,
+        t(`🎬 广告赞助成功！免费领取【${itemName}】并自动升阶合成！`, `🎬 Ad Sponsored! Claimed [${itemName}] & Auto-Merged!`)
+      );
+    } else {
+      sound.buy();
+      this.ui.renderShop(
+        this.runState,
+        t(`🎬 广告赞助成功！免费获得【${itemName}】！`, `🎬 Ad Sponsored! Free [${itemName}] acquired!`)
+      );
+    }
+  }
+
+  private async handleAdShopGold(): Promise<void> {
+    if (!this.runState) return;
+    if (this.runState.shopAdGoldUsedWave === this.runState.wave) return;
+    const bonusGold =
+      MONETIZATION_RULES.SHOP_AD_GOLD_BASE + this.runState.wave * MONETIZATION_RULES.SHOP_AD_GOLD_PER_WAVE;
+    const res = await adManager.showRewardedAd({
+      placementName: 'shop_gold_supply',
+      title: t('深渊行商 · 战备金币赞助', 'Abyss Merchant · Gold Supply'),
+      rewardText: t(`立即获得 +${bonusGold} 🪙 战备金币`, `Receive +${bonusGold} 🪙 Bonus Gold`)
+    });
+    if (!this.runState || this.screenMode !== 'shop') return;
+    if (!res.rewarded) {
+      this.ui.renderShop(
+        this.runState,
+        t('⚠️ 广告未完整观看，未发放赞助金币。', '⚠️ Ad skipped early — bonus gold not granted.')
+      );
+      return;
+    }
+    this.runState.shopAdGoldUsedWave = this.runState.wave;
+    this.runState.gold += bonusGold;
+    this.runState.totalGoldEarned += bonusGold;
+    sound.pickupGold();
+    this.ui.renderShop(
+      this.runState,
+      t(`🎬 战备赞助到账！获得 +${bonusGold} 🪙 金币！`, `🎬 Gold Supply received: +${bonusGold} 🪙!`)
+    );
+  }
+
   private handleToggleLock(uid: string): void {
     if (!this.runState) return;
     toggleLockOffer(this.runState, uid);
@@ -318,10 +543,32 @@ class GameApp {
 
   private handleRerollShop(): void {
     if (!this.runState) return;
-    if (rerollShop(this.runState)) {
+    if (rerollShop(this.runState, false)) {
       sound.pickupGold();
       this.ui.renderShop(this.runState);
     }
+  }
+
+  private async handleAdRerollShop(): Promise<void> {
+    if (!this.runState) return;
+    if (this.runState.shopAdRerollUsedWave === this.runState.wave) return;
+    const res = await adManager.showRewardedAd({
+      placementName: 'shop_free_reroll',
+      title: t('行商货架 · 免费刷新', 'Merchant Shop · Free Reroll'),
+      rewardText: t('免费刷新商店货架（不消耗金币、不涨刷新费）', 'Free shop refresh (0 Gold, no cost increase)')
+    });
+    if (!this.runState || this.screenMode !== 'shop') return;
+    if (!res.rewarded) {
+      this.ui.renderShop(
+        this.runState,
+        t('⚠️ 广告提前关闭，未刷新货架。', '⚠️ Ad skipped early — shop not refreshed.')
+      );
+      return;
+    }
+    this.runState.shopAdRerollUsedWave = this.runState.wave;
+    rerollShop(this.runState, true);
+    sound.pickupGold();
+    this.ui.renderShop(this.runState, t('🎬 广告赞助：已免费刷新本波货架！', '🎬 Ad Sponsored: Shop refreshed for free!'));
   }
 
   private handleMergeWeapon(uid: string): void {
@@ -346,7 +593,7 @@ class GameApp {
 
   private handleEnchantWeapon(uid: string, lockedEnchantId?: EnchantId): void {
     if (!this.runState) return;
-    const res = enchantOwnedWeapon(this.runState, uid, lockedEnchantId);
+    const res = enchantOwnedWeapon(this.runState, uid, lockedEnchantId, false);
     if (!res.ok || !res.enchant) {
       this.ui.renderShop(this.runState, res.reason ?? t('金币不足，无法附魔', 'Not enough gold to enchant'));
       return;
@@ -359,6 +606,43 @@ class GameApp {
       t(
         `🔨 锻造成功：【${tName} · ${enc.icon}${enc.name}】(${enc.desc})！`,
         `🔨 Forged: [${tName} · ${enc.icon}${enc.name}] (${enc.desc})!`
+      )
+    );
+  }
+
+  private async handleAdEnchantWeapon(uid: string): Promise<void> {
+    if (!this.runState) return;
+    if (this.runState.shopAdForgeUsedWave === this.runState.wave) return;
+    const wpn = this.runState.weapons.find((w) => w.uid === uid);
+    if (!wpn) return;
+    const wName = locWeapon(getWeaponById(wpn.defId)).name;
+    const res = await adManager.showRewardedAd({
+      placementName: 'forge_free_enchant',
+      title: t(`铁匠炉赞助 · 免费附魔 ${wName}`, `Blacksmith Sponsor · Free Enchant`),
+      rewardText: t(`为【${wName}】免费进行一次随机品质附魔`, `Free random-tier enchant for [${wName}]`)
+    });
+    if (!this.runState || this.screenMode !== 'shop') return;
+    if (!res.rewarded) {
+      this.ui.renderShop(
+        this.runState,
+        t('⚠️ 广告提前退出，未进行免费附魔。', '⚠️ Ad skipped early — forge canceled.')
+      );
+      return;
+    }
+    const encRes = enchantOwnedWeapon(this.runState, uid, undefined, true);
+    if (!encRes.ok || !encRes.enchant) {
+      this.ui.renderShop(this.runState, encRes.reason ?? t('附魔失败', 'Forge failed'));
+      return;
+    }
+    this.runState.shopAdForgeUsedWave = this.runState.wave;
+    const enc = locEnchantInstance(encRes.enchant);
+    const tName = getTierName(encRes.enchant.tier, TIER_META[encRes.enchant.tier].name);
+    sound.merge();
+    this.ui.renderShop(
+      this.runState,
+      t(
+        `🎬 免费附魔成功：【${tName} · ${enc.icon}${enc.name}】(${enc.desc})！`,
+        `🎬 Free Ad Forge: [${tName} · ${enc.icon}${enc.name}] (${enc.desc})!`
       )
     );
   }
@@ -412,6 +696,8 @@ class GameApp {
     } else if (this.screenMode === 'combat' && this.runState) {
       this.ui.mountCombatHud(this.runState);
       this.scene.refreshHudAfterLangChange();
+    } else if (this.screenMode === 'revive' && this.runState) {
+      this.ui.renderReviveModal(this.runState, this.metaSave);
     } else if (this.screenMode === 'wavereport' && this.runState && this.runState.lastWaveReport) {
       this.ui.renderWaveReport(this.runState, this.runState.lastWaveReport);
     } else if (this.screenMode === 'pact' && this.runState) {

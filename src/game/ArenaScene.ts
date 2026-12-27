@@ -29,6 +29,7 @@ import {
 } from './PixelTextures';
 import { sound } from './SoundEngine';
 import { getSettings } from './SettingsManager';
+import { MONETIZATION_RULES } from './AdConfig';
 import { locDifficulty, locEnemy, locHero, locMap, t } from './i18n';
 
 export type WaveEventId =
@@ -798,6 +799,69 @@ export class ArenaScene extends Phaser.Scene {
   public setPaused(p: boolean): void {
     this.paused = p;
     this.input.keyboard?.resetKeys();
+  }
+
+  /**
+   * 玩家原地复活（金币/魂晶/激励广告触发）：
+   * 满血满蓝 + 25% 圣光护盾 + 3.5 秒无敌 + 清弹幕 + 震飞周围敌群，无缝继续本波战斗！
+   */
+  public revivePlayer(): void {
+    if (!this.runState || !this.effStats || !this.mapDef) return;
+    this.effStats = computeEffectiveStats(this.runState);
+    this.runState.hp = this.effStats.maxHp;
+    this.runState.mp = this.effStats.maxMp;
+    this.runState.shield = Math.max(this.runState.shield, Math.round(this.effStats.maxHp * 0.25));
+    this.playerInvuln = MONETIZATION_RULES.REVIVE_INVULN_SEC;
+    this.dodgeCooldownLeft = 0;
+    this.virtualMoveX = 0;
+    this.virtualMoveY = 0;
+    this.input.keyboard?.resetKeys();
+
+    // Clear all enemy projectiles
+    for (const p of [...this.projectiles]) {
+      if (!p.fromPlayer) {
+        this.removeProjectile(p);
+      }
+    }
+
+    // Clear active enemy slam telegraphs nearby
+    for (const z of this.zones) {
+      if (z.alive && z.kind === 'enemy_slam') {
+        z.alive = false;
+        z.gfx.destroy();
+      }
+    }
+
+    // Holy shockwave: push & stun surrounding enemies for breathing room
+    const shockRadius = 420;
+    for (const e of this.enemies) {
+      if (!e.alive || !e.sprite.active) continue;
+      const dist = Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y);
+      if (dist <= shockRadius + e.def.radius) {
+        const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
+        const isBoss = e.def.role === 'boss';
+        const push = isBoss ? 110 : 260;
+        e.x = Phaser.Math.Clamp(e.x + Math.cos(ang) * push, 48, this.mapDef.arenaWidth - 48);
+        e.y = Phaser.Math.Clamp(e.y + Math.sin(ang) * push, 48, this.mapDef.arenaHeight - 48);
+        e.stunTimer = Math.max(e.stunTimer, isBoss ? 0.9 : 1.9);
+        e.sprite.setPosition(e.x, e.y);
+        e.shadow.setPosition(e.x, e.y + e.def.radius * 0.65);
+      }
+    }
+
+    this.spawnRingEffect(this.playerX, this.playerY, shockRadius, 0xffe46b, 0.45);
+    this.spawnRingEffect(this.playerX, this.playerY, 240, 0x70f8ff, 0.35);
+    this.spawnDeathBurst(this.playerX, this.playerY, 0xffe46b, 26);
+    this.shakeCamera(220, 0.01);
+    sound.levelUp();
+    this.showBanner(
+      t('✨ 圣光复苏！满血满蓝 + 3.5 秒无敌护佑！', '✨ REVIVED! Full HP/MP + 3.5s Invulnerability!'),
+      3.2
+    );
+
+    this.active = true;
+    this.paused = false;
+    this.pushHudSnapshot();
   }
 
   public stopCombat(): void {

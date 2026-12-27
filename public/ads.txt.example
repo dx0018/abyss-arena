@@ -1,0 +1,7 @@
+# Google AdSense ads.txt 模板
+# 绑定独立域名并通过 Google AdSense 审核后：
+# 1. 将本文件重命名为 public/ads.txt
+# 2. 把下方 pub-0000000000000000 替换为你的真实 Publisher ID（不含 ca- 前缀）
+# 3. 推送部署后，确认 https://你的域名/ads.txt 可正常访问
+
+google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0

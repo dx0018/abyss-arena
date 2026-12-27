@@ -534,6 +534,11 @@ export interface RunState {
   muted: boolean;
   shopOffers: ShopOffer[];
   shopRerollCost: number;
+  revivesUsed: number;
+  shopAdClaimUsedWave: number;
+  shopAdGoldUsedWave: number;
+  shopAdRerollUsedWave: number;
+  shopAdForgeUsedWave: number;
 }
 
 export const DIFFICULTIES: DifficultyDef[] = [

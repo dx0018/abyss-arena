@@ -112,7 +112,12 @@ export function createInitialRunState(
     aimMode: 'auto',
     muted,
     shopOffers: [],
-    shopRerollCost: 6
+    shopRerollCost: 6,
+    revivesUsed: 0,
+    shopAdClaimUsedWave: 0,
+    shopAdGoldUsedWave: 0,
+    shopAdRerollUsedWave: 0,
+    shopAdForgeUsedWave: 0
   };
 }
 
@@ -278,18 +283,33 @@ export function canMergeWeaponWithOffer(state: RunState, defId: string, tier: Ti
   return state.weapons.find((w) => w.defId === defId && w.tier === tier);
 }
 
+export function getReviveCosts(wave: number, revivesUsed: number): { goldCost: number; shardCost: number } {
+  if (revivesUsed <= 0) {
+    return {
+      goldCost: 35 + wave * 8,
+      shardCost: 20
+    };
+  }
+  return {
+    goldCost: 70 + wave * 14,
+    shardCost: 45
+  };
+}
+
 export function buyShopOffer(
   state: RunState,
-  offerUid: string
+  offerUid: string,
+  freeByAd = false
 ): { ok: boolean; reason?: string; merged?: boolean; healed?: number } {
   const offer = state.shopOffers.find((o) => o.uid === offerUid);
   if (!offer || offer.purchased) return { ok: false, reason: '商品已售出' };
-  if (state.gold < offer.price) return { ok: false, reason: '金币不足' };
+  const effectivePrice = freeByAd ? 0 : offer.price;
+  if (state.gold < effectivePrice) return { ok: false, reason: '金币不足' };
 
   if (offer.kind === 'potion') {
     const eff = computeEffectiveStats(state);
     if (state.hp >= eff.maxHp) return { ok: false, reason: '当前生命值已满' };
-    state.gold -= offer.price;
+    state.gold -= effectivePrice;
     const heal = Math.round(eff.maxHp * 0.45);
     state.hp = Math.min(eff.maxHp, state.hp + heal);
     offer.purchased = true;
@@ -303,14 +323,14 @@ export function buyShopOffer(
       if (!mergeTarget) {
         return { ok: false, reason: '武器槽已满(6/6)，可出售或合成同阶武器' };
       }
-      state.gold -= offer.price;
+      state.gold -= effectivePrice;
       mergeTarget.tier = (mergeTarget.tier + 1) as Tier;
       if (mergeTarget.tier === 4) state.mergedTier4 = true;
       offer.purchased = true;
       offer.locked = false;
       return { ok: true, merged: true };
     }
-    state.gold -= offer.price;
+    state.gold -= effectivePrice;
     state.weapons.push({
       uid: nextUid('wpn'),
       defId: offer.itemId,
@@ -320,7 +340,7 @@ export function buyShopOffer(
     offer.locked = false;
     return { ok: true, merged: false };
   } else {
-    state.gold -= offer.price;
+    state.gold -= effectivePrice;
     state.relics[offer.itemId] = (state.relics[offer.itemId] ?? 0) + 1;
     const relic = getRelicById(offer.itemId);
     const eff = computeEffectiveStats(state);
@@ -380,11 +400,12 @@ export function getEnchantCost(tier: Tier, lockedEnchantId?: EnchantId): number 
 export function enchantOwnedWeapon(
   state: RunState,
   weaponUid: string,
-  lockedEnchantId?: EnchantId
+  lockedEnchantId?: EnchantId,
+  freeByAd = false
 ): { ok: boolean; enchant?: WeaponEnchant; reason?: string } {
   const target = state.weapons.find((w) => w.uid === weaponUid);
   if (!target) return { ok: false, reason: '找不到该武器' };
-  const cost = getEnchantCost(target.tier, lockedEnchantId);
+  const cost = freeByAd ? 0 : getEnchantCost(target.tier, lockedEnchantId);
   if (state.gold < cost) return { ok: false, reason: '金币不足' };
   const eff = computeEffectiveStats(state);
 
@@ -418,10 +439,12 @@ export function sellOwnedWeapon(state: RunState, weaponUid: string): { ok: boole
   return { ok: true, value };
 }
 
-export function rerollShop(state: RunState): boolean {
-  if (state.gold < state.shopRerollCost) return false;
-  state.gold -= state.shopRerollCost;
-  state.shopRerollCost = Math.min(45, state.shopRerollCost + 3);
+export function rerollShop(state: RunState, freeByAd = false): boolean {
+  if (!freeByAd) {
+    if (state.gold < state.shopRerollCost) return false;
+    state.gold -= state.shopRerollCost;
+    state.shopRerollCost = Math.min(45, state.shopRerollCost + 3);
+  }
   generateShopOffers(state, true);
   return true;
 }

@@ -114,6 +114,30 @@ export function upgradeTalent(save: MetaSaveData, talentId: string): boolean {
   return true;
 }
 
+export function upgradeTalentFreeByAd(save: MetaSaveData, talentId: string): boolean {
+  const def = META_TALENTS.find((t) => t.id === talentId);
+  if (!def) return false;
+  const rank = getTalentRank(save, talentId);
+  if (rank >= def.maxRank) return false;
+  save.talents[talentId] = rank + 1;
+  saveMetaSave(save);
+  return true;
+}
+
+export function grantSoulShards(save: MetaSaveData, amount: number): void {
+  if (amount <= 0) return;
+  save.soulShards += Math.round(amount);
+  saveMetaSave(save);
+}
+
+export function spendSoulShards(save: MetaSaveData, amount: number): boolean {
+  if (amount <= 0) return true;
+  if (save.soulShards < amount) return false;
+  save.soulShards -= amount;
+  saveMetaSave(save);
+  return true;
+}
+
 export function resetAllTalents(save: MetaSaveData): number {
   let refunded = 0;
   for (const def of META_TALENTS) {

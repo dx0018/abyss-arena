@@ -33,12 +33,15 @@ import {
   computeEffectiveStats,
   findMergePartner,
   getEnchantCost,
+  getReviveCosts,
   MAX_WEAPONS
 } from '../game/RunStateManager';
 import { getTalentRank } from '../game/MetaProgression';
 import { getSpriteDataUrl } from '../game/PixelTextures';
 import { sound } from '../game/SoundEngine';
 import { getSettings, JoystickMode, updateSettings } from '../game/SettingsManager';
+import { adManager } from '../game/AdManager';
+import { MONETIZATION_RULES } from '../game/AdConfig';
 import {
   getStatLabel,
   getTierName,
@@ -64,7 +67,13 @@ export interface UIActions {
   onGoHome: () => void;
   onStartRun: (heroId: string, mapId: string, difficultyId: DifficultyId, runMode: RunModeId) => void;
   onUpgradeTalent: (talentId: string) => void;
+  onAdUpgradeTalent: (talentId: string) => void;
+  onAdGrantTalentShards: () => void;
   onResetTalents: () => void;
+  onReviveWithGold: () => void;
+  onReviveWithShards: () => void;
+  onReviveWithAd: () => void;
+  onGiveUpRevive: () => void;
   onDismissWaveReport: () => void;
   onSelectPact: (pact: AbyssPactOption) => void;
   onSkipPact: () => void;
@@ -72,11 +81,15 @@ export interface UIActions {
   onRerollUpgrades: () => void;
   onCloseChest: () => void;
   onBuyOffer: (offerUid: string) => void;
+  onAdClaimOffer: (offerUid: string) => void;
+  onAdShopGold: () => void;
   onToggleLockOffer: (offerUid: string) => void;
   onRerollShop: () => void;
+  onAdRerollShop: () => void;
   onMergeWeapon: (weaponUid: string) => void;
   onAutoMergeAll: () => void;
   onEnchantWeapon: (weaponUid: string, lockedEnchantId?: EnchantId) => void;
+  onAdEnchantWeapon: (weaponUid: string) => void;
   onSellWeapon: (weaponUid: string) => void;
   onStartNextWave: () => void;
   onContinueEndless: () => void;
@@ -214,8 +227,13 @@ export class GameUI {
   private activeQuestTab: 'bounties' | 'milestones' | 'achievements' = 'bounties';
   private activeForgeWeaponUid: string | null = null;
   private selectedLockEnchantId: EnchantId | null = null;
+  private talentsToastMsg = '';
   private keyboardHiddenJoystick = false;
   private joyCleanupFn: (() => void) | null = null;
+
+  public setTalentsToast(msg: string): void {
+    this.talentsToastMsg = msg;
+  }
 
   constructor(root: HTMLElement, actions: UIActions) {
     this.root = root;
@@ -340,6 +358,7 @@ export class GameUI {
 
   public renderSettingsModal(onClose: () => void, isOverlay = false): void {
     const s = getSettings();
+    const adStat = adManager.getStatus();
     const wrap = isOverlay ? document.createElement('div') : null;
     const html = `
       <div class="screen-overlay ${isOverlay ? 'transparent-dim' : ''}" id="settings-modal-overlay" style="${isOverlay ? 'z-index:50;' : ''}">
@@ -415,6 +434,35 @@ export class GameUI {
                 <button class="btn btn-sm" id="set-toggle-lang">${isEn() ? 'English → 切换中文' : '简体中文 → Switch to English'}</button>
               </div>
             </div>
+
+            <div class="settings-card">
+              <div class="settings-section-title">🎬 ${t('激励广告与 Google H5 Ads 接口', 'Rewarded Ads · Google H5 Games Ads')}</div>
+              <div class="setting-row">
+                <div>
+                  <div>${t('当前广告引擎', 'Active Ad Provider')}</div>
+                  <div class="card-sub" style="font-size:10.5px;">
+                    ${
+                      adStat.mode === 'google_h5'
+                        ? t(
+                            `已接入 Google AdSense H5 (${adStat.publisherId})${adStat.testMode ? ' · 测试模式' : ' · 正式模式'}`,
+                            `Google H5 Games Ads (${adStat.publisherId})${adStat.testMode ? ' · Test Mode' : ' · Live'}`
+                          )
+                        : t(
+                            '演示模拟模式（可在 src/game/AdConfig.ts 填入 ca-pub ID 切换真实 Google 广告）',
+                            'Preview Simulator (add your ca-pub ID in src/game/AdConfig.ts for live Google H5 Ads)'
+                          )
+                    }
+                  </div>
+                </div>
+                <span class="ad-status-pill ${adStat.mode === 'google_h5' ? 'live' : 'demo'}">
+                  ${adStat.mode === 'google_h5' ? 'Google H5' : t('演示模式', 'Demo')}
+                </span>
+              </div>
+              <div class="setting-row">
+                <span class="card-sub" style="font-size:11px;">${t(`已完整观看激励广告：${adStat.totalAdsWatched} 次`, `Rewarded Ads Watched: ${adStat.totalAdsWatched}`)}</span>
+                <button class="btn btn-sm btn-ad" id="set-test-ad">🎬 ${t('试看激励广告', 'Preview Rewarded Ad')}</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -488,6 +536,14 @@ export class GameUI {
     container.querySelector('#set-toggle-lang')?.addEventListener('click', () => {
       this.actions.onToggleLang();
       if (isOverlay) rerender();
+    });
+    container.querySelector('#set-test-ad')?.addEventListener('click', async () => {
+      await adManager.showRewardedAd({
+        placementName: 'settings_preview',
+        title: t('激励广告接口测试', 'Rewarded Ad Integration Test'),
+        rewardText: t('验证静音暂停、提前跳过拒绝与完播回调', 'Verifies mute/pause, skip rejection & reward callback')
+      });
+      rerender();
     });
     container.querySelector('#btn-close-settings')?.addEventListener('click', () => {
       if (isOverlay) container.remove();
@@ -875,12 +931,17 @@ export class GameUI {
 
   private renderTalentsModal(metaSave: MetaSaveData): void {
     const anyAllocated = Object.values(metaSave.talents).some((r) => r > 0);
+    const shardAdsLeft = adManager.getDailyTalentShardAdsLeft();
+    const freeUpAdsLeft = adManager.getDailyTalentFreeUpgradeAdsLeft();
+    const shardBonus = MONETIZATION_RULES.DAILY_TALENT_AD_SHARDS_AMOUNT;
+
     const cards = META_TALENTS.map((rawT) => {
       const tal = locTalent(rawT);
       const rank = getTalentRank(metaSave, tal.id);
       const isMax = rank >= tal.maxRank;
       const cost = getTalentUpgradeCost(tal, rank);
       const canBuy = !isMax && metaSave.soulShards >= cost;
+      const canAdUpgrade = !isMax && !canBuy && freeUpAdsLeft > 0;
       const pips = Array.from({ length: tal.maxRank })
         .map((_, idx) => `<div class="talent-pip ${idx < rank ? 'on' : ''}"></div>`)
         .join('');
@@ -895,12 +956,24 @@ export class GameUI {
             <div class="card-desc" style="margin:3px 0 7px;font-size:10.8px;">${tal.desc}</div>
             <div class="talent-pips">${pips}</div>
           </div>
-          <button class="btn btn-sm ${isMax ? '' : 'btn-soul'}" data-upgrade-talent="${tal.id}" ${canBuy ? '' : 'disabled'}>
-            ${isMax ? `✨ ${t('已满级', 'MAX')}` : `💎 ${cost} ${t('强化', 'Upgrade')}`}
-          </button>
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            <button class="btn btn-sm ${isMax ? '' : 'btn-soul'}" data-upgrade-talent="${tal.id}" ${canBuy ? '' : 'disabled'}>
+              ${isMax ? `✨ ${t('已满级', 'MAX')}` : `💎 ${cost} ${t('强化', 'Upgrade')}`}
+            </button>
+            ${
+              canAdUpgrade
+                ? `<button class="btn btn-sm btn-ad" data-ad-upgrade-talent="${tal.id}" title="${t(`魂晶不足？看广告直接免费升 1 级（今日剩余 ${freeUpAdsLeft}/${MONETIZATION_RULES.DAILY_TALENT_FREE_UPGRADE_LIMIT} 次）`, `Short on Shards? Watch an Ad to upgrade +1 free (${freeUpAdsLeft}/${MONETIZATION_RULES.DAILY_TALENT_FREE_UPGRADE_LIMIT} left today)`)}">
+                    🎬 ${t('看广告免费升', 'Ad Free +1')} (${freeUpAdsLeft})
+                  </button>`
+                : ''
+            }
+          </div>
         </div>
       `;
     }).join('');
+
+    const toastText = this.talentsToastMsg;
+    this.talentsToastMsg = '';
 
     this.root.innerHTML = `
       <div class="screen-overlay">
@@ -909,24 +982,32 @@ export class GameUI {
             <div>
               <div class="modal-title" style="color:#e0b5ff;">✨ ${t('魂晶天赋殿堂（10 大永久成长）', 'Soul Shard Talents (10 Permanent Paths)')}</div>
               <div class="card-sub">${t(
-                `阶梯定价平衡 · 随时免费洗点 100% 返还魂晶 · 累计征战 ${metaSave.totalRuns} 局 · 累计击杀 ${metaSave.totalKills} 敌`,
-                `Tiered progression · Free 100% Shard Respec anytime · Runs: ${metaSave.totalRuns} · Total Kills: ${metaSave.totalKills}`
+                `魂晶不足可看广告领补给或免费升阶 · 随时免费洗点 100% 返还 · 累计征战 ${metaSave.totalRuns} 局`,
+                `Short on Shards? Watch Ads for Shards or Free Rank-Up · Free 100% Respec · Runs: ${metaSave.totalRuns}`
               )}</div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-sm btn-ad" id="btn-ad-talent-shards" ${shardAdsLeft <= 0 ? 'disabled' : ''}>
+                🎬 ${t(`看广告领 +${shardBonus}💎`, `Ad +${shardBonus}💎`)} (${shardAdsLeft}/${MONETIZATION_RULES.DAILY_TALENT_AD_SHARDS_LIMIT})
+              </button>
               <button class="btn btn-sm btn-danger" id="btn-reset-talents" ${anyAllocated ? '' : 'disabled'}>♻️ ${t('免费洗点', 'Free Reset')}</button>
               <div class="soul-pill">💎 ${metaSave.soulShards} ${t('魂晶', 'Shards')}</div>
               <button class="btn btn-primary" id="btn-close-talents" style="padding:8px 18px;font-size:14px;">${t('返回大厅', 'Back')}</button>
             </div>
           </div>
+          ${toastText ? `<div class="shop-toast" style="color:#6bffab;font-weight:800;text-align:center;margin-bottom:8px;">${toastText}</div>` : ''}
           <div class="talents-grid five-col">${cards}</div>
         </div>
       </div>
     `;
 
+    this.root.querySelector('#btn-ad-talent-shards')?.addEventListener('click', () => this.actions.onAdGrantTalentShards());
     this.root.querySelector('#btn-reset-talents')?.addEventListener('click', () => this.actions.onResetTalents());
     this.root.querySelectorAll<HTMLElement>('[data-upgrade-talent]').forEach((el) => {
       el.addEventListener('click', () => this.actions.onUpgradeTalent(el.dataset.upgradeTalent!));
+    });
+    this.root.querySelectorAll<HTMLElement>('[data-ad-upgrade-talent]').forEach((el) => {
+      el.addEventListener('click', () => this.actions.onAdUpgradeTalent(el.dataset.adUpgradeTalent!));
     });
     this.root.querySelector('#btn-close-talents')?.addEventListener('click', () => {
       this.renderBackFromSubModal(metaSave);
@@ -1739,6 +1820,11 @@ export class GameUI {
       (state.isEndless && nextWave % 10 === 0);
     const isNextElite = !isNextBoss && (nextWave === 3 || nextWave === 5 || nextWave === 7 || nextWave === 9 || nextWave % 2 === 1);
 
+    const adClaimAvail = state.shopAdClaimUsedWave !== state.wave;
+    const adGoldAvail = state.shopAdGoldUsedWave !== state.wave;
+    const adRerollAvail = state.shopAdRerollUsedWave !== state.wave;
+    const adGoldBonus = MONETIZATION_RULES.SHOP_AD_GOLD_BASE + state.wave * MONETIZATION_RULES.SHOP_AD_GOLD_PER_WAVE;
+
     const offersHtml = state.shopOffers
       .map((o) => {
         const tm = TIER_META[o.tier];
@@ -1748,6 +1834,7 @@ export class GameUI {
         if (o.kind === 'potion') {
           const healAmt = Math.round(eff.maxHp * 0.45);
           const fullHp = state.hp >= eff.maxHp;
+          const showAdClaim = !o.purchased && !canAfford && !fullHp && adClaimAvail;
           return `
             <div class="offer-card ${o.purchased ? 'sold' : ''}" style="border-color:${o.purchased ? 'var(--border)' : '#ff5470'};box-shadow:${o.purchased ? 'none' : '0 4px 18px rgba(255,70,102,0.32)'}">
               <div>
@@ -1764,9 +1851,13 @@ export class GameUI {
                 <div class="offer-stats">${t(`立即回复 +${healAmt} 生命值 (45%)`, `Heals +${healAmt} HP (45%)`)}</div>
               </div>
               <div class="offer-actions">
-                <button class="btn btn-sm btn-gold btn-buy" data-buy-offer="${o.uid}" ${o.purchased || !canAfford || fullHp ? 'disabled' : ''}>
-                  ${o.purchased ? t('已饮用', 'Used') : fullHp ? t('生命已满', 'Full HP') : `🪙 ${o.price} ${t('饮用', 'Drink')}`}
-                </button>
+                ${
+                  showAdClaim
+                    ? `<button class="btn btn-sm btn-ad btn-buy" data-ad-claim-offer="${o.uid}" title="${t('金币不足？看广告免费饮用（本波限 1 次）', 'Not enough Gold? Watch Ad to claim free (1/wave)')}">🎬 ${t('看广告免费饮', 'Free via Ad')}</button>`
+                    : `<button class="btn btn-sm btn-gold btn-buy" data-buy-offer="${o.uid}" ${o.purchased || !canAfford || fullHp ? 'disabled' : ''}>
+                        ${o.purchased ? t('已饮用', 'Used') : fullHp ? t('生命已满', 'Full HP') : `🪙 ${o.price} ${t('饮用', 'Drink')}`}
+                      </button>`
+                }
               </div>
             </div>
           `;
@@ -1779,6 +1870,7 @@ export class GameUI {
           const dps = (dmg / Math.max(0.1, cd)).toFixed(1);
           const mergeMatch = canMergeWeaponWithOffer(state, o.itemId, o.tier);
           const fullAndNoMerge = state.weapons.length >= MAX_WEAPONS && !mergeMatch;
+          const showAdClaim = !o.purchased && !canAfford && !fullAndNoMerge && adClaimAvail;
 
           return `
             <div class="offer-card ${o.purchased ? 'sold' : ''}" style="border-color:${o.purchased ? 'var(--border)' : tm.color};box-shadow:${o.purchased ? 'none' : `0 4px 18px ${tm.glow}`}">
@@ -1797,9 +1889,13 @@ export class GameUI {
                 ${mergeMatch && !o.purchased ? `<div class="merge-hint" style="margin-top:6px;">✨ ${t(`可与同名武器合成至 T${o.tier + 1}！`, `Auto-merges into T${o.tier + 1}!`)}</div>` : ''}
               </div>
               <div class="offer-actions">
-                <button class="btn btn-sm btn-gold btn-buy" data-buy-offer="${o.uid}" ${o.purchased || !canAfford || fullAndNoMerge ? 'disabled' : ''}>
-                  ${o.purchased ? t('已购入', 'Sold') : fullAndNoMerge ? t('武器槽满', 'Slots Full') : `🪙 ${o.price} ${t('购买', 'Buy')}`}
-                </button>
+                ${
+                  showAdClaim
+                    ? `<button class="btn btn-sm btn-ad btn-buy" data-ad-claim-offer="${o.uid}" title="${t(`原价 ${o.price} 金币 · 没钱可看广告免费拿（每波限 1 件）`, `Price ${o.price}g · Watch an Ad to claim free (1/wave)`)}">🎬 ${t('看广告免费拿', 'Ad Free')} (${o.price}g)</button>`
+                    : `<button class="btn btn-sm btn-gold btn-buy" data-buy-offer="${o.uid}" ${o.purchased || !canAfford || fullAndNoMerge ? 'disabled' : ''}>
+                        ${o.purchased ? t('已购入', 'Sold') : fullAndNoMerge ? t('武器槽满', 'Slots Full') : `🪙 ${o.price} ${t('购买', 'Buy')}`}
+                      </button>`
+                }
                 <button class="btn btn-sm" data-lock-offer="${o.uid}" ${o.purchased ? 'disabled' : ''} title="${t('锁定保留到下一波', 'Lock for next wave')}">
                   ${o.locked ? '🔒' : '🔓'}
                 </button>
@@ -1808,6 +1904,7 @@ export class GameUI {
           `;
         } else {
           const relic = locRelic(getRelicById(o.itemId));
+          const showAdClaim = !o.purchased && !canAfford && adClaimAvail;
           return `
             <div class="offer-card ${o.purchased ? 'sold' : ''}" style="border-color:${o.purchased ? 'var(--border)' : relic.cursed ? '#ff4d6d' : tm.color};box-shadow:${o.purchased ? 'none' : `0 4px 18px ${tm.glow}`}">
               <div>
@@ -1825,9 +1922,13 @@ export class GameUI {
                 ${relic.specialDesc ? `<div class="hazard-box" style="margin-top:6px;">✨ ${relic.specialDesc}</div>` : ''}
               </div>
               <div class="offer-actions">
-                <button class="btn btn-sm btn-gold btn-buy" data-buy-offer="${o.uid}" ${o.purchased || !canAfford ? 'disabled' : ''}>
-                  ${o.purchased ? t('已购入', 'Sold') : `🪙 ${o.price} ${t('购买', 'Buy')}`}
-                </button>
+                ${
+                  showAdClaim
+                    ? `<button class="btn btn-sm btn-ad btn-buy" data-ad-claim-offer="${o.uid}" title="${t(`原价 ${o.price} 金币 · 没钱可看广告免费拿（每波限 1 件）`, `Price ${o.price}g · Watch an Ad to claim free (1/wave)`)}">🎬 ${t('看广告免费拿', 'Ad Free')} (${o.price}g)</button>`
+                    : `<button class="btn btn-sm btn-gold btn-buy" data-buy-offer="${o.uid}" ${o.purchased || !canAfford ? 'disabled' : ''}>
+                        ${o.purchased ? t('已购入', 'Sold') : `🪙 ${o.price} ${t('购买', 'Buy')}`}
+                      </button>`
+                }
                 <button class="btn btn-sm" data-lock-offer="${o.uid}" ${o.purchased ? 'disabled' : ''} title="${t('锁定保留到下一波', 'Lock for next wave')}">
                   ${o.locked ? '🔒' : '🔓'}
                 </button>
@@ -1935,10 +2036,19 @@ export class GameUI {
                 ${isNextBoss ? ` · <strong style="color:#ff6978">👑 ${t('下一波为 BOSS 战！', 'BOSS Wave next!')}</strong>` : isNextElite ? ` · <strong style="color:#ffd44d">⚠️ ${t('下一波精英怪压境！', 'Elite incoming next!')}</strong>` : ''}
               </div>
             </div>
-            <div style="display:flex;align-items:center;gap:9px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <button class="btn btn-sm" id="btn-shop-lang">🌐 ${isEn() ? '中文' : 'EN'}</button>
               <div style="font-size:17px;font-weight:900;" class="gold-text">🪙 ${state.gold}</div>
-              <button class="btn btn-sm btn-gold" id="btn-reroll-shop" ${state.gold < state.shopRerollCost ? 'disabled' : ''}>🎲 ${t('刷新', 'Reroll')} (-${state.shopRerollCost})</button>
+              ${
+                adGoldAvail
+                  ? `<button class="btn btn-sm btn-ad" id="btn-ad-shop-gold" title="${t('观看激励广告领取本波战备金币补给（每波限 1 次）', 'Watch a Rewarded Ad for bonus Gold (1/wave)')}">🎬 +${adGoldBonus}🪙</button>`
+                  : ''
+              }
+              ${
+                state.gold < state.shopRerollCost && adRerollAvail
+                  ? `<button class="btn btn-sm btn-ad" id="btn-ad-reroll-shop">🎬 ${t('看广告免费刷新', 'Free Ad Reroll')}</button>`
+                  : `<button class="btn btn-sm btn-gold" id="btn-reroll-shop" ${state.gold < state.shopRerollCost ? 'disabled' : ''}>🎲 ${t('刷新', 'Reroll')} (-${state.shopRerollCost})</button>`
+              }
               <button class="btn btn-primary" id="btn-next-wave" style="padding:9px 20px;font-size:14.5px;">⚔️ ${t(`开始第 ${nextWave} 波`, `Start Wave ${nextWave}`)}</button>
             </div>
           </div>
@@ -1991,8 +2101,13 @@ export class GameUI {
     `;
 
     this.root.querySelector('#btn-shop-lang')?.addEventListener('click', () => this.actions.onToggleLang());
+    this.root.querySelector('#btn-ad-shop-gold')?.addEventListener('click', () => this.actions.onAdShopGold());
+    this.root.querySelector('#btn-ad-reroll-shop')?.addEventListener('click', () => this.actions.onAdRerollShop());
     this.root.querySelectorAll<HTMLElement>('[data-buy-offer]').forEach((el) => {
       el.addEventListener('click', () => this.actions.onBuyOffer(el.dataset.buyOffer!));
+    });
+    this.root.querySelectorAll<HTMLElement>('[data-ad-claim-offer]').forEach((el) => {
+      el.addEventListener('click', () => this.actions.onAdClaimOffer(el.dataset.adClaimOffer!));
     });
     this.root.querySelectorAll<HTMLElement>('[data-lock-offer]').forEach((el) => {
       el.addEventListener('click', () => this.actions.onToggleLockOffer(el.dataset.lockOffer!));
@@ -2115,6 +2230,13 @@ export class GameUI {
           <button class="btn btn-gold" id="btn-forge-random" ${state.gold < randCost ? 'disabled' : ''}>
             🎲 ${t('随机属性附魔', 'Random Enchant')} (-🪙${randCost})
           </button>
+          ${
+            state.gold < randCost && state.shopAdForgeUsedWave !== state.wave
+              ? `<button class="btn btn-ad" id="btn-forge-ad-free">
+                  🎬 ${t('没钱？看广告免费附魔（本波 1 次）', 'Short on Gold? Free Ad Enchant (1/wave)')}
+                </button>`
+              : ''
+          }
           <button class="btn btn-soul" id="btn-forge-locked" ${!lockedDef || state.gold < lockCost ? 'disabled' : ''}>
             🔒 ${
               lockedDef
@@ -2137,6 +2259,9 @@ export class GameUI {
     overlay.querySelector('#btn-forge-random')?.addEventListener('click', () => {
       this.actions.onEnchantWeapon(wpn.uid);
     });
+    overlay.querySelector('#btn-forge-ad-free')?.addEventListener('click', () => {
+      this.actions.onAdEnchantWeapon(wpn.uid);
+    });
     overlay.querySelector('#btn-forge-locked')?.addEventListener('click', () => {
       if (!this.selectedLockEnchantId) return;
       this.actions.onEnchantWeapon(wpn.uid, this.selectedLockEnchantId);
@@ -2146,6 +2271,84 @@ export class GameUI {
       this.selectedLockEnchantId = null;
       this.renderShop(state);
     });
+  }
+
+  public dismissReviveModal(): void {
+    this.root.querySelector('#revive-modal')?.remove();
+  }
+
+  public renderReviveModal(state: RunState, metaSave: MetaSaveData, toastMsg = ''): void {
+    this.dismissReviveModal();
+    const { goldCost, shardCost } = getReviveCosts(state.wave, state.revivesUsed);
+    const revivesLeft = Math.max(0, MONETIZATION_RULES.MAX_REVIVES_PER_RUN - state.revivesUsed);
+    const canPayGold = state.gold >= goldCost;
+    const canPayShards = metaSave.soulShards >= shardCost;
+    const noCurrency = !canPayGold && !canPayShards;
+    const hero = locHero(getHeroById(state.heroId));
+
+    const div = document.createElement('div');
+    div.id = 'revive-modal';
+    div.className = 'screen-overlay transparent-dim';
+    div.style.zIndex = '48';
+    div.innerHTML = `
+      <div class="modal-box revive-modal-box">
+        <div style="text-align:center;margin-bottom:14px;">
+          <div style="font-size:11.5px;letter-spacing:3px;color:#ff6e82;font-weight:800;">SECOND CHANCE · ${t(`第 ${state.wave} 波濒死抉择`, `WAVE ${state.wave} REVIVAL`)}</div>
+          <h2 class="modal-title" style="font-size:26px;margin:4px 0;color:#ffe082;">⚡ ${t('圣光复苏 · 是否原地复活？', 'Fallen in Battle · Revive Now?')}</h2>
+          <div class="card-sub">
+            ${hero.name} · ${t(`本局剩余复活机会：`, `Revives Left This Run: `)}<strong style="color:#6bffab;">${revivesLeft}/${MONETIZATION_RULES.MAX_REVIVES_PER_RUN}</strong>
+            · ${t('复活后满血满蓝 + 3.5 秒无敌清弹幕震退敌群！', 'Full HP/MP + 3.5s Invulnerability & Knockback Shockwave!')}
+          </div>
+        </div>
+
+        <div class="revive-wallet-bar">
+          <span>${t('当前金币：', 'Gold: ')}<strong class="gold-text">🪙 ${state.gold}</strong></span>
+          <span>${t('当前魂晶：', 'Shards: ')}<strong style="color:#e0b5ff;">💎 ${metaSave.soulShards}</strong></span>
+        </div>
+
+        ${toastMsg ? `<div class="revive-toast">${toastMsg}</div>` : ''}
+
+        <div class="revive-options-grid">
+          <div class="revive-option-card ${canPayGold ? '' : 'muted-card'}">
+            <div class="revive-opt-icon">🪙</div>
+            <div class="revive-opt-title">${t('金币复活', 'Revive with Gold')}</div>
+            <div class="revive-opt-sub">${t(`消耗局内 ${goldCost} 金币`, `Spend ${goldCost} Run Gold`)}</div>
+            <button class="btn btn-gold" id="btn-revive-gold" ${canPayGold ? '' : 'disabled'}>
+              ${canPayGold ? `🪙 ${goldCost} ${t('立即复活', 'Revive')}` : t(`金币不足 (需 ${goldCost})`, `Need ${goldCost}g`)}
+            </button>
+          </div>
+
+          <div class="revive-option-card ${canPayShards ? '' : 'muted-card'}">
+            <div class="revive-opt-icon">💎</div>
+            <div class="revive-opt-title">${t('魂晶复活', 'Revive with Shards')}</div>
+            <div class="revive-opt-sub">${t(`消耗 ${shardCost} 永久魂晶`, `Spend ${shardCost} Soul Shards`)}</div>
+            <button class="btn btn-soul" id="btn-revive-shards" ${canPayShards ? '' : 'disabled'}>
+              ${canPayShards ? `💎 ${shardCost} ${t('立即复活', 'Revive')}` : t(`魂晶不足 (需 ${shardCost})`, `Need ${shardCost}💎`)}
+            </button>
+          </div>
+
+          <div class="revive-option-card featured ${noCurrency ? 'pulse-focus' : ''}">
+            <div class="revive-opt-tag">${noCurrency ? t('没钱救命推荐', 'FREE RESCUE') : t('免费复活', 'FREE')}</div>
+            <div class="revive-opt-icon">🎬</div>
+            <div class="revive-opt-title">${t('看广告免费复活', 'Watch Ad · Free Revive')}</div>
+            <div class="revive-opt-sub">${t('无需金币与魂晶，完整观看激励广告即可复苏', '0 Gold / 0 Shards · Watch rewarded ad to revive')}</div>
+            <button class="btn btn-ad" id="btn-revive-ad">
+              🎬 ${t('观看广告 · 免费复活', 'Watch Ad · Revive Free')}
+            </button>
+          </div>
+        </div>
+
+        <div style="text-align:center;margin-top:14px;">
+          <button class="btn btn-sm btn-danger" id="btn-revive-giveup">💀 ${t('放弃复活，直接进入战绩结算', 'Give Up & View Run Summary')}</button>
+        </div>
+      </div>
+    `;
+
+    this.root.appendChild(div);
+    div.querySelector('#btn-revive-gold')?.addEventListener('click', () => this.actions.onReviveWithGold());
+    div.querySelector('#btn-revive-shards')?.addEventListener('click', () => this.actions.onReviveWithShards());
+    div.querySelector('#btn-revive-ad')?.addEventListener('click', () => this.actions.onReviveWithAd());
+    div.querySelector('#btn-revive-giveup')?.addEventListener('click', () => this.actions.onGiveUpRevive());
   }
 
   public renderPauseOverlay(show: boolean, state?: RunState | null): void {
