@@ -506,6 +506,7 @@ export class ArenaScene extends Phaser.Scene {
   private waveXpCollected = 0;
   private waveChestsCollected = 0;
   private waveBankedReturned = 0;
+  private waveKills = 0;
   private finalFiveAlerted = false;
 
   // World layers
@@ -913,6 +914,23 @@ export class ArenaScene extends Phaser.Scene {
     this.ambientGfx.clear();
   }
 
+  private getWaveHpScale(wave: number): number {
+    if (wave <= 1) return 0.65;
+    const stageMult = 1 + Math.floor((wave - 1) / 5) * 0.22;
+    let base = 0.72 + (wave - 1) * 0.42 + Math.pow(wave - 1, 1.92) * 0.115;
+    if (wave > 20) base *= Math.pow(1.16, wave - 20);
+    return base * stageMult;
+  }
+
+  private getWaveDmgScale(wave: number): number {
+    if (wave <= 1) return 0.72;
+    return 0.84 + (wave - 1) * 0.16 + Math.pow(Math.max(0, wave - 3), 1.38) * 0.045;
+  }
+
+  private getWaveSpeedScale(wave: number): number {
+    return 1 + Math.min(0.42, (wave - 1) * 0.022);
+  }
+
   private isCurrentWaveBoss(state: RunState): boolean {
     if (state.isEndless) return state.wave % 10 === 0;
     if (state.runMode === 'expedition_20') {
@@ -976,6 +994,7 @@ export class ArenaScene extends Phaser.Scene {
     this.waveXpCollected = 0;
     this.waveChestsCollected = 0;
     this.waveBankedReturned = 0;
+    this.waveKills = 0;
     this.finalFiveAlerted = false;
 
     const map = this.mapDef;
@@ -1104,9 +1123,13 @@ export class ArenaScene extends Phaser.Scene {
     const isMiniBossWave = this.isCurrentWaveMiniBoss(state);
     this.activeMajorBossId = isBossWave ? this.resolveMajorBossId(state, map) : map.bossId;
     this.activeMiniBossId = isMiniBossWave ? this.resolveMiniBossId(state, map) : '';
-    this.waveDuration = isBossWave ? 999 : isMiniBossWave ? Math.min(54, 38 + Math.min(12, state.wave) * 1.1) : Math.min(55, 28 + Math.min(14, state.wave) * 2.2);
+    this.waveDuration = isBossWave
+      ? 999
+      : isMiniBossWave
+      ? Math.min(48, 36 + Math.min(10, state.wave) * 0.9)
+      : Math.min(44, 24 + Math.min(12, state.wave) * 1.65);
     this.waveTimeLeft = this.waveDuration;
-    this.spawnTimer = 0.35;
+    this.spawnTimer = state.wave === 1 ? 0.65 : 0.35;
     this.hazardTimer = 4.6;
     this.interactableRespawnTimer = 7.5;
     this.eliteSpawnedCount = 0;
@@ -1141,21 +1164,21 @@ export class ArenaScene extends Phaser.Scene {
       this.spawnAlly('totem', this.playerX + 64, this.playerY + 18, startTotemDmg, 14, 'skill');
     }
 
-    const initialBarrels = this.waveEvent === 'volatile_arena' ? 12 : 8;
+    const initialBarrels = this.waveEvent === 'volatile_arena' ? 11 : 7;
     for (let i = 0; i < initialBarrels; i++) {
       this.spawnInteractable('barrel');
     }
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 3; i++) {
       this.spawnInteractable('crystal');
     }
 
     const eventBannerMap: Record<WaveEventId, string> = {
       none: '',
-      bounty: t('💰 特殊波次：黄金赏金潮（金币掉落+50% · 双倍宝藏哥布林）！', '💰 Event Wave: Golden Bounty (+50% Gold · 2x Goblins)!'),
+      bounty: t('💰 特殊波次：黄金赏金潮（金币掉落+28% · 双倍宝藏哥布林）！', '💰 Event Wave: Golden Bounty (+28% Gold · 2x Goblins)!'),
       mana_storm: t('⚡ 特殊波次：秘能涌动潮（回蓝加速 · 技能冷却加快12%）！', '⚡ Event Wave: Mana Storm (Bonus MP Regen · 12% faster CDs)!'),
       twin_shrines: t('⛩️ 特殊波次：双重祭坛赐福（双祭坛同时降临战场）！', '⛩️ Event Wave: Twin Shrines (2 Shrines spawn at once)!'),
       volatile_arena: t('💥 特殊波次：爆裂战场潮（海量元素爆裂桶高频刷新）！', '💥 Event Wave: Volatile Arena (Extra blast barrels)!'),
-      blood_moon: t('🩸 险境词缀：血月狂潮（敌速+14% 敌伤+15% · 金币+60% 暴伤+35%）！', '🩸 Mutator: Blood Moon (Foes +14% Spd/+15% DMG · +60% Gold & +35% Crit DMG)!'),
+      blood_moon: t('🩸 险境词缀：血月狂潮（敌速+14% 敌伤+15% · 金币+30% 暴伤+35%）！', '🩸 Mutator: Blood Moon (Foes +14% Spd/+15% DMG · +30% Gold & +35% Crit DMG)!'),
       mana_drought: t('🌑 险境词缀：秘法枯竭（自然回蓝-40% · 武器伤+25% · 极限闪避回+24MP）！', '🌑 Mutator: Mana Drought (-40% MP Regen · +25% Weapon DMG · Perfect Dodge +24 MP)!')
     };
 
@@ -1196,7 +1219,10 @@ export class ArenaScene extends Phaser.Scene {
       );
     }
 
-    const openingCount = Math.round((7 + Math.min(12, state.wave) * 1.4) * this.diffDef.spawnRateMult);
+    const openingCount =
+      state.wave === 1
+        ? Math.round(5 * Math.min(1.15, this.diffDef.spawnRateMult))
+        : Math.round((6 + Math.min(12, state.wave) * 1.25) * this.diffDef.spawnRateMult);
     for (let i = 0; i < openingCount; i++) {
       this.spawnWaveEnemyFromPool();
     }
@@ -4005,21 +4031,27 @@ export class ArenaScene extends Phaser.Scene {
 
     this.interactableRespawnTimer -= dt;
     if (this.interactableRespawnTimer <= 0) {
-      this.interactableRespawnTimer = this.waveEvent === 'volatile_arena' ? 5.0 : 8.2;
-      const maxBarrels = this.waveEvent === 'volatile_arena' ? 12 : 8;
+      this.interactableRespawnTimer = this.waveEvent === 'volatile_arena' ? 5.2 : 9.0;
+      const maxBarrels = this.waveEvent === 'volatile_arena' ? 11 : 7;
       const activeBarrels = this.interactables.filter((o) => o.alive && o.kind === 'barrel').length;
       const activeCrystals = this.interactables.filter((o) => o.alive && o.kind === 'crystal').length;
       if (activeBarrels < maxBarrels) this.spawnInteractable('barrel');
-      if (activeCrystals < 4) this.spawnInteractable('crystal');
+      if (activeCrystals < 3) this.spawnInteractable('crystal');
     }
 
     this.spawnTimer -= dt;
-    const maxEnemies = Math.min(92, Math.round((30 + Math.min(18, state.wave) * 5.8) * diff.spawnRateMult));
+    const wave1CapRelief = state.wave === 1 ? 0.72 : 1.0;
+    const maxEnemies = Math.min(92, Math.round((28 + Math.min(18, state.wave) * 5.2) * diff.spawnRateMult * wave1CapRelief));
     if (this.spawnTimer <= 0 && this.enemies.length + this.spawnMarkers.length < maxEnemies) {
-      const baseInterval = isBossWave ? 1.85 : Math.max(0.26, 1.0 - Math.min(14, state.wave) * 0.055);
-      this.spawnTimer = baseInterval / diff.spawnRateMult;
+      const baseInterval = isBossWave
+        ? 1.85
+        : state.wave === 1
+        ? 1.18
+        : Math.max(0.28, 1.05 - Math.min(14, state.wave) * 0.052);
+      const effSpawnRate = state.wave === 1 ? Math.min(1.15, diff.spawnRateMult) : diff.spawnRateMult;
+      this.spawnTimer = baseInterval / effSpawnRate;
 
-      const batch = isBossWave ? 2 : state.wave >= 10 ? 5 : state.wave >= 6 ? 4 : state.wave >= 3 ? 3 : 2;
+      const batch = isBossWave ? 2 : state.wave >= 9 ? 5 : state.wave >= 5 ? 4 : state.wave >= 2 ? 3 : 2;
       for (let i = 0; i < batch; i++) {
         this.spawnWaveEnemyFromPool();
       }
@@ -4106,8 +4138,8 @@ export class ArenaScene extends Phaser.Scene {
         sound.shrine();
         this.spawnRingEffect(s.x, s.y, 200, 0xffd54a, 0.4);
         this.spawnPickup('chest', s.x, s.y, 1);
-        for (let k = 0; k < 5; k++) {
-          this.spawnPickup('gold', s.x + (Math.random() - 0.5) * 60, s.y + (Math.random() - 0.5) * 60, 5 + this.runState.wave);
+        for (let k = 0; k < 4; k++) {
+          this.spawnPickup('gold', s.x + (Math.random() - 0.5) * 60, s.y + (Math.random() - 0.5) * 60, 4 + Math.floor(this.runState.wave * 0.6));
         }
         this.showBanner(t('🏆 封印试炼完成！快拾取黄金秘宝箱与金币！', '🏆 Cursed Seal Cleared! Grab the Golden Chest!'), 2.6);
         s.sprite.destroy();
@@ -4278,7 +4310,13 @@ export class ArenaScene extends Phaser.Scene {
     let maxIdx = 1;
     if (wave >= 2) maxIdx = 2;
     if (wave >= 3) maxIdx = 3;
-    const chosenId = pool[Math.floor(Math.random() * Math.min(pool.length, maxIdx + 1))];
+    const available = Math.min(pool.length, maxIdx + 1);
+    let chosenIdx = Math.floor(Math.random() * available);
+    // Stage 2+ (Wave 6+): shift composition toward heavier tanks, healers, and ranged threats
+    if (wave >= 6 && available >= 4 && Math.random() < Math.min(0.45, 0.22 + (wave - 6) * 0.03)) {
+      chosenIdx = Math.random() < 0.55 ? 3 : 2;
+    }
+    const chosenId = pool[chosenIdx];
     const pos = this.pickSafeSpawnPos(260, 680);
     this.scheduleEnemySpawn(chosenId, pos.x, pos.y);
   }
@@ -4493,13 +4531,11 @@ export class ArenaScene extends Phaser.Scene {
         this.spawnRingEffect(obj.x, obj.y, 82, 0xffd54a, 0.25);
         this.spawnDeathBurst(obj.x, obj.y, 0x6be8ff, 10);
         this.spawnFloatingText(obj.x, obj.y - 22, t('💎 秘晶碎裂！', '💎 Geode Shattered!'), '#ffe066', 15, true);
-        for (let k = 0; k < 3; k++) {
-          this.spawnPickup('gold', obj.x + (Math.random() - 0.5) * 42, obj.y + (Math.random() - 0.5) * 42, 4 + this.runState.wave);
-        }
         for (let k = 0; k < 2; k++) {
-          this.spawnPickup('mana', obj.x + (Math.random() - 0.5) * 38, obj.y + (Math.random() - 0.5) * 38, 18);
+          this.spawnPickup('gold', obj.x + (Math.random() - 0.5) * 42, obj.y + (Math.random() - 0.5) * 42, 2 + Math.floor(this.runState.wave * 0.45));
         }
-        this.spawnPickup('xp', obj.x, obj.y, 10 + this.runState.wave * 2);
+        this.spawnPickup('mana', obj.x + (Math.random() - 0.5) * 32, obj.y + (Math.random() - 0.5) * 32, 16);
+        this.spawnPickup('xp', obj.x, obj.y, 6 + this.runState.wave);
         if (Math.random() < 0.28) this.spawnPickup('heart', obj.x, obj.y, 12);
       } else {
         this.runState.barrelsExploded += 1;
@@ -4641,20 +4677,23 @@ export class ArenaScene extends Phaser.Scene {
     const diff = this.diffDef!;
     const isClone = Boolean(opts?.isClone);
     const isSplitChild = Boolean(opts?.isSplitChild);
-    const waveScaleHp = 1 + (state.wave - 1) * 0.34 + Math.pow(state.wave - 1, 1.65) * 0.068;
+    const waveScaleHp = this.getWaveHpScale(state.wave);
+    const wave1DiffRelief = state.wave === 1 ? 0.85 : 1.0;
     const bossScale =
       def.role === 'boss'
         ? state.wave >= 20
-          ? 2.15 + (state.wave - 20) * 0.25
+          ? 6.4 * Math.pow(1.65, Math.max(0, (state.wave - 20) / 10))
           : state.runMode === 'expedition_20' && state.wave === 10
-          ? 0.85
-          : 1.15
+          ? 2.15
+          : 2.55
         : def.role === 'miniboss'
         ? state.wave >= 15
-          ? 1.85 + (state.wave - 15) * 0.2
-          : 1.0
+          ? 5.4 * Math.pow(1.55, Math.max(0, (state.wave - 15) / 10))
+          : 1.65
+        : def.role === 'elite'
+        ? Math.max(1.0, waveScaleHp * 0.55)
         : waveScaleHp;
-    const baseMaxHp = Math.round(def.hp * bossScale * diff.enemyHpMult);
+    const baseMaxHp = Math.round(def.hp * bossScale * diff.enemyHpMult * wave1DiffRelief);
     const maxHp = isClone
       ? Math.max(70, opts?.cloneHp ?? Math.round(baseMaxHp * 0.17))
       : isSplitChild
@@ -4808,7 +4847,10 @@ export class ArenaScene extends Phaser.Scene {
     const map = this.mapDef!;
     const diff = this.diffDef!;
     const state = this.runState!;
-    const waveDmgScale = (1 + (state.wave - 1) * 0.13) * diff.enemyDmgMult * (1 + state.pactEnemyDmgBonus);
+    const wave1DmgRelief = state.wave === 1 ? 0.86 : 1.0;
+    const waveDmgScale = this.getWaveDmgScale(state.wave) * diff.enemyDmgMult * wave1DmgRelief * (1 + state.pactEnemyDmgBonus);
+    const waveSpeedMult = this.getWaveSpeedScale(state.wave);
+    const projSpeedMult = diff.enemySpeedMult * (1 + Math.min(0.3, (state.wave - 1) * 0.016));
     const speedPactMult = 1 + state.pactEnemySpeedBonus;
     const nowSec = this.time.now / 1000;
     const snapshot = [...this.enemies];
@@ -4919,7 +4961,7 @@ export class ArenaScene extends Phaser.Scene {
               e.x,
               e.y,
               ang,
-              255 * diff.enemySpeedMult,
+              255 * projSpeedMult,
               projDmg,
               e.def.projectileColor ?? e.def.color
             );
@@ -4951,7 +4993,7 @@ export class ArenaScene extends Phaser.Scene {
       } else {
         const enrageSpd = e.enraged ? 1.22 : 1.0;
         const childSpd = e.isSplitChild ? 1.28 : 1.0;
-        const effSpeed = e.def.speed * diff.enemySpeedMult * speedPactMult * enrageSpd * childSpd * e.slowFactor;
+        const effSpeed = e.def.speed * diff.enemySpeedMult * waveSpeedMult * speedPactMult * enrageSpd * childSpd * e.slowFactor;
         e.aiTimer -= dt;
 
         if (e.def.role === 'goblin_loot') {
@@ -4985,7 +5027,7 @@ export class ArenaScene extends Phaser.Scene {
             const blades = e.enraged ? 12 : 8;
             for (let k = 0; k < blades; k++) {
               const ba = (k / blades) * Math.PI * 2;
-              this.spawnEnemyProjectile(e.x, e.y, ba, 265 * diff.enemySpeedMult, Math.round(e.def.damage * 0.9 * waveDmgScale), e.def.projectileColor ?? 0xff476e);
+              this.spawnEnemyProjectile(e.x, e.y, ba, 265 * projSpeedMult, Math.round(e.def.damage * 0.9 * waveDmgScale), e.def.projectileColor ?? 0xff476e);
             }
             e.state = 'chase';
             e.aiTimer = (e.def.role === 'boss' ? 2.1 : 2.6) * (e.enraged ? 0.75 : 1);
@@ -5023,7 +5065,7 @@ export class ArenaScene extends Phaser.Scene {
             }
             if (e.aiTimer <= 0 && dist < 500) {
               e.aiTimer = 2.1 + Math.random() * 0.7;
-              this.spawnEnemyProjectile(e.x, e.y, Math.atan2(dy, dx), 275 * diff.enemySpeedMult, Math.round(e.def.damage * waveDmgScale), e.def.projectileColor ?? 0xd46bff);
+              this.spawnEnemyProjectile(e.x, e.y, Math.atan2(dy, dx), 275 * projSpeedMult, Math.round(e.def.damage * waveDmgScale), e.def.projectileColor ?? 0xd46bff);
             }
           } else if (e.def.role === 'healer') {
             if (dist > 270) {
@@ -5049,7 +5091,7 @@ export class ArenaScene extends Phaser.Scene {
               if (healedAny) {
                 this.spawnFloatingText(e.x, e.y - 24, t('✨ 群体治疗!', '✨ Heal Pulse!'), '#6bffa8', 12, false);
               } else if (dist < 480) {
-                this.spawnEnemyProjectile(e.x, e.y, Math.atan2(dy, dx), 255 * diff.enemySpeedMult, Math.round(e.def.damage * waveDmgScale), e.def.projectileColor ?? 0x7eff9c);
+                this.spawnEnemyProjectile(e.x, e.y, Math.atan2(dy, dx), 255 * projSpeedMult, Math.round(e.def.damage * waveDmgScale), e.def.projectileColor ?? 0x7eff9c);
               }
             }
           } else if (e.def.role === 'blinker') {
@@ -5090,7 +5132,7 @@ export class ArenaScene extends Phaser.Scene {
                 const baseA = Math.atan2(dy, dx);
                 const cloneDmg = Math.max(4, Math.round(e.def.damage * 0.55 * waveDmgScale));
                 for (let k = -1; k <= 1; k++) {
-                  this.spawnEnemyProjectile(e.x, e.y, baseA + k * 0.26, 250 * diff.enemySpeedMult, cloneDmg, 0x54f0ff);
+                  this.spawnEnemyProjectile(e.x, e.y, baseA + k * 0.26, 250 * projSpeedMult, cloneDmg, 0x54f0ff);
                 }
                 e.aiTimer = 2.1 + Math.random() * 0.6;
               } else if (e.def.bossSkills && e.def.bossSkills.length > 0) {
@@ -5110,7 +5152,7 @@ export class ArenaScene extends Phaser.Scene {
                   const baseA = Math.atan2(dy, dx);
                   for (let k = 0; k < count; k++) {
                     const a = baseA + (k / count) * Math.PI * 2;
-                    this.spawnEnemyProjectile(e.x, e.y, a, 235 * diff.enemySpeedMult, Math.round(e.def.damage * waveDmgScale), e.def.projectileColor ?? 0xff5a36);
+                    this.spawnEnemyProjectile(e.x, e.y, a, 235 * projSpeedMult, Math.round(e.def.damage * waveDmgScale), e.def.projectileColor ?? 0xff5a36);
                   }
                   this.spawnRingEffect(e.x, e.y, 78, e.def.color, 0.26);
                   e.aiTimer = 3.0 * cdScale;
@@ -5570,6 +5612,7 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     this.runState.kills += 1;
+    this.waveKills += 1;
     this.combo += 1;
     this.comboTimer = this.comboMaxTime;
     if (this.combo > this.runState.maxCombo) this.runState.maxCombo = this.combo;
@@ -5627,53 +5670,82 @@ export class ArenaScene extends Phaser.Scene {
       this.runState.goblinsKilled += 1;
       sound.shrine();
       this.spawnFloatingText(x, y - 30, t('💰 宝藏爆仓！', '💰 Jackpot!'), '#ffe047', 19, true);
-      for (let k = 0; k < 8; k++) {
-        this.spawnPickup('gold', x + (Math.random() - 0.5) * 65, y + (Math.random() - 0.5) * 65, 6);
+      const coinVal = 4 + Math.floor(this.runState.wave * 0.4);
+      for (let k = 0; k < 6; k++) {
+        this.spawnPickup('gold', x + (Math.random() - 0.5) * 65, y + (Math.random() - 0.5) * 65, coinVal);
       }
-      for (let k = 0; k < 3; k++) {
-        this.spawnPickup('mana', x + (Math.random() - 0.5) * 50, y + (Math.random() - 0.5) * 50, 20);
+      for (let k = 0; k < 2; k++) {
+        this.spawnPickup('mana', x + (Math.random() - 0.5) * 50, y + (Math.random() - 0.5) * 50, 18);
       }
       this.spawnPickup('heart', x, y, 18);
     } else {
-      let goldVal =
-        this.waveEvent === 'blood_moon'
-          ? Math.ceil(def.goldValue * 1.6)
-          : this.waveEvent === 'bounty'
-          ? Math.ceil(def.goldValue * 1.5)
-          : def.goldValue;
-      // Gambler passive (+38% gold) & Midas Touch Ult (2x gold + heart orb!)
+      const isMajorTarget = def.role === 'elite' || def.role === 'miniboss' || def.role === 'boss';
+      const w = this.runState.wave;
+      // Smooth kill-volume economy throttling: prevents 300+ late-wave kills from flooding 2000g/3000xp per wave!
+      let goldDropProb = 1.0;
+      let xpDropProb = 1.0;
+      if (!isMajorTarget) {
+        const soft1 = 30 + w * 5;
+        const soft2 = 75 + w * 9;
+        if (this.waveKills <= soft1) {
+          goldDropProb = 0.72;
+          xpDropProb = 0.8;
+        } else if (this.waveKills <= soft2) {
+          goldDropProb = 0.3;
+          xpDropProb = 0.36;
+        } else {
+          goldDropProb = 0.11;
+          xpDropProb = 0.15;
+        }
+      }
+
+      const eventGoldMult =
+        this.waveEvent === 'blood_moon' ? 1.3 : this.waveEvent === 'bounty' ? 1.28 : 1.0;
+      let goldVal = Math.max(
+        1,
+        Math.round(def.goldValue * (isMajorTarget ? 0.65 : 0.58) * eventGoldMult)
+      );
       if (killHero.goldDropMult && killHero.goldDropMult !== 1) {
         goldVal = Math.max(1, Math.round(goldVal * killHero.goldDropMult));
       }
       if (this.midasTouchTimer > 0) {
-        goldVal *= 2;
-        if (Math.random() < 0.32) {
+        goldVal = Math.max(2, Math.round(goldVal * 1.65));
+        if (Math.random() < 0.25) {
           this.spawnPickup('heart', x + (Math.random() - 0.5) * 20, y + (Math.random() - 0.5) * 20, 8);
         }
       }
-      // Drain Brotato-style Scavenger Bag bonus gold!
-      if (this.runState.bankedScavengerGold > 0) {
-        const take = Math.min(this.runState.bankedScavengerGold, Math.max(2, goldVal));
-        this.runState.bankedScavengerGold -= take;
-        this.waveBankedReturned += take;
-        goldVal += take;
+      const xpVal = Math.max(1, Math.round(def.xpValue * (isMajorTarget ? 0.75 : 0.62)));
+
+      if (Math.random() < xpDropProb) {
+        this.spawnPickup('xp', x + (Math.random() - 0.5) * 14, y + (Math.random() - 0.5) * 14, xpVal);
       }
 
-      this.spawnPickup('xp', x + (Math.random() - 0.5) * 14, y + (Math.random() - 0.5) * 14, def.xpValue);
-      this.spawnPickup('gold', x + (Math.random() - 0.5) * 18, y + (Math.random() - 0.5) * 18, goldVal);
+      const shouldDropGold = Math.random() < goldDropProb;
+      if (shouldDropGold || this.runState.bankedScavengerGold > 0) {
+        let dropGold = shouldDropGold ? goldVal : 0;
+        if (this.runState.bankedScavengerGold > 0) {
+          const take = Math.min(this.runState.bankedScavengerGold, Math.max(2, goldVal));
+          this.runState.bankedScavengerGold -= take;
+          this.waveBankedReturned += take;
+          dropGold += take;
+        }
+        if (dropGold > 0) {
+          this.spawnPickup('gold', x + (Math.random() - 0.5) * 18, y + (Math.random() - 0.5) * 18, dropGold);
+        }
+      }
 
-      const manaDropChance = this.waveEvent === 'mana_storm' ? 0.22 : this.waveEvent === 'mana_drought' ? 0.06 : 0.1;
+      const manaDropChance = this.waveEvent === 'mana_storm' ? 0.2 : this.waveEvent === 'mana_drought' ? 0.05 : 0.09;
       if (Math.random() < manaDropChance || def.role === 'elite') {
         this.spawnPickup('mana', x + (Math.random() - 0.5) * 22, y + (Math.random() - 0.5) * 22, 10);
       }
-      if (Math.random() < 0.035) {
+      if (Math.random() < 0.03) {
         this.spawnPickup('heart', x, y, 12);
       }
       if (def.role === 'elite' || def.role === 'miniboss') {
         this.spawnPickup('chest', x, y, 1);
         if (def.role === 'miniboss') {
-          for (let k = 0; k < 5; k++) {
-            this.spawnPickup('gold', x + (Math.random() - 0.5) * 60, y + (Math.random() - 0.5) * 60, 8);
+          for (let k = 0; k < 4; k++) {
+            this.spawnPickup('gold', x + (Math.random() - 0.5) * 60, y + (Math.random() - 0.5) * 60, 5 + Math.floor(w * 0.4));
           }
           for (let k = 0; k < 2; k++) {
             this.spawnPickup('mana', x + (Math.random() - 0.5) * 46, y + (Math.random() - 0.5) * 46, 18);
@@ -6054,7 +6126,7 @@ export class ArenaScene extends Phaser.Scene {
     const dist = 120 + Math.random() * 260;
     const x = Phaser.Math.Clamp(this.playerX + Math.cos(angle) * dist, pad, map.arenaWidth - pad);
     const y = Phaser.Math.Clamp(this.playerY + Math.sin(angle) * dist, pad, map.arenaHeight - pad);
-    const waveDmg = (9 + this.runState!.wave * 2.1) * this.diffDef!.enemyDmgMult;
+    const waveDmg = 13 * this.getWaveDmgScale(this.runState!.wave) * this.diffDef!.enemyDmgMult;
 
     if (map.hazardType === 'spores') {
       this.zones.push({
@@ -6356,8 +6428,8 @@ export class ArenaScene extends Phaser.Scene {
           }
         } else if (p.kind === 'gold') {
           sound.pickupGold();
-          const comboBonus = this.combo >= 25 && Math.random() < 0.25 ? 1 : 0;
-          const luckBonus = Math.random() * 100 < stats.luck ? 1 : 0;
+          const comboBonus = this.combo >= 40 && Math.random() < 0.12 ? 1 : 0;
+          const luckBonus = Math.random() * 100 < Math.min(28, stats.luck * 0.45) ? 1 : 0;
           const total = p.value + luckBonus + comboBonus;
           state.gold += total;
           state.totalGoldEarned += total;
@@ -6480,7 +6552,9 @@ export class ArenaScene extends Phaser.Scene {
 
       const greedStacks = hasRelicSpecial(this.runState, 'gold_interest');
       if (greedStacks > 0) {
-        goldInterest = Math.min(40 * greedStacks, Math.floor(this.runState.gold * 0.15 * greedStacks));
+        const cap = Math.min(50, 25 * greedStacks);
+        const rate = Math.min(0.2, 0.1 * greedStacks);
+        goldInterest = Math.min(cap, Math.floor(this.runState.gold * rate));
         if (goldInterest > 0) {
           this.runState.gold += goldInterest;
           this.runState.totalGoldEarned += goldInterest;
@@ -6853,7 +6927,7 @@ export class ArenaScene extends Phaser.Scene {
       mana_storm: t('⚡ 秘能涌动潮', '⚡ Mana Storm'),
       twin_shrines: t('⛩️ 双重祭坛', '⛩️ Twin Shrines'),
       volatile_arena: t('💥 爆裂战场潮', '💥 Volatile Arena'),
-      blood_moon: t('🩸 血月狂潮 (敌强化·高掉金)', '🩸 Blood Moon (Harder·+60% Gold)'),
+      blood_moon: t('🩸 血月狂潮 (敌强化·金币+30%)', '🩸 Blood Moon (Harder·+30% Gold)'),
       mana_drought: t('🌑 秘法枯竭 (回蓝-40%·伤+25%)', '🌑 Mana Drought (-40% MP·+25% DMG)')
     };
 

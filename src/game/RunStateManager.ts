@@ -101,7 +101,7 @@ export function createInitialRunState(
     lastWaveReport: null,
     level: 1,
     xp: 0,
-    xpToNext: 24,
+    xpToNext: 38,
     pendingLevelUps: 0,
     pendingChestBonuses: 0,
     pendingPactEvent: false,
@@ -228,7 +228,7 @@ export function grantXp(state: RunState, amount: number): boolean {
     state.xp -= state.xpToNext;
     state.level += 1;
     state.pendingLevelUps += 1;
-    state.xpToNext = Math.round(24 + state.level * 15 + Math.pow(state.level, 1.42) * 3.8);
+    state.xpToNext = Math.round(38 + state.level * 26 + Math.pow(state.level, 1.65) * 6.8);
     const eff = computeEffectiveStats(state);
     state.hp = Math.min(eff.maxHp, state.hp + Math.round(eff.maxHp * 0.06));
     state.mp = Math.min(eff.maxMp, state.mp + Math.round(eff.maxMp * 0.1));
@@ -283,7 +283,7 @@ export function generateShopOffers(state: RunState, preserveLocked = true): void
       }
       usedKeys.add(`weapon_${chosen.id}`);
       const tier = rollTier(state.wave, eff.luck);
-      const waveScale = 1 + (state.wave - 1) * 0.05;
+      const waveScale = 1 + (state.wave - 1) * 0.1;
       const price = Math.round(getWeaponPrice(chosen, tier) * waveScale);
       fresh.push({
         uid: nextUid('offer'),
@@ -301,7 +301,7 @@ export function generateShopOffers(state: RunState, preserveLocked = true): void
       const pool = exactTierPool.length > 0 ? exactTierPool : tierPool.length > 0 ? tierPool : RELICS.filter((r) => r.tier <= Math.max(1, targetTier));
       const chosen = pool[Math.floor(Math.random() * pool.length)] ?? RELICS[0];
       usedKeys.add(`relic_${chosen.id}`);
-      const waveScale = 1 + (state.wave - 1) * 0.05;
+      const waveScale = 1 + (state.wave - 1) * 0.1;
       fresh.push({
         uid: nextUid('offer'),
         kind: 'relic',
@@ -325,12 +325,12 @@ export function canMergeWeaponWithOffer(state: RunState, defId: string, tier: Ti
 export function getReviveCosts(wave: number, revivesUsed: number): { goldCost: number; shardCost: number } {
   if (revivesUsed <= 0) {
     return {
-      goldCost: 35 + wave * 8,
+      goldCost: 28 + wave * 6,
       shardCost: 20
     };
   }
   return {
-    goldCost: 70 + wave * 14,
+    goldCost: 58 + wave * 11,
     shardCost: 45
   };
 }
@@ -494,7 +494,7 @@ export function rerollShop(state: RunState, freeByAd = false): boolean {
   if (!freeByAd) {
     if (state.gold < state.shopRerollCost) return false;
     state.gold -= state.shopRerollCost;
-    state.shopRerollCost = Math.min(45, state.shopRerollCost + 3);
+    state.shopRerollCost = Math.min(55, state.shopRerollCost + 3 + Math.floor(state.wave * 0.35));
   }
   generateShopOffers(state, true);
   return true;
@@ -522,14 +522,14 @@ export function openFreeChestReward(state: RunState): { relicId: string; bonusGo
   if (chosen.statMods.maxMp && chosen.statMods.maxMp > 0) {
     state.mp = Math.min(newEff.maxMp, state.mp + chosen.statMods.maxMp);
   }
-  const bonusGold = 18 + state.wave * 4;
+  const bonusGold = 14 + state.wave * 2;
   state.gold += bonusGold;
   state.totalGoldEarned += bonusGold;
   return { relicId: chosen.id, bonusGold };
 }
 
 export function generateAbyssPacts(wave: number): AbyssPactOption[] {
-  const goldBonus = 75 + wave * 12;
+  const goldBonus = 50 + wave * 7;
   return [
     {
       id: 'pact_blood_might',

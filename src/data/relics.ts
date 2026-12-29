@@ -123,10 +123,10 @@ export const RELICS: RelicDef[] = [
     spriteKey: 'relic_ring',
     tier: 2,
     price: 36,
-    description: '受诅咒的财富之戒，经济雪球滚得飞快。',
+    description: '受诅咒的财富之戒，提供稳健的波次存款利息。',
     statMods: { luck: 14, pickupRange: 40 },
     special: 'gold_interest',
-    specialDesc: '每波结束时额外获得当前持有金币 15% 的利息（上限 +40 金币）。'
+    specialDesc: '每波结束时额外获得当前持有金币 10% 的利息（单枚上限 +25，多枚叠加上限 +50 金币）。'
   },
   {
     id: 'scavenger_bag',

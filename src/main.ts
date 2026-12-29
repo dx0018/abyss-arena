@@ -175,7 +175,7 @@ class GameApp {
           if (victory) {
             this.showEndScreen(true);
           } else {
-            this.runState.shopRerollCost = 6 + Math.floor(this.runState.wave * 1.2);
+            this.runState.shopRerollCost = 5 + Math.floor(this.runState.wave * 1.6);
             generateShopOffers(this.runState, true);
             this.waveReportPending = Boolean(this.runState.lastWaveReport);
             this.proceedPostWaveFlow();

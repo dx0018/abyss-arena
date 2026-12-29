@@ -682,8 +682,8 @@ export const RELICS_EN: Record<string, RelicEnText> = {
   },
   greed_ring: {
     name: 'Ring of Greed',
-    description: 'Cursed golden band that snowballs your wave economy.',
-    specialDesc: 'Grants +15% interest on held gold each wave (up to +40).'
+    description: 'Cursed golden band that grants steady wave-end interest.',
+    specialDesc: 'Grants +10% interest on held gold each wave (+25 cap per ring, max +50 stacked).'
   },
   scavenger_bag: {
     name: 'Scavenger Satchel',
@@ -877,7 +877,7 @@ export const PACTS_EN: Record<string, (wave: number) => PactEnText> = {
   }),
   pact_greed_haste: (wave) => ({
     title: 'Black Market Windfall',
-    benefitText: `Gain +${75 + wave * 12} Gold & 1 free Rare/Epic Relic`,
+    benefitText: `Gain +${50 + wave * 7} Gold & 1 free Rare/Epic Relic`,
     costText: 'Future enemies gain +12% Move Speed & +10% DMG'
   }),
   pact_arcane_overdrive: () => ({
