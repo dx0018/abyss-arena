@@ -31,6 +31,10 @@ export function nextUid(prefix: string): string {
 
 export const MAX_WEAPONS = 6;
 
+export function getMaxWeapons(state: RunState): number {
+  return getHeroById(state.heroId).maxWeapons ?? MAX_WEAPONS;
+}
+
 export function createInitialRunState(
   heroId: string,
   mapId: string,
@@ -63,7 +67,7 @@ export function createInitialRunState(
     tier: 1
   };
 
-  const startGold = 24 + talentBonuses.startGold;
+  const startGold = 24 + talentBonuses.startGold + (hero.startGoldBonus ?? 0);
   const totalWaves = runMode === 'expedition_20' ? 20 : map.totalWaves;
 
   return {
@@ -154,16 +158,26 @@ export function computeEffectiveStats(state: RunState): PlayerStats {
     }
   }
 
+  const hero = getHeroById(state.heroId);
+  // Gambler passive: every 50 Gold held grants +4% Damage (up to +40%)
+  if (hero.specialTrait === 'gambler_gold') {
+    const goldBonus = Math.min(40, Math.floor(state.gold / 50) * 4);
+    stats.damagePct += goldBonus;
+  }
+
   stats.maxHp = Math.max(35, Math.round(stats.maxHp));
-  stats.hpRegen = Math.max(0, Number(stats.hpRegen.toFixed(1)));
+  stats.hpRegen = hero.disableHpRegen ? 0 : Math.max(0, Number(stats.hpRegen.toFixed(1)));
   stats.maxMp = Math.max(40, Math.round(stats.maxMp));
   stats.mpRegen = Math.max(0.6, Number(stats.mpRegen.toFixed(1)));
+  stats.armor = Math.max(-12, Math.min(60, Math.round(stats.armor)));
+  stats.damagePct = Math.max(-50, Math.round(stats.damagePct));
+  stats.rangePct = Math.max(-35, Math.min(200, Math.round(stats.rangePct)));
   stats.moveSpeed = Math.max(140, Math.min(450, Math.round(stats.moveSpeed)));
   stats.critChance = Math.max(0, Math.min(92, Math.round(stats.critChance)));
   stats.critDamage = Math.max(125, Math.round(stats.critDamage));
-  stats.dodge = Math.max(0, Math.min(60, Math.round(stats.dodge)));
-  stats.lifesteal = Math.max(0, Math.min(55, Math.round(stats.lifesteal)));
-  stats.cooldownReduction = Math.max(0, Math.min(38, Math.round(stats.cooldownReduction)));
+  stats.dodge = hero.disableDodge ? 0 : Math.max(0, Math.min(60, Math.round(stats.dodge)));
+  stats.lifesteal = hero.disableLifesteal ? 0 : Math.max(0, Math.min(55, Math.round(stats.lifesteal)));
+  stats.cooldownReduction = Math.max(0, Math.min(45, Math.round(stats.cooldownReduction)));
   stats.attackSpeedPct = Math.max(-40, Math.min(280, Math.round(stats.attackSpeedPct)));
   stats.pickupRange = Math.max(70, Math.round(stats.pickupRange + Math.max(0, stats.luck) * 0.75));
 
@@ -318,10 +332,11 @@ export function buyShopOffer(
   }
 
   if (offer.kind === 'weapon') {
-    if (state.weapons.length >= MAX_WEAPONS) {
+    const cap = getMaxWeapons(state);
+    if (state.weapons.length >= cap) {
       const mergeTarget = canMergeWeaponWithOffer(state, offer.itemId, offer.tier);
       if (!mergeTarget) {
-        return { ok: false, reason: '武器槽已满(6/6)，可出售或合成同阶武器' };
+        return { ok: false, reason: `武器槽已满(${cap}/${cap})，可出售或合成同阶武器` };
       }
       state.gold -= effectivePrice;
       mergeTarget.tier = (mergeTarget.tier + 1) as Tier;

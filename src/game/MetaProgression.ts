@@ -2,12 +2,16 @@ import {
   BountySlot,
   CompletedQuestReward,
   DifficultyId,
+  HeroDef,
   MetaSaveData,
   PlayerStats,
   RunState
 } from '../types';
 import { getTalentUpgradeCost, META_TALENTS } from '../data/talents';
 import { ACHIEVEMENT_QUESTS, BOUNTY_POOL, getQuestById, MILESTONE_QUESTS } from '../data/quests';
+import { HEROES } from '../data/heroes';
+
+export const STARTER_HERO_IDS = ['paladin', 'archmage', 'ranger', 'assassin'];
 
 const STORAGE_KEY_V3 = 'abyss_arena_meta_v3';
 const STORAGE_KEY_V2 = 'abyss_arena_meta_v2';
@@ -39,12 +43,84 @@ function defaultSave(): MetaSaveData {
     clearedMaps20: [],
     completedQuests: [],
     activeBounties: pickFreshBounties([], 3),
+    unlockedHeroes: [...STARTER_HERO_IDS],
+    bestCombo: 0,
+    lifetimeElites: 0,
+    lifetimePerfectWaves: 0,
+    lifetimeTier4Merges: 0,
     lifetimeBarrels: 0,
     lifetimeShrines: 0,
     lifetimeSeals: 0,
     totalRuns: 0,
     totalKills: 0
   };
+}
+
+export function getHeroUnlockProgress(
+  save: MetaSaveData,
+  hero: HeroDef
+): { unlocked: boolean; current: number; target: number; pct: number } {
+  if (!hero.unlockRule) {
+    return { unlocked: true, current: 1, target: 1, pct: 100 };
+  }
+  const target = hero.unlockRule.target;
+  let current = 0;
+  switch (hero.unlockRule.metric) {
+    case 'total_kills':
+      current = save.totalKills;
+      break;
+    case 'best_combo':
+      current = save.bestCombo;
+      break;
+    case 'lifetime_barrels':
+      current = save.lifetimeBarrels;
+      break;
+    case 'cleared_maps':
+      current = save.clearedMaps.length;
+      break;
+    case 'perfect_pickup':
+      current = save.lifetimePerfectWaves + (save.completedQuests.includes('ach_perfect_pickup') ? 1 : 0);
+      break;
+    case 'lifetime_shrines':
+      current = save.lifetimeShrines;
+      break;
+    case 'lifetime_elites':
+      current = save.lifetimeElites;
+      break;
+    case 'tier4_merge':
+      current = save.lifetimeTier4Merges + (save.completedQuests.includes('ach_first_t4') ? 1 : 0);
+      break;
+  }
+  const unlocked = save.unlockedHeroes.includes(hero.id) || current >= target;
+  const clamped = Math.min(target, current);
+  return {
+    unlocked,
+    current: clamped,
+    target,
+    pct: Math.min(100, Math.round((clamped / Math.max(1, target)) * 100))
+  };
+}
+
+export function isHeroUnlocked(save: MetaSaveData, heroId: string): boolean {
+  const hero = HEROES.find((h) => h.id === heroId);
+  if (!hero) return true;
+  return getHeroUnlockProgress(save, hero).unlocked;
+}
+
+export function reconcileHeroUnlocks(save: MetaSaveData): string[] {
+  const newlyUnlocked: string[] = [];
+  for (const id of STARTER_HERO_IDS) {
+    if (!save.unlockedHeroes.includes(id)) save.unlockedHeroes.push(id);
+  }
+  for (const hero of HEROES) {
+    if (save.unlockedHeroes.includes(hero.id)) continue;
+    const prog = getHeroUnlockProgress(save, hero);
+    if (prog.current >= prog.target) {
+      save.unlockedHeroes.push(hero.id);
+      newlyUnlocked.push(hero.id);
+    }
+  }
+  return newlyUnlocked;
 }
 
 export function loadMetaSave(): MetaSaveData {
@@ -63,12 +139,20 @@ export function loadMetaSave(): MetaSaveData {
           Array.isArray(p.activeBounties) && p.activeBounties.length > 0
             ? p.activeBounties
             : pickFreshBounties([], 3),
+        unlockedHeroes: Array.isArray(p.unlockedHeroes) ? [...p.unlockedHeroes] : [...STARTER_HERO_IDS],
+        bestCombo: typeof p.bestCombo === 'number' ? p.bestCombo : 0,
+        lifetimeElites: typeof p.lifetimeElites === 'number' ? p.lifetimeElites : 0,
+        lifetimePerfectWaves: typeof p.lifetimePerfectWaves === 'number' ? p.lifetimePerfectWaves : 0,
+        lifetimeTier4Merges: typeof p.lifetimeTier4Merges === 'number' ? p.lifetimeTier4Merges : 0,
         lifetimeBarrels: typeof p.lifetimeBarrels === 'number' ? p.lifetimeBarrels : 0,
         lifetimeShrines: typeof p.lifetimeShrines === 'number' ? p.lifetimeShrines : 0,
         lifetimeSeals: typeof p.lifetimeSeals === 'number' ? p.lifetimeSeals : 0,
         totalRuns: typeof p.totalRuns === 'number' ? p.totalRuns : 0,
         totalKills: typeof p.totalKills === 'number' ? p.totalKills : 0
       };
+      // Retroactively unlock heroes if existing save already earned them
+      const retro = reconcileHeroUnlocks(save);
+      if (retro.length > 0) saveMetaSave(save);
       return save;
     }
 
@@ -81,6 +165,7 @@ export function loadMetaSave(): MetaSaveData {
       fresh.clearedMaps = Array.isArray(old.clearedMaps) ? old.clearedMaps : [];
       fresh.totalRuns = typeof old.totalRuns === 'number' ? old.totalRuns : 0;
       fresh.totalKills = typeof old.totalKills === 'number' ? old.totalKills : 0;
+      reconcileHeroUnlocks(fresh);
     }
     saveMetaSave(fresh);
     return fresh;
@@ -183,13 +268,17 @@ export function evaluateRunQuestsAndSave(
   save: MetaSaveData,
   state: RunState,
   victory: boolean
-): { totalShards: number; rewards: CompletedQuestReward[] } {
+): { totalShards: number; rewards: CompletedQuestReward[]; newlyUnlockedHeroIds: string[] } {
   const rewards: CompletedQuestReward[] = [];
   const completedWaves = victory ? state.wave : Math.max(0, state.wave - 1);
   const runDiffRank = DIFF_RANK[state.difficultyId];
 
   save.totalRuns += 1;
   save.totalKills += state.kills;
+  save.bestCombo = Math.max(save.bestCombo, state.maxCombo);
+  save.lifetimeElites += state.elitesKilled;
+  if (state.hadPerfectPickupWave) save.lifetimePerfectWaves += 1;
+  if (state.mergedTier4) save.lifetimeTier4Merges += 1;
   save.lifetimeBarrels += state.barrelsExploded;
   save.lifetimeShrines += state.shrinesActivated;
   save.lifetimeSeals += state.sealsCompleted;
@@ -280,8 +369,9 @@ export function evaluateRunQuestsAndSave(
     save.activeBounties = keptBounties;
   }
 
+  const newlyUnlockedHeroIds = reconcileHeroUnlocks(save);
   const totalShards = rewards.reduce((sum, r) => sum + r.shards, 0);
   save.soulShards += totalShards;
   saveMetaSave(save);
-  return { totalShards, rewards };
+  return { totalShards, rewards, newlyUnlockedHeroIds };
 }

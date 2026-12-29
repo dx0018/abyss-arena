@@ -33,10 +33,10 @@ import {
   computeEffectiveStats,
   findMergePartner,
   getEnchantCost,
-  getReviveCosts,
-  MAX_WEAPONS
+  getMaxWeapons,
+  getReviveCosts
 } from '../game/RunStateManager';
-import { getTalentRank } from '../game/MetaProgression';
+import { getHeroUnlockProgress, getTalentRank } from '../game/MetaProgression';
 import { getSpriteDataUrl } from '../game/PixelTextures';
 import { sound } from '../game/SoundEngine';
 import { getSettings, JoystickMode, updateSettings } from '../game/SettingsManager';
@@ -596,29 +596,63 @@ export class GameUI {
 
     const selHeroRaw = getHeroById(this.selectedHeroId);
     const selHero = locHero(selHeroRaw);
+    const selHeroUnlock = getHeroUnlockProgress(metaSave, selHeroRaw);
     const selHeroWpn = locWeapon(getWeaponById(selHero.startWeaponId));
     const selDiff = locDifficulty(getDifficultyById(this.selectedDifficultyId));
     const baseUrl = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL || './';
     const mapBgFile: Record<string, string> = {
-      dark_forest: 'ground_dark_forest.jpg',
-      lava_forge: 'ground_lava_forge.jpg',
-      frost_abyss: 'ground_frost_abyss.jpg',
+      whispering_woods: 'ground_whispering_woods.jpg',
+      molten_catacombs: 'ground_molten_catacombs.jpg',
+      frozen_ruins: 'ground_frozen_ruins.jpg',
       void_sanctum: 'ground_void_sanctum.jpg'
     };
+
+    const unlockedCount = HEROES.filter((h) => getHeroUnlockProgress(metaSave, h).unlocked).length;
 
     const heroTiles = HEROES.map((rawH) => {
       const h = locHero(rawH);
       const isSel = h.id === this.selectedHeroId;
+      const prog = getHeroUnlockProgress(metaSave, rawH);
       const shortName = h.name.split('·')[0].split(' - ')[0].trim();
       return `
-        <button class="v7-hero-tile ${isSel ? 'selected' : ''}" data-hero-id="${h.id}" style="--accent:${h.accentColor}" title="${h.name}">
+        <button class="v7-hero-tile ${isSel ? 'selected' : ''} ${prog.unlocked ? '' : 'locked'}" data-hero-id="${h.id}" style="--accent:${h.accentColor}" title="${h.name}">
+          ${prog.unlocked ? '' : `<span class="v7-lock-badge">🔒</span>`}
           <div class="v7-hero-tile-art">
             <img class="art-img" src="${getSpriteDataUrl(h.spriteKey)}" alt="${h.name}" />
           </div>
           <span class="v7-hero-tile-name">${shortName}</span>
+          ${
+            prog.unlocked
+              ? ''
+              : `<div class="v7-tile-prog"><div style="width:${prog.pct}%"></div></div>`
+          }
         </button>
       `;
     }).join('');
+
+    const prosHtml = selHero.pros
+      .map((line) => `<div class="v7-trait-line pro"><span>✓</span><span>${line}</span></div>`)
+      .join('');
+    const consHtml = selHero.cons
+      .map((line) => `<div class="v7-trait-line con"><span>✗</span><span>${line}</span></div>`)
+      .join('');
+    const unlockRuleText = selHeroRaw.unlockRule
+      ? isEn()
+        ? selHeroRaw.unlockRule.labelEn
+        : selHeroRaw.unlockRule.label
+      : '';
+    const unlockBannerHtml =
+      !selHeroUnlock.unlocked && selHeroRaw.unlockRule
+        ? `
+          <div class="v7-unlock-banner">
+            <div class="v7-unlock-banner-head">
+              <span>🔒 ${t('任务解锁条件', 'Unlock Challenge')}: <strong>${unlockRuleText}</strong></span>
+              <span class="v7-unlock-count">${selHeroUnlock.current} / ${selHeroUnlock.target}</span>
+            </div>
+            <div class="v7-unlock-bar"><div style="width:${selHeroUnlock.pct}%"></div></div>
+          </div>
+        `
+        : '';
 
     const mapCards = MAPS.map((rawM) => {
       const m = locMap(rawM);
@@ -636,7 +670,7 @@ export class GameUI {
         : '';
 
       return `
-        <button class="v7-map-card ${isSel ? 'selected' : ''}" data-map-id="${m.id}" style="--map-accent:${m.palette.accentHex};background-image:linear-gradient(135deg, rgba(10,8,16,0.72), rgba(10,8,16,0.92)), url('${bgImg}');">
+        <button class="v7-map-card ${isSel ? 'selected' : ''}" data-map-id="${m.id}" style="--map-accent:${m.palette.accentHex};background-image:linear-gradient(135deg, rgba(10,8,16,0.34), rgba(10,8,16,0.78)), url('${bgImg}');">
           <div class="v7-map-card-top">
             <span class="v7-map-name">${m.name}</span>
             ${statusBadge}
@@ -683,25 +717,30 @@ export class GameUI {
 
           <div class="v7-lobby-grid">
             <div class="v7-lobby-col">
-              <div class="v7-pane-label">${t('选择英雄', 'SELECT HERO')}</div>
+              <div class="v7-pane-label">${t('选择英雄', 'SELECT HERO')} <span class="v7-roster-count">${unlockedCount}/${HEROES.length}</span></div>
 
-              <div class="v7-hero-spotlight" style="--accent:${selHero.accentColor}">
+              <div class="v7-hero-spotlight ${selHeroUnlock.unlocked ? '' : 'is-locked'}" style="--accent:${selHero.accentColor}">
                 <div class="v7-spotlight-top">
                   <div class="v7-spotlight-avatar">
                     <img class="art-img" src="${getSpriteDataUrl(selHero.spriteKey)}" alt="${selHero.name}" />
                   </div>
                   <div class="v7-spotlight-info">
                     <div class="v7-spotlight-name-row">
-                      <h2 class="v7-spotlight-name">${selHero.name}</h2>
+                      <h2 class="v7-spotlight-name">${selHeroUnlock.unlocked ? '' : '🔒 '}${selHero.name}</h2>
                       <span class="v7-spotlight-role">${selHero.title}</span>
                     </div>
-                    <p class="v7-spotlight-desc">${selHero.description}</p>
                     <div class="v7-start-wpn">
                       <img class="art-img" src="${getSpriteDataUrl(selHeroWpn.spriteKey)}" alt="${selHeroWpn.name}" />
-                      <span>${t('初始武器', 'Weapon')}: <strong>${selHeroWpn.name}</strong></span>
+                      <span>${t('初始', 'Start')}: <strong>${selHeroWpn.name}</strong>${selHeroRaw.maxWeapons ? ` · ${t(`限 ${selHeroRaw.maxWeapons} 武器槽`, `Max ${selHeroRaw.maxWeapons} Weapons`)}` : ''}</span>
+                    </div>
+                    <div class="v7-pros-cons">
+                      ${prosHtml}
+                      ${consHtml}
                     </div>
                   </div>
                 </div>
+
+                ${unlockBannerHtml}
 
                 <div class="v7-skill-strip">
                   <div class="v7-skill-chip" title="${selHero.passiveDesc}">
@@ -714,21 +753,21 @@ export class GameUI {
                   <div class="v7-skill-chip" title="${selHero.skillDesc}">
                     <span class="v7-skill-key gold">Space</span>
                     <div class="v7-skill-copy">
-                      <strong>${selHero.skillName} <small>${selHero.skillManaCost}MP</small></strong>
+                      <strong>${selHero.skillName} <small>${selHero.skillManaCost}MP${selHeroRaw.skillHpCostPct ? ` +${Math.round(selHeroRaw.skillHpCostPct * 100)}%HP` : ''}</small></strong>
                       <span>${selHero.skillDesc}</span>
                     </div>
                   </div>
                   <div class="v7-skill-chip" title="${selHero.ultDesc}">
                     <span class="v7-skill-key soul">Q</span>
                     <div class="v7-skill-copy">
-                      <strong>${selHero.ultName} <small>${selHero.ultManaCost}MP</small></strong>
+                      <strong>${selHero.ultName} <small>${selHero.ultManaCost}MP${selHeroRaw.ultHpCostPct ? ` +${Math.round(selHeroRaw.ultHpCostPct * 100)}%HP` : ''}</small></strong>
                       <span>${selHero.ultDesc}</span>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div class="v7-hero-roster">${heroTiles}</div>
+              <div class="v7-hero-roster v7-roster-12">${heroTiles}</div>
             </div>
 
             <div class="v7-lobby-col v7-battle-col">
@@ -755,8 +794,12 @@ export class GameUI {
               </div>
 
               <div class="v7-launch-wrap">
-                <button class="btn btn-primary v7-launch-btn" id="btn-start-run">
-                  ⚔️ ${t('踏入深渊 · 开始战斗', 'ENTER THE ABYSS')}
+                <button class="btn btn-primary v7-launch-btn" id="btn-start-run" ${selHeroUnlock.unlocked ? '' : 'disabled'}>
+                  ${
+                    selHeroUnlock.unlocked
+                      ? `⚔️ ${t('踏入深渊 · 开始战斗', 'ENTER THE ABYSS')}`
+                      : `🔒 ${t(`完成任务解锁「${selHero.name.split('·')[0].trim()}」`, `Complete Quest to Unlock`)}`
+                  }
                 </button>
                 <div class="v7-launch-hint desktop-only">
                   <kbd>WASD</kbd> ${t('移动', 'Move')} · <kbd>Shift</kbd> ${t('闪避', 'Dodge')} · <kbd>Space</kbd> ${t('技能', 'Skill')} · <kbd>Q</kbd> ${t('大招', 'Ult')}
@@ -1061,7 +1104,8 @@ export class GameUI {
       })
       .join('');
 
-    const weaponSlots = Array.from({ length: MAX_WEAPONS })
+    const maxWpnSlots = getMaxWeapons(state);
+    const weaponSlots = Array.from({ length: maxWpnSlots })
       .map((_, idx) => {
         const w = state.weapons[idx];
         if (!w) {
@@ -1896,7 +1940,7 @@ export class GameUI {
           const cd = getWeaponTierCooldown(def, o.tier);
           const dps = (dmg / Math.max(0.1, cd)).toFixed(1);
           const mergeMatch = canMergeWeaponWithOffer(state, o.itemId, o.tier);
-          const fullAndNoMerge = state.weapons.length >= MAX_WEAPONS && !mergeMatch;
+          const fullAndNoMerge = state.weapons.length >= getMaxWeapons(state) && !mergeMatch;
           const showAdClaim = !o.purchased && !canAfford && !fullAndNoMerge && adClaimAvail;
 
           return `
@@ -1987,7 +2031,8 @@ export class GameUI {
 
     const hasAnyMergeable = state.weapons.some((w) => w.tier < 4 && Boolean(findMergePartner(state, w.uid)));
 
-    const invHtml = Array.from({ length: MAX_WEAPONS })
+    const maxSlots = getMaxWeapons(state);
+    const invHtml = Array.from({ length: maxSlots })
       .map((_, i) => {
         const w = state.weapons[i];
         if (!w) {
@@ -2113,7 +2158,7 @@ export class GameUI {
               <div class="v7-arsenal-section">
                 <div class="v7-arsenal-head">
                   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                    <span class="v7-pane-label" style="margin:0;">${t(`已装配武器`, `WEAPONS`)} (${state.weapons.length}/${MAX_WEAPONS})</span>
+                    <span class="v7-pane-label" style="margin:0;">${t(`已装配武器`, `WEAPONS`)} (${state.weapons.length}/${maxSlots})</span>
                     ${synergyHtml ? `<div class="v7-inline-synergies">${synergyHtml}</div>` : ''}
                   </div>
                   ${hasAnyMergeable ? `<button class="btn btn-sm btn-gold" id="btn-auto-merge-all">⚡ ${t('一键合成', 'Merge All')}</button>` : ''}
@@ -2504,6 +2549,31 @@ export class GameUI {
             .join('')
         : `<div class="card-sub" style="padding:4px 0;">${t('本局未达成新里程碑或悬赏（悬赏进度已跨局累计，可在大厅「📜 任务悬赏」查看）', 'No new quests completed this run (Bounty progress saved — check Quests in Lobby)')}</div>`;
 
+    const unlockedBannerHtml =
+      summary.newlyUnlockedHeroIds && summary.newlyUnlockedHeroIds.length > 0
+        ? `
+          <div class="v7-gameover-unlocks">
+            <div class="v7-gameover-unlocks-title">🎉 ${t('达成里程碑 · 解锁新英雄！', 'MILESTONE REACHED · NEW HERO UNLOCKED!')}</div>
+            <div class="v7-gameover-unlocks-row">
+              ${summary.newlyUnlockedHeroIds
+                .map((hid) => {
+                  const h = locHero(getHeroById(hid));
+                  return `
+                    <div class="v7-unlocked-hero-card" style="border-color:${h.accentColor}">
+                      <img class="art-img" src="${getSpriteDataUrl(h.spriteKey)}" alt="${h.name}" />
+                      <div>
+                        <strong style="color:${h.accentColor}">${h.name}</strong>
+                        <div class="card-sub">${h.title}</div>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+        `
+        : '';
+
     this.root.innerHTML = `
       <div class="screen-overlay transparent-dim">
         <div class="modal-box" style="max-width:780px;max-height:94vh;overflow-y:auto;">
@@ -2516,6 +2586,8 @@ export class GameUI {
             </h2>
             <div class="card-sub">${summary.heroName} · ${summary.mapName} · ${summary.difficultyName}</div>
           </div>
+
+          ${unlockedBannerHtml}
 
           <div class="gameover-rewards-box">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">

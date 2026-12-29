@@ -35,6 +35,7 @@ import {
 import {
   evaluateRunQuestsAndSave,
   grantSoulShards,
+  isHeroUnlocked,
   loadMetaSave,
   resetAllTalents,
   spendSoulShards,
@@ -329,10 +330,11 @@ class GameApp {
     difficultyId: DifficultyId,
     runMode: RunModeId
   ): void {
+    const safeHeroId = isHeroUnlocked(this.metaSave, heroId) ? heroId : 'paladin';
     this.isPaused = false;
     this.lastRunSummary = null;
     this.waveReportPending = false;
-    this.runState = createInitialRunState(heroId, mapId, difficultyId, runMode, this.metaSave, sound.muted);
+    this.runState = createInitialRunState(safeHeroId, mapId, difficultyId, runMode, this.metaSave, sound.muted);
     this.launchCurrentWave();
   }
 
@@ -745,7 +747,11 @@ class GameApp {
     const hero = locHero(getHeroById(this.runState.heroId));
     const map = locMap(getMapById(this.runState.mapId));
     const diff = locDifficulty(getDifficultyById(this.runState.difficultyId));
-    const { totalShards, rewards } = evaluateRunQuestsAndSave(this.metaSave, this.runState, victory);
+    const { totalShards, rewards, newlyUnlockedHeroIds } = evaluateRunQuestsAndSave(
+      this.metaSave,
+      this.runState,
+      victory
+    );
 
     const totalPicked = this.runState.totalGoldEarned + this.runState.totalXpCollected;
     const totalMissed = this.runState.totalGoldLost + this.runState.totalXpLost;
@@ -771,6 +777,7 @@ class GameApp {
       avgPickupRatePct,
       soulShardsEarned: totalShards,
       completedRewards: rewards,
+      newlyUnlockedHeroIds,
       damageBySource: { ...this.runState.damageBySource },
       maxCombo: this.runState.maxCombo,
       timeSeconds: this.runState.elapsedSeconds

@@ -205,7 +205,28 @@ export type HeroTrait =
   | 'necro_summon'
   | 'berserker_rage'
   | 'artificer_turret'
-  | 'seraph_shield';
+  | 'seraph_shield'
+  | 'gambler_gold'
+  | 'chrono_time'
+  | 'blood_pact'
+  | 'colossus_titan';
+
+export type HeroUnlockMetric =
+  | 'total_kills'
+  | 'best_combo'
+  | 'lifetime_barrels'
+  | 'cleared_maps'
+  | 'perfect_pickup'
+  | 'lifetime_shrines'
+  | 'lifetime_elites'
+  | 'tier4_merge';
+
+export interface HeroUnlockRule {
+  metric: HeroUnlockMetric;
+  target: number;
+  label: string;
+  labelEn: string;
+}
 
 export interface HeroDef {
   id: string;
@@ -214,19 +235,30 @@ export interface HeroDef {
   spriteKey: string;
   accentColor: string;
   description: string;
+  pros: string[];
+  cons: string[];
   passiveName: string;
   passiveDesc: string;
   skillName: string;
   skillDesc: string;
   skillCooldown: number;
   skillManaCost: number;
+  skillHpCostPct?: number;
   ultName: string;
   ultDesc: string;
   ultCooldown: number;
   ultManaCost: number;
+  ultHpCostPct?: number;
   startWeaponId: string;
   baseStatMods: Partial<PlayerStats>;
   specialTrait: HeroTrait;
+  maxWeapons?: number;
+  disableHpRegen?: boolean;
+  disableLifesteal?: boolean;
+  disableDodge?: boolean;
+  startGoldBonus?: number;
+  goldDropMult?: number;
+  unlockRule?: HeroUnlockRule;
 }
 
 export interface WeaponDef {
@@ -362,6 +394,11 @@ export interface MetaSaveData {
   clearedMaps20: string[];
   completedQuests: string[];
   activeBounties: BountySlot[];
+  unlockedHeroes: string[];
+  bestCombo: number;
+  lifetimeElites: number;
+  lifetimePerfectWaves: number;
+  lifetimeTier4Merges: number;
   lifetimeBarrels: number;
   lifetimeShrines: number;
   lifetimeSeals: number;
@@ -482,6 +519,7 @@ export interface RunSummary {
   avgPickupRatePct: number;
   soulShardsEarned: number;
   completedRewards: CompletedQuestReward[];
+  newlyUnlockedHeroIds: string[];
   damageBySource: Record<string, number>;
   maxCombo: number;
   timeSeconds: number;

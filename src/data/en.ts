@@ -2,6 +2,8 @@ export interface HeroEnText {
   name: string;
   title: string;
   description: string;
+  pros: string[];
+  cons: string[];
   passiveName: string;
   passiveDesc: string;
   skillName: string;
@@ -117,10 +119,12 @@ export const HEROES_EN: Record<string, HeroEnText> = {
     name: 'Paladin · Aldric',
     title: 'Bastion of Dawn',
     description: 'A templar knight in golden winged plate who excels at melee parries and holy blade aura.',
+    pros: ['Max HP +24 · Armor +5 · Melee +4', 'Taking damage triggers radiant knockback thorns'],
+    cons: ['Move Speed -18 · Attack Speed -10%', 'Dodge -4% (heavy plate mobility penalty)'],
     passiveName: 'Sacred Thorns',
-    passiveDesc: 'HP +24, Armor +5, Melee +4; taking damage unleashes a radiant shockwave that knocks back foes.',
+    passiveDesc: 'Taking damage unleashes a radiant shockwave that knocks back foes and reflects Armor-scaled damage.',
     skillName: 'Holy Judgment',
-    skillDesc: 'Unleash a golden blast that stuns nearby enemies for 1.1s and restores 10% Max HP.',
+    skillDesc: 'Unleash a golden blast that stuns nearby enemies for 1.15s and restores 10% Max HP.',
     ultName: 'Swords of Heaven',
     ultDesc: 'Summon 6 orbiting holy greatswords for 4.8s, slashing close foes and reducing damage taken by 30%!'
   },
@@ -128,8 +132,10 @@ export const HEROES_EN: Record<string, HeroEnText> = {
     name: 'Archmage · Vera',
     title: 'Ember Weaver',
     description: 'A high-mana elemental witch who decimates swarms with meteors and triple supernovas.',
+    pros: ['Max MP +22 · MP Regen +1.0/s · Magic +7', 'Range +22% · Cooldown Reduction +10%'],
+    cons: ['Max HP -18 · Armor -3', 'Melee DMG -4 (fragile at close range)'],
     passiveName: 'Arcane Surge',
-    passiveDesc: 'MP +35, MP Regen +2.2/s, Magic +6, Range +20%, Max HP -14.',
+    passiveDesc: 'Born with deep mana reserves, wide spell reach, fast regeneration, and rapid cooldowns.',
     skillName: 'Meteor Burst',
     skillDesc: 'Target the toughest enemy packs with 3 delayed arcane meteors that leave burning ground.',
     ultName: 'Triple Supernova',
@@ -139,8 +145,10 @@ export const HEROES_EN: Record<string, HeroEnText> = {
     name: 'Ranger · Kaelan',
     title: 'Gale Hunter',
     description: 'An agile woodland demon-hunter who kites elites with high speed and homing arrow volleys.',
+    pros: ['Speed +26 · Atk Spd +18% · Ranged +6', 'Crit +10% · Pickup Range +35'],
+    cons: ['Max HP -14 · Armor -2', 'Magic DMG -4 (low margin for error)'],
     passiveName: 'Wind Arrow',
-    passiveDesc: 'Speed +28, Atk Spd +18%, Ranged +5, Crit +9%, Pickup Range +35.',
+    passiveDesc: 'Excels at high-speed kiting, rapid fire, and sweeping arena gold from afar.',
     skillName: 'Gale Step',
     skillDesc: 'Dash invincibly in your move direction, dropping 3 explosive trap arrows along the path.',
     ultName: 'Starfall Volley',
@@ -149,57 +157,119 @@ export const HEROES_EN: Record<string, HeroEnText> = {
   assassin: {
     name: 'Assassin · Nyx',
     title: 'Crimson Nightblade',
-    description: 'A high-risk shinobi with deadly crits, dodge, lifesteal, and Blood Moon harvests.',
+    description: 'A high-risk shinobi with zero natural HP regen, trading armor for lethal crits and lifesteal.',
+    pros: ['Crit +16% · Crit DMG +45% · Dodge +15%', 'Lifesteal +8% · Crits restore extra MP'],
+    cons: ['Max HP -24 · Armor -4', 'Natural HP Regen locked to 0'],
     passiveName: 'Shadow Harvest',
-    passiveDesc: 'Crit +15%, Crit DMG +42%, Dodge +14%, Lifesteal +8%, Crits restore MP, Max HP -18.',
+    passiveDesc: 'Critical strikes restore extra MP; relies entirely on Dodge and Lifesteal to stay alive.',
     skillName: 'Thousand Blades',
-    skillDesc: '1.2s invincible shadow sprint with boosted speed, hurling 16 piercing venom blades around you.',
+    skillDesc: '1.25s invincible shadow sprint with boosted speed, hurling 16 piercing venom blades around you.',
     ultName: 'Blood Moon Domain',
-    ultDesc: 'Unleash a 5s crimson field: +38% Crit, +50% Atk Spd, 2x Lifesteal & pulsing slashes!'
+    ultDesc: 'Unleash a 5.0s crimson field: +38% Crit, +50% Atk Spd, 2x Lifesteal & pulsing slashes!'
   },
   necromancer: {
     name: 'Necromancer · Morgath',
     title: 'Lord of Bones',
-    description: 'A grim death-weaver who raises volatile soul wraiths on kills to detonate monster hordes.',
+    description: 'A grim death-weaver with weak personal weapons who floods the field with volatile wraiths.',
+    pros: ['26% chance on kill to raise homing wraiths', 'Max MP +18 · Magic +6 · CDR +8%'],
+    cons: ['Weapon Damage -15% · Max HP -16', 'Armor -2 (relies on minions & corpse blasts)'],
     passiveName: 'Soul Harvest',
-    passiveDesc: '24% chance on kill to raise a homing volatile skeleton wraith; Magic +5, Max MP +25.',
+    passiveDesc: '26% chance on kill to raise a homing volatile skeleton wraith that explodes on contact.',
     skillName: 'Corpse Detonation',
-    skillDesc: 'Detonate all active minions and necrotic energy around you in massive soul blasts and restore MP!',
+    skillDesc: 'Detonate all active minions and necrotic energy around you in massive soul blasts (+12 MP)!',
     ultName: 'Legion of the Damned',
     ultDesc: 'Summon 7 elite soulfire skeleton warriors that hunt down enemies and explode on impact!'
   },
   berserker: {
     name: 'Berserker · Grom',
     title: 'Bloodfury Titan',
-    description: 'A fearless warlord who trades HP for monstrous attack speed and damage when wounded.',
+    description: 'A fearless warlord with zero HP regen whose speed and damage skyrocket at low HP.',
+    pros: ['Max HP +32 · Melee +7 · Lifesteal +7%', '+0.9% Atk Spd & +0.85% DMG per 1% missing HP'],
+    cons: ['Armor -3 · Ranged DMG -6', 'Natural HP Regen locked to 0'],
     passiveName: 'Bloodrage Surge',
-    passiveDesc: 'Gain +0.85% Attack Speed and +0.75% Damage for every 1% of missing HP!',
+    passiveDesc: 'Gain +0.9% Attack Speed and +0.85% Damage for every 1% of missing HP!',
     skillName: 'Crimson Leap Slam',
     skillDesc: 'Vault forward and smash the ground in a bloody shockwave, knocking back foes and draining HP.',
     ultName: 'Undying Fury',
-    ultDesc: 'Become unkillable (HP cannot drop below 1) for 5s with 2x Lifesteal and massive speed boost!'
+    ultDesc: 'Become unkillable (HP cannot drop below 1) for 5.0s with 2x Lifesteal and massive speed boost!'
   },
   artificer: {
     name: 'Artificer · Toby',
     title: 'Rune Gunsmith',
-    description: 'A dwarven master engineer who fortifies the battlefield with automated arcane turrets.',
+    description: 'A dwarven master engineer who builds turret kill-zones but suffers slow movement and 0 lifesteal.',
+    pros: ['Turrets inherit 100% Ranged & DMG bonuses', 'Armor +5 · Pickup +35 · Luck +12'],
+    cons: ['Move Speed -16 · Attack Speed -12%', 'Lifesteal locked to 0'],
     passiveName: 'Arcane Engineering',
-    passiveDesc: 'Turrets inherit 100% of your Ranged & Damage bonuses; Armor +4, Pickup +30, Luck +10.',
+    passiveDesc: 'Deployed arcane turrets inherit all Ranged and Damage bonuses to fortify the battlefield.',
     skillName: 'Deploy Rune Turret',
     skillDesc: 'Place an auto-targeting rapid-fire arcane turret lasting 16s (up to 3 active at once).',
     ultName: 'Overdrive Matrix',
-    ultDesc: 'Overcharge all turrets for 5s of rapid beam fire and instantly drop 2 heavy cannons!'
+    ultDesc: 'Overcharge all turrets for 5.2s of rapid beam fire and instantly drop 2 heavy cannons!'
   },
   seraph: {
     name: 'Seraph · Seraphina',
     title: 'Radiant Wings',
-    description: 'A celestial champion whose overhealing crystallizes into an impenetrable divine shield.',
+    description: 'A celestial bastion whose overhealing crystallizes into a thick shield, at the cost of slower offense.',
+    pros: ['HP Regen +2.5/s · Armor +3', 'Overhealing converts into up to 45% HP Holy Shield'],
+    cons: ['Damage -12% · Crit Chance -6%', 'Move Speed -10 (defense-focused scaling)'],
     passiveName: 'Aegis of Light',
-    passiveDesc: 'HP Regen +2.5/s; overhealing converts into an absorbing Holy Shield up to 45% Max HP!',
+    passiveDesc: 'High continuous HP regeneration; overhealing crystallizes into an absorbing Holy Shield.',
     skillName: 'Sanctuary Halo',
-    skillDesc: 'Deploy a 4s sacred zone at your feet that continuously restores HP/Shield and burns demons!',
+    skillDesc: 'Deploy a 4.2s sacred zone at your feet that continuously restores HP/Shield and burns demons!',
     ultName: 'Heavenly Judgment',
     ultDesc: 'Instantly fill your Holy Shield and call down 12 homing pillars of divine light across the arena!'
+  },
+  gambler: {
+    name: 'Merchant Lord · Midas',
+    title: 'Golden Law',
+    description: 'A greedy abyssal tycoon who starts fragile and weak, then snowballs via huge gold drops and Luck.',
+    pros: ['Gold Drops +38% · Start +30🪙 · Luck +28', 'Pickup +55 · +4% DMG per 50 Gold held (max +40%)'],
+    cons: ['Base Damage -22% · Max HP -14', 'Armor -2 (weak early waves until rich)'],
+    passiveName: 'Golden Law',
+    passiveDesc: '+38% Gold from kills; every 50 Gold held grants +4% Damage (up to +40%)!',
+    skillName: 'Coin Barrage',
+    skillDesc: 'Hurl 14 piercing golden coins around you and magnetically pull every coin & XP gem on the map!',
+    ultName: 'Midas Touch',
+    ultDesc: 'For 4.5s gain +45% Atk Spd & +25% Speed; every kill drops DOUBLE Gold and healing orbs!'
+  },
+  chronomancer: {
+    name: 'Chronomancer · Chronos',
+    title: 'Weaver of Time',
+    description: 'An astral time-mage with fragile health who freezes enemy bullets, slows hordes, and resets weapons.',
+    pros: ['CDR +18% · Max MP +24 · MP Regen +1.2/s', 'Casting skills resets all weapon CDs & restores 8% MP'],
+    cons: ['Max HP -20 · Damage -14%', 'Armor -3 (glass control specialist)'],
+    passiveName: 'Temporal Shift',
+    passiveDesc: 'Casting your Skill or Ult immediately resets all weapon cooldowns and restores 8% Max MP!',
+    skillName: 'Time Stasis',
+    skillDesc: 'Release a wide cyan stasis wave that damages foes and slows them by 75% (Boss 45%) for 3.2s!',
+    ultName: 'Eternal Time Rift',
+    ultDesc: 'Erase all enemy projectiles and slow every foe across the arena for 4.2s while gaining +65% Atk Spd!'
+  },
+  bloodmancer: {
+    name: 'Bloodmancer · Carmilla',
+    title: 'Scarlet Countess',
+    description: 'A crimson countess who pays health to fuel low-mana blood magic and lethal lifesteal counter-blades.',
+    pros: ['Lifesteal +16% · Max HP +28 · Damage +20%', 'Low-MP skills · Lifesteal fires piercing Blood Blades'],
+    cons: ['Skills/Ult sacrifice 8% / 14% Current HP', 'Armor -4 · Natural HP Regen locked to 0'],
+    passiveName: 'Crimson Pact',
+    passiveDesc: 'Low-mana blood casting; every Lifesteal proc launches a piercing Blood Blade at the nearest foe!',
+    skillName: 'Boiling Blood',
+    skillDesc: 'Sacrifice 8% HP to erupt a crimson tide that inflicts bleed and heals +3 HP per enemy hit!',
+    ultName: 'Scarlet Feast',
+    ultDesc: 'Sacrifice 14% HP for a 4.5s blood-siphon aura draining life from all nearby foes every second!'
+  },
+  colossus: {
+    name: 'Colossus · Titan',
+    title: 'Three-Blade Juggernaut',
+    description: 'A towering juggernaut restricted to 3 weapon slots, pouring monstrous damage & reach into each strike.',
+    pros: ['Damage +70% · Atk Spd +35% · Range +30%', 'Max HP +35 · Armor +6 (colossal weapon scaling)'],
+    cons: ['Weapon slots capped at 3 (harder 6-piece synergies)', 'Move Speed -18 · Dodge locked to 0'],
+    passiveName: 'Titan Armaments',
+    passiveDesc: 'Limited to 3 weapon slots, empowering every single weapon with gigantic damage, speed, and reach!',
+    skillName: 'Titan Quake',
+    skillDesc: 'Stomp the earth to unleash 3 expanding golden seismic shockwaves that crush and stun foes!',
+    ultName: 'Colossal Avatar',
+    ultDesc: '4.8s Unstoppable Avatar: slow-immune, 50% damage reduction, and every attack fires golden shockwaves!'
   }
 };
 
@@ -668,6 +738,10 @@ export const QUESTS_EN: Record<string, QuestEnText> = {
   ach_hero_berserker: { name: 'Immortal Warlord', desc: 'Clear Wave 10 playing as Berserker.' },
   ach_hero_artificer: { name: 'Master Gunsmith', desc: 'Clear Wave 10 playing as Artificer.' },
   ach_hero_seraph: { name: 'Celestial Arbiter', desc: 'Clear Wave 10 playing as Seraph.' },
+  ach_hero_gambler: { name: 'Abyssal Tycoon', desc: 'Clear Wave 10 playing as Merchant Lord.' },
+  ach_hero_chronomancer: { name: 'Master of Time', desc: 'Clear Wave 10 playing as Chronomancer.' },
+  ach_hero_bloodmancer: { name: 'Scarlet Empress', desc: 'Clear Wave 10 playing as Bloodmancer.' },
+  ach_hero_colossus: { name: 'Three-Blade Titan', desc: 'Clear Wave 10 playing as Colossus.' },
 
   bty_kills_180: { name: 'Monster Cull Bounty', desc: 'Slay 180 enemies across runs.' },
   bty_kills_400: { name: 'Great Purge Bounty', desc: 'Slay 400 enemies across runs.' },

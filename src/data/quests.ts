@@ -193,6 +193,50 @@ export const ACHIEVEMENT_QUESTS: QuestDef[] = [
     target: 10,
     heroId: 'seraph',
     metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_gambler',
+    category: 'achievement',
+    icon: '💰',
+    name: '深渊巨贾',
+    desc: '使用「贪婪商主」通关第 10 波',
+    rewardShards: 50,
+    target: 10,
+    heroId: 'gambler',
+    metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_chronomancer',
+    category: 'achievement',
+    icon: '⏳',
+    name: '时序主宰',
+    desc: '使用「时空魔导」通关第 10 波',
+    rewardShards: 50,
+    target: 10,
+    heroId: 'chronomancer',
+    metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_bloodmancer',
+    category: 'achievement',
+    icon: '🩸',
+    name: '猩红女皇',
+    desc: '使用「猩红血魔」通关第 10 波',
+    rewardShards: 55,
+    target: 10,
+    heroId: 'bloodmancer',
+    metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_colossus',
+    category: 'achievement',
+    icon: '⚔️',
+    name: '三兵巨神',
+    desc: '使用「巨像剑圣」通关第 10 波',
+    rewardShards: 55,
+    target: 10,
+    heroId: 'colossus',
+    metric: 'hero_wave10'
   }
 ];
 

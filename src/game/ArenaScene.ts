@@ -463,6 +463,11 @@ export class ArenaScene extends Phaser.Scene {
   private bloodMoonPulseAccum = 0;
   private undyingTimer = 0;
   private turretOverdriveTimer = 0;
+  private midasTouchTimer = 0;
+  private chronoRiftTimer = 0;
+  private scarletFeastTimer = 0;
+  private scarletFeastPulseAccum = 0;
+  private colossusAvatarTimer = 0;
   private shrineFrenzyTimer = 0;
   private windBoostTimer = 0;
 
@@ -695,15 +700,18 @@ export class ArenaScene extends Phaser.Scene {
       this.tryCastUltimate();
     });
 
-    kb.on('keydown-ESC', () => {
-      if (!this.active || this.endingWave) return;
-      this.callbacks?.onPauseRequested();
-    });
-
     kb.on('keydown-P', () => {
       if (!this.active || this.endingWave) return;
       this.callbacks?.onPauseRequested();
     });
+
+    const onWindowKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && this.active && !this.endingWave) {
+        ev.preventDefault();
+        this.callbacks?.onPauseRequested();
+      }
+    };
+    window.addEventListener('keydown', onWindowKeyDown);
 
     const resetInputKeys = () => {
       this.input.keyboard?.resetKeys();
@@ -713,6 +721,7 @@ export class ArenaScene extends Phaser.Scene {
       if (document.hidden) resetInputKeys();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      window.removeEventListener('keydown', onWindowKeyDown);
       window.removeEventListener('blur', resetInputKeys);
     });
 
@@ -949,6 +958,11 @@ export class ArenaScene extends Phaser.Scene {
     this.bloodMoonTimer = 0;
     this.undyingTimer = 0;
     this.turretOverdriveTimer = 0;
+    this.midasTouchTimer = 0;
+    this.chronoRiftTimer = 0;
+    this.scarletFeastTimer = 0;
+    this.scarletFeastPulseAccum = 0;
+    this.colossusAvatarTimer = 0;
     this.shrineFrenzyTimer = 0;
     this.windBoostTimer = 0;
     this.dodgeCooldownLeft = 0;
@@ -1422,8 +1436,8 @@ export class ArenaScene extends Phaser.Scene {
     }
     const missingPct = Math.max(0, Math.min(95, ((this.effStats.maxHp - this.runState.hp) / Math.max(1, this.effStats.maxHp)) * 100));
     return {
-      dmgPct: Math.round(missingPct * 0.75),
-      aspdPct: Math.round(missingPct * 0.85)
+      dmgPct: Math.round(missingPct * 0.85),
+      aspdPct: Math.round(missingPct * 0.9)
     };
   }
 
@@ -1440,7 +1454,11 @@ export class ArenaScene extends Phaser.Scene {
       this.rangerVolleyTimer > 0 ||
       this.bloodMoonTimer > 0 ||
       this.undyingTimer > 0 ||
-      this.turretOverdriveTimer > 0;
+      this.turretOverdriveTimer > 0 ||
+      this.midasTouchTimer > 0 ||
+      this.chronoRiftTimer > 0 ||
+      this.scarletFeastTimer > 0 ||
+      this.colossusAvatarTimer > 0;
 
     if (this.playerInvuln > 0) this.playerInvuln -= dt;
     if (this.perfectDodgeWindow > 0) this.perfectDodgeWindow = Math.max(0, this.perfectDodgeWindow - dt);
@@ -1461,6 +1479,9 @@ export class ArenaScene extends Phaser.Scene {
     if (this.windBoostTimer > 0) this.windBoostTimer = Math.max(0, this.windBoostTimer - dt);
     if (this.undyingTimer > 0) this.undyingTimer = Math.max(0, this.undyingTimer - dt);
     if (this.turretOverdriveTimer > 0) this.turretOverdriveTimer = Math.max(0, this.turretOverdriveTimer - dt);
+    if (this.midasTouchTimer > 0) this.midasTouchTimer = Math.max(0, this.midasTouchTimer - dt);
+    if (this.chronoRiftTimer > 0) this.chronoRiftTimer = Math.max(0, this.chronoRiftTimer - dt);
+    if (this.colossusAvatarTimer > 0) this.colossusAvatarTimer = Math.max(0, this.colossusAvatarTimer - dt);
     if (this.afterimageAccum > 0) this.afterimageAccum -= dt;
 
     if (stats.hpRegen > 0) {
@@ -1522,7 +1543,9 @@ export class ArenaScene extends Phaser.Scene {
       if (this.windBoostTimer > 0) speed *= 1.32;
       if (this.perfectDodgeBuffTimer > 0) speed *= 1.22;
       if (this.undyingTimer > 0) speed *= 1.3;
-      if (this.playerSlowTimer > 0) speed *= 0.65;
+      if (this.midasTouchTimer > 0) speed *= 1.25;
+      if (this.chronoRiftTimer > 0) speed *= 1.35;
+      if (this.playerSlowTimer > 0 && this.colossusAvatarTimer <= 0) speed *= 0.65;
       if (this.shadowDanceTimer > 0) speed *= 1.72;
       this.playerX += ix * speed * dt;
       this.playerY += iy * speed * dt;
@@ -1573,6 +1596,7 @@ export class ArenaScene extends Phaser.Scene {
     }
     this.playerSprite.setPosition(this.playerX, this.playerY);
     this.playerSprite.setDepth(this.yDepth(this.playerY));
+    this.playerSprite.setScale(this.colossusAvatarTimer > 0 ? 1.18 : 1.0);
     if (ix !== 0) this.playerSprite.setFlipX(ix < 0);
 
     if (this.playerInvuln > 0) {
@@ -1597,6 +1621,20 @@ export class ArenaScene extends Phaser.Scene {
     if (this.shrineFrenzyTimer > 0) {
       this.playerAuraGfx.lineStyle(2.5, 0xffd54a, 0.65);
       this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 38 + Math.sin(this.time.now / 90) * 3);
+    }
+    if (this.midasTouchTimer > 0) {
+      this.playerAuraGfx.lineStyle(3, 0xffd74a, 0.85);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 42 + Math.sin(this.time.now / 70) * 4);
+    }
+    if (this.chronoRiftTimer > 0) {
+      this.playerAuraGfx.lineStyle(3, 0x4ee6ff, 0.82);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 46 + Math.cos(this.time.now / 80) * 5);
+    }
+    if (this.colossusAvatarTimer > 0) {
+      this.playerAuraGfx.fillStyle(0xff9642, 0.14);
+      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, 50);
+      this.playerAuraGfx.lineStyle(3.2, 0xffb347, 0.88);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 50);
     }
     if (this.windBoostTimer > 0) {
       this.playerAuraGfx.lineStyle(2.2, 0x66f3ff, 0.65);
@@ -1815,9 +1853,20 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     state.mp -= hero.skillManaCost;
-    const cdrMult = Math.max(0.62, 1 - stats.cooldownReduction / 100);
+    if (hero.skillHpCostPct && state.hp > 1) {
+      const hpCost = Math.max(1, Math.round(state.hp * hero.skillHpCostPct));
+      state.hp = Math.max(1, state.hp - hpCost);
+      this.spawnFloatingText(this.playerX, this.playerY - 22, `-${hpCost} HP`, '#ff4778', 13, true);
+    }
+    const cdrMult = Math.max(0.55, 1 - stats.cooldownReduction / 100);
     this.skillCooldownLeft = Number((hero.skillCooldown * cdrMult).toFixed(2));
     sound.skill();
+
+    // Chronomancer passive: casting Skill resets all weapon cooldowns & restores 8% Max MP!
+    if (hero.specialTrait === 'chrono_time') {
+      for (const w of this.weapons) w.cooldown = 0;
+      state.mp = Math.min(stats.maxMp, state.mp + Math.round(stats.maxMp * 0.08));
+    }
 
     this.triggerManaSurgeRelic(hero.skillManaCost);
     // Magic (4+) Synergy Proc: Casting Skill unleashes a free 3-bounce Chain Lightning!
@@ -1924,6 +1973,7 @@ export class ArenaScene extends Phaser.Scene {
         sk.sprite.destroy();
         sk.shadow.destroy();
       }
+      this.allies = this.allies.filter((a) => a.alive);
       for (const e of [...this.enemies]) {
         if (!e.alive) continue;
         if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= blastR + e.def.radius) {
@@ -1979,6 +2029,98 @@ export class ArenaScene extends Phaser.Scene {
         gfx: this.add.graphics().setDepth(13)
       });
       this.spawnFloatingText(this.playerX, this.playerY - 36, `✨ ${locHero(hero).skillName}!`, '#ffe570', 17, true);
+    } else if (hero.specialTrait === 'gambler_gold') {
+      const spend = Math.min(state.gold, 12);
+      if (spend > 0) state.gold -= spend;
+      const bonusMult = spend >= 12 ? 1.35 : 1.0;
+      const dmg = Math.round((36 + stats.rangedDamage * 2.2 + stats.luck * 0.9) * totalDmgMult * bonusMult);
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        this.spawnPlayerProjectile({
+          sourceKey: 'skill',
+          x: this.playerX,
+          y: this.playerY,
+          angle: a,
+          speed: 620,
+          radius: 8,
+          damage: dmg,
+          crit: Math.random() * 100 < stats.critChance + 25,
+          knockback: 110,
+          pierce: 3,
+          life: 0.72,
+          color: 0xffd74a
+        });
+      }
+      // Magnetize EVERY pickup across the arena!
+      for (const pk of this.pickups) {
+        if (pk.alive) pk.magnetized = true;
+      }
+      sound.pickupGold();
+      this.spawnRingEffect(this.playerX, this.playerY, 195, 0xffd74a, 0.34);
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `💰 ${locHero(hero).skillName}!`, '#ffd74a', 17, true);
+    } else if (hero.specialTrait === 'chrono_time') {
+      const rad = 280 * (1 + stats.rangePct / 100);
+      const dmg = Math.round((46 + stats.magicDamage * 2.6) * totalDmgMult);
+      this.spawnRingEffect(this.playerX, this.playerY, rad, 0x4ee6ff, 0.42);
+      this.damageInteractablesInRadius(this.playerX, this.playerY, rad, dmg);
+      for (const e of [...this.enemies]) {
+        if (!e.alive) continue;
+        if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+          this.damageEnemy(e, dmg, false, 110, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+          if (e.alive && e.sprite.active) {
+            e.slowTimer = Math.max(e.slowTimer, 3.2);
+            e.slowFactor = Math.min(e.slowFactor || 1, e.def.role === 'boss' ? 0.55 : 0.25);
+            e.sprite.setTint(0x63f2ff);
+          }
+        }
+      }
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `⏳ ${locHero(hero).skillName}!`, '#63f2ff', 17, true);
+    } else if (hero.specialTrait === 'blood_pact') {
+      const rad = 215 * (1 + stats.rangePct / 100);
+      const dmg = Math.round((56 + stats.magicDamage * 2.2 + stats.meleeDamage * 2.2) * totalDmgMult);
+      this.spawnRingEffect(this.playerX, this.playerY, rad, 0xff2b55, 0.36);
+      this.shakeCamera(150, 0.008);
+      this.damageInteractablesInRadius(this.playerX, this.playerY, rad, dmg);
+      let hits = 0;
+      for (const e of [...this.enemies]) {
+        if (!e.alive) continue;
+        if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+          hits += 1;
+          this.damageEnemy(e, dmg, true, 160, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+          if (e.alive) {
+            e.poisonTimer = Math.max(e.poisonTimer, 3.0);
+            e.poisonDps = Math.max(e.poisonDps, Math.round(18 * totalDmgMult));
+          }
+        }
+      }
+      if (hits > 0) this.healPlayer(Math.min(Math.round(stats.maxHp * 0.24), hits * 3), true);
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `🩸 ${locHero(hero).skillName}!`, '#ff4778', 17, true);
+    } else if (hero.specialTrait === 'colossus_titan') {
+      const baseDmg = Math.round((54 + stats.meleeDamage * 2.8 + stats.armor * 2.4) * totalDmgMult);
+      const rings = [
+        { delay: 0, r: 135, mult: 1.0 },
+        { delay: 160, r: 225, mult: 1.25 },
+        { delay: 320, r: 320, mult: 1.55 }
+      ];
+      rings.forEach((rg) => {
+        this.time.delayedCall(rg.delay, () => {
+          if (!this.active || this.endingWave) return;
+          const rad = rg.r * (1 + stats.rangePct / 100);
+          const dmg = Math.round(baseDmg * rg.mult);
+          sound.explosion();
+          this.shakeCamera(140, 0.009);
+          this.spawnRingEffect(this.playerX, this.playerY, rad, 0xff9642, 0.34);
+          this.damageInteractablesInRadius(this.playerX, this.playerY, rad, dmg);
+          for (const e of [...this.enemies]) {
+            if (!e.alive) continue;
+            if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+              this.damageEnemy(e, dmg, true, 260, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+              if (e.alive) e.stunTimer = Math.max(e.stunTimer, e.def.role === 'boss' ? 0.35 : 1.05);
+            }
+          }
+        });
+      });
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `⚔️ ${locHero(hero).skillName}!`, '#ffb347', 17, true);
     }
   }
 
@@ -1997,11 +2139,20 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     state.mp -= hero.ultManaCost;
-    const cdrMult = Math.max(0.62, 1 - stats.cooldownReduction / 100);
+    if (hero.ultHpCostPct && state.hp > 1) {
+      const hpCost = Math.max(1, Math.round(state.hp * hero.ultHpCostPct));
+      state.hp = Math.max(1, state.hp - hpCost);
+      this.spawnFloatingText(this.playerX, this.playerY - 24, `-${hpCost} HP`, '#ff2b55', 14, true);
+    }
+    const cdrMult = Math.max(0.55, 1 - stats.cooldownReduction / 100);
     this.ultCooldownLeft = Number((hero.ultCooldown * cdrMult).toFixed(2));
     sound.ultimate();
     this.shakeCamera(220, 0.011);
     this.triggerManaSurgeRelic(hero.ultManaCost);
+    if (hero.specialTrait === 'chrono_time') {
+      for (const w of this.weapons) w.cooldown = 0;
+      state.mp = Math.min(stats.maxMp, state.mp + Math.round(stats.maxMp * 0.08));
+    }
     const totalDmgMult = 1 + (stats.damagePct + rage.dmgPct) / 100;
 
     if (hero.specialTrait === 'paladin_thorns') {
@@ -2098,6 +2249,34 @@ export class ArenaScene extends Phaser.Scene {
           }
         });
       });
+    } else if (hero.specialTrait === 'gambler_gold') {
+      this.midasTouchTimer = 4.5;
+      this.spawnRingEffect(this.playerX, this.playerY, 240, 0xffd74a, 0.42);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `👑 ${locHero(hero).ultName}!`, '#ffd74a', 20, true);
+    } else if (hero.specialTrait === 'chrono_time') {
+      this.chronoRiftTimer = 4.2;
+      // Erase all enemy projectiles on screen!
+      for (const p of [...this.projectiles]) {
+        if (!p.fromPlayer) this.removeProjectile(p);
+      }
+      for (const e of this.enemies) {
+        if (!e.alive || !e.sprite.active) continue;
+        e.slowTimer = Math.max(e.slowTimer, 4.2);
+        e.slowFactor = Math.min(e.slowFactor || 1, e.def.role === 'boss' ? 0.52 : 0.24);
+        e.sprite.setTint(0x63f2ff);
+      }
+      this.spawnRingEffect(this.playerX, this.playerY, 440, 0x4ee6ff, 0.5);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `⏳ ${locHero(hero).ultName}!`, '#63f2ff', 20, true);
+    } else if (hero.specialTrait === 'blood_pact') {
+      this.scarletFeastTimer = 4.5;
+      this.scarletFeastPulseAccum = 0;
+      this.spawnRingEffect(this.playerX, this.playerY, 240, 0xff2b55, 0.42);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `🩸 ${locHero(hero).ultName}!`, '#ff4778', 20, true);
+    } else if (hero.specialTrait === 'colossus_titan') {
+      this.colossusAvatarTimer = 4.8;
+      this.playerSlowTimer = 0;
+      this.spawnRingEffect(this.playerX, this.playerY, 260, 0xff9642, 0.45);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `⚔️ ${locHero(hero).ultName}!`, '#ffb347', 20, true);
     }
   }
 
@@ -2207,6 +2386,33 @@ export class ArenaScene extends Phaser.Scene {
         }
       }
     }
+
+    if (this.scarletFeastTimer > 0) {
+      this.scarletFeastTimer -= dt;
+      const radius = 240 * (1 + stats.rangePct / 100);
+      this.playerAuraGfx.fillStyle(0xc81038, 0.14);
+      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, radius);
+      this.playerAuraGfx.lineStyle(3, 0xff3860, 0.84);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, radius);
+
+      this.scarletFeastPulseAccum -= dt;
+      if (this.scarletFeastPulseAccum <= 0) {
+        this.scarletFeastPulseAccum = 0.62;
+        const pulseDmg = Math.round((34 + stats.magicDamage * 2.1 + stats.meleeDamage * 1.4) * (1 + stats.damagePct / 100));
+        this.spawnRingEffect(this.playerX, this.playerY, radius, 0xff3860, 0.26);
+        let hits = 0;
+        for (const e of [...this.enemies]) {
+          if (!e.alive) continue;
+          if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= radius + e.def.radius) {
+            hits += 1;
+            this.damageEnemy(e, pulseDmg, true, 45, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+          }
+        }
+        if (hits > 0) {
+          this.healPlayer(Math.min(Math.round(stats.maxHp * 0.14), 3 + hits * 2), false);
+        }
+      }
+    }
   }
 
   private updateChakrams(dt: number): void {
@@ -2282,6 +2488,8 @@ export class ArenaScene extends Phaser.Scene {
       (this.shrineFrenzyTimer > 0 ? 40 : 0) +
       (this.windBoostTimer > 0 ? 22 : 0) +
       (this.undyingTimer > 0 ? 45 : 0) +
+      (this.midasTouchTimer > 0 ? 45 : 0) +
+      (this.chronoRiftTimer > 0 ? 65 : 0) +
       rage.aspdPct;
     const atkSpeedMult = Math.max(0.35, 1 + (stats.attackSpeedPct + frenzyAspd) / 100);
     const baseRangeMult = Math.max(0.5, 1 + stats.rangePct / 100);
@@ -2356,6 +2564,24 @@ export class ArenaScene extends Phaser.Scene {
         w.cooldown = Math.max(0.11, baseCd / (atkSpeedMult * perfectSpdMult));
         w.recoil = 1;
         this.fireWeapon(w, anchorX, anchorY, aimAngle, targetEnemy, effRange);
+        // Colossus Avatar Ult: every weapon swing launches a piercing golden shockwave!
+        if (this.colossusAvatarTimer > 0) {
+          const waveDmg = Math.round((32 + stats.meleeDamage * 2.1) * (1 + stats.damagePct / 100));
+          this.spawnPlayerProjectile({
+            sourceKey: 'skill',
+            x: anchorX,
+            y: anchorY,
+            angle: aimAngle,
+            speed: 640,
+            radius: 11,
+            damage: waveDmg,
+            crit: Math.random() * 100 < stats.critChance,
+            knockback: 180,
+            pierce: 4,
+            life: 0.58,
+            color: 0xffb347
+          });
+        }
       }
     }
   }
@@ -4292,6 +4518,29 @@ export class ArenaScene extends Phaser.Scene {
         if (Math.random() * 100 < lsRate) {
           this.lifestealCooldown = 0.34;
           this.healPlayer(lsMult, false);
+          // Bloodmancer passive: every lifesteal proc fires a piercing crimson Blood Blade!
+          if (this.reactionDepth < 2 && getHeroById(this.runState.heroId).specialTrait === 'blood_pact') {
+            const nearest = this.findNearestEnemy(this.playerX, this.playerY, 420);
+            if (nearest) {
+              this.reactionDepth += 1;
+              const bladeDmg = Math.round((24 + this.effStats.magicDamage * 1.6 + this.effStats.meleeDamage * 1.4) * (1 + this.effStats.damagePct / 100));
+              this.spawnPlayerProjectile({
+                sourceKey: 'skill',
+                x: this.playerX,
+                y: this.playerY,
+                angle: Math.atan2(nearest.y - this.playerY, nearest.x - this.playerX),
+                speed: 680,
+                radius: 8,
+                damage: bladeDmg,
+                crit: Math.random() * 100 < this.effStats.critChance,
+                knockback: 75,
+                pierce: 2,
+                life: 0.6,
+                color: 0xff2b55
+              });
+              this.reactionDepth -= 1;
+            }
+          }
         }
       }
 
@@ -4338,9 +4587,10 @@ export class ArenaScene extends Phaser.Scene {
       sound.explosion();
     }
 
-    // Necromancer passive: 24% chance to raise explosive spectral skeleton!
-    if (getHeroById(this.runState.heroId).specialTrait === 'necro_summon' && Math.random() < 0.24) {
-      const skelDmg = Math.round((34 + this.effStats.magicDamage * 2.1) * (1 + this.effStats.damagePct / 100));
+    // Necromancer passive: 26% chance to raise explosive spectral skeleton!
+    const killHero = getHeroById(this.runState.heroId);
+    if (killHero.specialTrait === 'necro_summon' && Math.random() < 0.26) {
+      const skelDmg = Math.round((36 + this.effStats.magicDamage * 2.2) * (1 + this.effStats.damagePct / 100));
       this.spawnAlly('skeleton', x, y, skelDmg, 8.5, 'skill');
     }
 
@@ -4380,6 +4630,16 @@ export class ArenaScene extends Phaser.Scene {
           : this.waveEvent === 'bounty'
           ? Math.ceil(def.goldValue * 1.5)
           : def.goldValue;
+      // Gambler passive (+38% gold) & Midas Touch Ult (2x gold + heart orb!)
+      if (killHero.goldDropMult && killHero.goldDropMult !== 1) {
+        goldVal = Math.max(1, Math.round(goldVal * killHero.goldDropMult));
+      }
+      if (this.midasTouchTimer > 0) {
+        goldVal *= 2;
+        if (Math.random() < 0.32) {
+          this.spawnPickup('heart', x + (Math.random() - 0.5) * 20, y + (Math.random() - 0.5) * 20, 8);
+        }
+      }
       // Drain Brotato-style Scavenger Bag bonus gold!
       if (this.runState.bankedScavengerGold > 0) {
         const take = Math.min(this.runState.bankedScavengerGold, Math.max(2, goldVal));
@@ -4452,6 +4712,7 @@ export class ArenaScene extends Phaser.Scene {
     const armor = this.effStats.armor;
     let mult = armor >= 0 ? 100 / (100 + armor * 8) : 1 + Math.abs(armor) * 0.08;
     if (this.paladinSwordsTimer > 0) mult *= 0.7;
+    if (this.colossusAvatarTimer > 0) mult *= 0.5;
     let dmg = Math.max(1, Math.round(rawDmg * bloodMoonDmgMult * mult));
 
     // Absorb with Seraph Shield first!
@@ -5013,6 +5274,9 @@ export class ArenaScene extends Phaser.Scene {
           state.gold += total;
           state.totalGoldEarned += total;
           this.waveGoldCollected += total;
+          if (getHeroById(state.heroId).specialTrait === 'gambler_gold') {
+            this.effStats = computeEffectiveStats(state);
+          }
         } else if (p.kind === 'mana') {
           sound.pickupMana();
           state.mp = Math.min(stats.maxMp, state.mp + p.value);
@@ -5463,7 +5727,7 @@ export class ArenaScene extends Phaser.Scene {
     if (!this.runState || !this.effStats || !this.diffDef || !this.mapDef) return;
     const hero = locHero(getHeroById(this.runState.heroId));
     const diff = locDifficulty(this.diffDef);
-    const cdrMult = Math.max(0.62, 1 - this.effStats.cooldownReduction / 100);
+    const cdrMult = Math.max(0.55, 1 - this.effStats.cooldownReduction / 100);
     const bossOrElite =
       this.enemies.find((e) => e.alive && e.def.role === 'boss') ??
       this.enemies.find((e) => e.alive && e.def.role === 'elite') ??
@@ -5474,7 +5738,11 @@ export class ArenaScene extends Phaser.Scene {
       this.rangerVolleyTimer,
       this.bloodMoonTimer,
       this.undyingTimer,
-      this.turretOverdriveTimer
+      this.turretOverdriveTimer,
+      this.midasTouchTimer,
+      this.chronoRiftTimer,
+      this.scarletFeastTimer,
+      this.colossusAvatarTimer
     );
 
     const waveEventNames: Record<WaveEventId, string | undefined> = {
