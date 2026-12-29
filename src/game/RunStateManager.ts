@@ -270,14 +270,18 @@ export function generateShopOffers(state: RunState, preserveLocked = true): void
 
     const rollWeapon = canRollWeapons && (needWeapons ? i < 2 || Math.random() < 0.6 : Math.random() < 0.56);
     if (rollWeapon) {
-      let chosen = allowedWeapons[Math.floor(Math.random() * allowedWeapons.length)];
+      const freshWeapons = allowedWeapons.filter((w) => !usedKeys.has(`weapon_${w.id}`));
+      const wpnPool = freshWeapons.length > 0 ? freshWeapons : allowedWeapons;
+      let chosen = wpnPool[Math.floor(Math.random() * wpnPool.length)];
       if (state.weapons.length > 0 && Math.random() < 0.3) {
-        const owned = state.weapons[Math.floor(Math.random() * state.weapons.length)];
-        const ownedDef = getWeaponById(owned.defId);
-        if (isWeaponAllowedForHero(state.heroId, ownedDef.id)) {
-          chosen = ownedDef;
+        const ownedCandidates = state.weapons
+          .map((ow) => getWeaponById(ow.defId))
+          .filter((def) => isWeaponAllowedForHero(state.heroId, def.id) && !usedKeys.has(`weapon_${def.id}`));
+        if (ownedCandidates.length > 0) {
+          chosen = ownedCandidates[Math.floor(Math.random() * ownedCandidates.length)];
         }
       }
+      usedKeys.add(`weapon_${chosen.id}`);
       const tier = rollTier(state.wave, eff.luck);
       const waveScale = 1 + (state.wave - 1) * 0.05;
       const price = Math.round(getWeaponPrice(chosen, tier) * waveScale);
@@ -455,7 +459,12 @@ export function enchantOwnedWeapon(
   if (lockedEnchantId) {
     chosenId = lockedEnchantId;
   } else {
-    const allKeys = Object.keys(ENCHANTS) as EnchantId[];
+    const hero = getHeroById(state.heroId);
+    const allKeys = (Object.keys(ENCHANTS) as EnchantId[]).filter((k) => {
+      if (hero.disableCrit && k === 'lethal') return false;
+      if (hero.disableLifesteal && k === 'vampiric') return false;
+      return true;
+    });
     const pool = target.enchant ? allKeys.filter((k) => k !== target.enchant!.id) : allKeys;
     chosenId = pool[Math.floor(Math.random() * pool.length)] ?? 'sharp';
   }

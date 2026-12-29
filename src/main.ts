@@ -450,11 +450,11 @@ class GameApp {
       return;
     }
 
-    // 4. Level-Up Stat Cards
+    // 4. Level-Up Stat Cards (filtered for hero restrictions & disabled stats)
     if (this.runState.pendingLevelUps > 0) {
       const eff = computeEffectiveStats(this.runState);
       this.upgradeRerollCost = 5 + this.runState.wave;
-      this.currentUpgradeCards = generateUpgradeCards(this.runState.wave, eff.luck, 3);
+      this.currentUpgradeCards = generateUpgradeCards(this.runState.wave, eff.luck, 3, this.runState.heroId);
       this.screenMode = 'levelup';
       this.ui.renderLevelUp(this.runState, this.currentUpgradeCards, this.upgradeRerollCost);
       return;
@@ -479,7 +479,7 @@ class GameApp {
     this.runState.gold -= this.upgradeRerollCost;
     this.upgradeRerollCost += 3;
     const eff = computeEffectiveStats(this.runState);
-    this.currentUpgradeCards = generateUpgradeCards(this.runState.wave, eff.luck, 3);
+    this.currentUpgradeCards = generateUpgradeCards(this.runState.wave, eff.luck, 3, this.runState.heroId);
     sound.pickupGold();
     this.ui.renderLevelUp(this.runState, this.currentUpgradeCards, this.upgradeRerollCost);
   }

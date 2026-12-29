@@ -6,8 +6,10 @@ import {
   ENCHANTS,
   EnchantId,
   getDifficultyById,
+  HeroDef,
   MetaSaveData,
   PlayerStats,
+  RelicDef,
   RunModeId,
   RunState,
   RunSummary,
@@ -234,6 +236,7 @@ export class GameUI {
   private talentsToastMsg = '';
   private shopSidebarTab: 'stats' | 'relics' = 'stats';
   private showAllStats = false;
+  private showShopHeroDetails = false;
   private keyboardHiddenJoystick = false;
   private joyCleanupFn: (() => void) | null = null;
 
@@ -642,32 +645,7 @@ export class GameUI {
     const consHtml = selHero.cons
       .map((line) => `<div class="v7-trait-line con"><span>✗</span><span>${line}</span></div>`)
       .join('');
-    const rulePills: string[] = [];
-    if (selHeroRaw.maxWeapons === 0) {
-      rulePills.push(t('🚫 禁止装备武器 · 纯技能/体术流', '🚫 No Weapons · Pure Skill/Body'));
-    } else {
-      if (typeof selHeroRaw.maxWeapons === 'number') {
-        rulePills.push(t(`⚡ 限 ${selHeroRaw.maxWeapons} 武器槽`, `⚡ Max ${selHeroRaw.maxWeapons} Slots`));
-      }
-      const banned = selHeroRaw.bannedWeaponCategories ?? [];
-      if (banned.includes('ranged') && banned.includes('magic')) {
-        rulePills.push(t('🚫 仅限近战武器', '🚫 Melee Only'));
-      } else if (banned.includes('melee') && banned.includes('magic')) {
-        rulePills.push(t('🚫 仅限远程武器', '🚫 Ranged Only'));
-      } else if (banned.includes('ranged')) {
-        rulePills.push(t('🚫 禁远程武器', '🚫 No Ranged'));
-      } else if (banned.includes('melee')) {
-        rulePills.push(t('🚫 禁近战武器', '🚫 No Melee'));
-      }
-    }
-    if (selHeroRaw.disableHpRegen) rulePills.push(t('💔 零自然回血', '💔 0 HP Regen'));
-    if (selHeroRaw.disableLifesteal) rulePills.push(t('🩸 零吸血', '🩸 0 Lifesteal'));
-    if (selHeroRaw.disableCrit) rulePills.push(t('🎯 零暴击', '🎯 0 Crit'));
-    if (selHeroRaw.disableDodge) rulePills.push(t('🛡️ 零闪避', '🛡️ 0 Dodge'));
-
-    const rulePillsHtml = rulePills
-      .map((txt) => `<span class="v7-rule-pill">${txt}</span>`)
-      .join('');
+    const rulePillsHtml = this.buildHeroRuleBadgesHtml(selHeroRaw, false);
 
     const startWpnBadgeHtml =
       selHeroRaw.maxWeapons === 0
@@ -2010,6 +1988,154 @@ export class GameUI {
     this.root.querySelector('#btn-chest-ok')?.addEventListener('click', () => this.actions.onCloseChest());
   }
 
+  private buildHeroRuleBadgesHtml(heroRaw: HeroDef, showAllClearBadge = false): string {
+    const pills: Array<{ text: string; kind: 'ban' | 'info' | 'ok' }> = [];
+    if (heroRaw.maxWeapons === 0) {
+      pills.push({ text: t('🚫 禁装备武器 · 0 槽纯技能/体术', '🚫 No Weapons (0 Slots · Pure Skill/Body)'), kind: 'ban' });
+    } else {
+      if (typeof heroRaw.maxWeapons === 'number') {
+        pills.push({ text: t(`⚡ 限 ${heroRaw.maxWeapons} 武器槽`, `⚡ Max ${heroRaw.maxWeapons} Slots`), kind: 'info' });
+      }
+      const banned = heroRaw.bannedWeaponCategories ?? [];
+      if (banned.includes('ranged') && banned.includes('magic')) {
+        pills.push({ text: t('🚫 仅限近战（禁远程/法术）', '🚫 Melee Only'), kind: 'ban' });
+      } else if (banned.includes('melee') && banned.includes('magic')) {
+        pills.push({ text: t('🚫 仅限远程（禁近战/法术）', '🚫 Ranged Only'), kind: 'ban' });
+      } else if (banned.includes('ranged')) {
+        pills.push({ text: t('🚫 禁远程（可配近战/法术）', '🚫 No Ranged'), kind: 'ban' });
+      } else if (banned.includes('melee')) {
+        pills.push({ text: t('🚫 禁近战（可配远程/法术）', '🚫 No Melee'), kind: 'ban' });
+      }
+    }
+    if (heroRaw.disableHpRegen) pills.push({ text: t('💔 零自然回血', '💔 0 HP Regen'), kind: 'ban' });
+    if (heroRaw.disableLifesteal) pills.push({ text: t('🩸 零吸血', '🩸 0 Lifesteal'), kind: 'ban' });
+    if (heroRaw.disableCrit) pills.push({ text: t('🎯 暴击锁 0%', '🎯 0% Crit'), kind: 'ban' });
+    if (heroRaw.disableDodge) pills.push({ text: t('🛡️ 闪避锁 0%', '🛡️ 0% Dodge'), kind: 'ban' });
+    if (heroRaw.maxCdrCap && heroRaw.maxCdrCap > 45) {
+      pills.push({ text: t(`⏳ 冷却上限 ${heroRaw.maxCdrCap}%`, `⏳ CDR Cap ${heroRaw.maxCdrCap}%`), kind: 'info' });
+    }
+    if (heroRaw.skillHpCostPct || heroRaw.ultHpCostPct) {
+      pills.push({ text: t('🩸 技能卖血施放', '🩸 HP-Cost Casting'), kind: 'info' });
+    }
+    if (showAllClearBadge && pills.length === 0) {
+      pills.push({ text: t('✅ 全类型武器通用 (6槽)', '✅ All Weapon Types (6 Slots)'), kind: 'ok' });
+    }
+    return pills
+      .map((p) => `<span class="v7-rule-pill ${p.kind === 'ok' ? 'is-ok' : p.kind === 'info' ? 'is-info' : ''}">${p.text}</span>`)
+      .join('');
+  }
+
+  private getRelicConflictWarning(heroRaw: HeroDef, relic: RelicDef): string | null {
+    const warns: string[] = [];
+    const mods = relic.statMods;
+    if (heroRaw.disableCrit && ((mods.critChance ?? 0) > 0 || (mods.critDamage ?? 0) > 0)) {
+      warns.push(t('暴击已锁 0%', 'Crit locked at 0%'));
+    }
+    if (heroRaw.disableHpRegen && (mods.hpRegen ?? 0) > 0) {
+      warns.push(t('自然回血锁 0', 'HP Regen locked at 0'));
+    }
+    if (heroRaw.disableLifesteal && (mods.lifesteal ?? 0) > 0) {
+      warns.push(t('吸血锁 0%', 'Lifesteal locked at 0%'));
+    }
+    if (heroRaw.disableDodge && (mods.dodge ?? 0) > 0) {
+      warns.push(t('闪避锁 0%', 'Dodge locked at 0%'));
+    }
+    if (heroRaw.maxWeapons === 0 && (mods.attackSpeedPct ?? 0) > 0) {
+      warns.push(t('无武器不吃攻速', 'No weapons for Atk Spd'));
+    }
+    const banned = heroRaw.bannedWeaponCategories ?? [];
+    if (banned.includes('melee') && (mods.meleeDamage ?? 0) > 0 && heroRaw.specialTrait !== 'bull_explosive') {
+      warns.push(t('禁近战武器', 'Melee banned'));
+    }
+    if ((banned.includes('ranged') || heroRaw.maxWeapons === 0) && (mods.rangedDamage ?? 0) > 0) {
+      warns.push(t('禁远程武器', 'Ranged banned'));
+    }
+    if (banned.includes('magic') && (mods.magicDamage ?? 0) > 0 && heroRaw.specialTrait !== 'plague_contagion') {
+      warns.push(t('禁法术武器', 'Magic banned'));
+    }
+    if (warns.length === 0) return null;
+    return `⚠️ ${t('注意：本英雄', 'Note: Hero has ')}${warns.join(' · ')}`;
+  }
+
+  private renderInRunHeroBanner(state: RunState, mode: 'shop' | 'levelup' | 'pause'): string {
+    const heroRaw = getHeroById(state.heroId);
+    const hero = locHero(heroRaw);
+    const rulesHtml = this.buildHeroRuleBadgesHtml(heroRaw, true);
+    const expanded = mode === 'pause' || (mode === 'shop' && this.showShopHeroDetails);
+    const prosHtml = hero.pros
+      .map((line) => `<div class="v7-trait-line pro"><span>✓</span><span>${line}</span></div>`)
+      .join('');
+    const consHtml = hero.cons
+      .map((line) => `<div class="v7-trait-line con"><span>✗</span><span>${line}</span></div>`)
+      .join('');
+
+    return `
+      <div class="v7-inrun-hero-bar mode-${mode}" style="--accent:${hero.accentColor}">
+        <div class="v7-inrun-hero-head">
+          <div class="v7-inrun-hero-id">
+            <div class="v7-inrun-hero-avatar">
+              <img class="art-img" src="${getSpriteDataUrl(hero.spriteKey)}" alt="${hero.name}" />
+            </div>
+            <div class="v7-inrun-hero-meta">
+              <div class="v7-inrun-hero-title-row">
+                <strong style="color:${hero.accentColor}">${hero.name}</strong>
+                <span class="v7-inrun-hero-sub">${hero.title}</span>
+                <div class="v7-inrun-rule-list">${rulesHtml}</div>
+              </div>
+              <div class="v7-inrun-passive-line">
+                <span class="v7-skill-key">${t('被动', 'PAS')}</span>
+                <strong>${hero.passiveName}：</strong>
+                <span>${hero.passiveDesc}</span>
+              </div>
+            </div>
+          </div>
+          ${
+            mode === 'shop'
+              ? `<button class="btn btn-sm v7-hero-toggle-btn" id="btn-toggle-shop-hero-details">
+                  ${expanded ? `${t('收起能力详情', 'Hide Abilities')} ▴` : `📖 ${t('展开技能与优缺点', 'Hero Skills & Rules')} ▾`}
+                </button>`
+              : ''
+          }
+        </div>
+        ${
+          expanded
+            ? `
+              <div class="v7-inrun-hero-drawer">
+                <div class="v7-inrun-pros-cons">
+                  <div class="v7-pros-cons">${prosHtml}</div>
+                  <div class="v7-pros-cons">${consHtml}</div>
+                </div>
+                <div class="v7-skill-strip v7-inrun-skills">
+                  <div class="v7-skill-chip">
+                    <span class="v7-skill-key">${t('被动', 'PAS')}</span>
+                    <div class="v7-skill-copy">
+                      <strong>${hero.passiveName}</strong>
+                      <span>${hero.passiveDesc}</span>
+                    </div>
+                  </div>
+                  <div class="v7-skill-chip">
+                    <span class="v7-skill-key gold">Space</span>
+                    <div class="v7-skill-copy">
+                      <strong>${hero.skillName} <small>${hero.skillManaCost}MP${heroRaw.skillHpCostPct ? ` +${Math.round(heroRaw.skillHpCostPct * 100)}%HP` : ''} · ${hero.skillCooldown}s</small></strong>
+                      <span>${hero.skillDesc}</span>
+                    </div>
+                  </div>
+                  <div class="v7-skill-chip">
+                    <span class="v7-skill-key soul">Q</span>
+                    <div class="v7-skill-copy">
+                      <strong>${hero.ultName} <small>${hero.ultManaCost}MP${heroRaw.ultHpCostPct ? ` +${Math.round(heroRaw.ultHpCostPct * 100)}%HP` : ''} · ${hero.ultCooldown}s</small></strong>
+                      <span>${hero.ultDesc}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `
+            : ''
+        }
+      </div>
+    `;
+  }
+
   public renderLevelUp(state: RunState, cards: UpgradeCard[], rerollCost: number): void {
     this.hudMounted = false;
     const eff = computeEffectiveStats(state);
@@ -2044,6 +2170,7 @@ export class GameUI {
             </div>
           </div>
           ${renderTierOddsBar(state.wave, eff.luck)}
+          <div style="margin-top:10px;">${this.renderInRunHeroBanner(state, 'levelup')}</div>
           <div class="upgrade-grid" style="margin-top:12px;">${cardsHtml}</div>
         </div>
       </div>
@@ -2064,6 +2191,7 @@ export class GameUI {
   public renderShop(state: RunState, toastMsg = ''): void {
     this.hudMounted = false;
     const eff = computeEffectiveStats(state);
+    const heroRaw = getHeroById(state.heroId);
     const map = locMap(getMapById(state.mapId));
     const diff = locDifficulty(getDifficultyById(state.difficultyId));
     const synergies = evaluateSynergies(state.weapons);
@@ -2072,7 +2200,8 @@ export class GameUI {
       (!state.isEndless && nextWave >= state.totalWaves) ||
       (state.runMode === 'expedition_20' && nextWave === 10) ||
       (state.isEndless && nextWave % 10 === 0);
-    const isNextElite = !isNextBoss && (nextWave === 3 || nextWave === 5 || nextWave === 7 || nextWave === 9 || nextWave % 2 === 1);
+    const isNextMiniBoss = !isNextBoss && nextWave % 5 === 0;
+    const isNextElite = !isNextBoss && !isNextMiniBoss && (nextWave === 3 || nextWave === 7 || nextWave === 9 || nextWave === 12 || nextWave === 14 || nextWave >= 16);
 
     const adClaimAvail = state.shopAdClaimUsedWave !== state.wave;
     const adGoldAvail = state.shopAdGoldUsedWave !== state.wave;
@@ -2157,7 +2286,9 @@ export class GameUI {
             </div>
           `;
         } else {
-          const relic = locRelic(getRelicById(o.itemId));
+          const relicRaw = getRelicById(o.itemId);
+          const relic = locRelic(relicRaw);
+          const conflictWarn = this.getRelicConflictWarning(heroRaw, relicRaw);
           const showAdClaim = !o.purchased && !canAfford && adClaimAvail;
           return `
             <div class="offer-card ${o.purchased ? 'sold' : ''}" style="border-color:${o.purchased ? 'var(--border)' : relic.cursed ? '#ff4d6d' : tm.color};box-shadow:${o.purchased ? 'none' : `0 4px 18px ${tm.glow}`}">
@@ -2174,6 +2305,7 @@ export class GameUI {
                 <div class="card-desc" style="margin:7px 0 6px;">${relic.description}</div>
                 <div class="offer-stats">${formatRelicMods(relic.statMods)}</div>
                 ${relic.specialDesc ? `<div class="hazard-box" style="margin-top:6px;">✨ ${relic.specialDesc}</div>` : ''}
+                ${conflictWarn ? `<div class="v7-relic-conflict-warn">${conflictWarn}</div>` : ''}
               </div>
               <div class="offer-actions">
                 ${
@@ -2311,7 +2443,7 @@ export class GameUI {
                 <span style="color:${diff.color}">${diff.name}</span>
                 <span>·</span>
                 <span>❤️ <strong style="color:#ff7b8d">${Math.ceil(state.hp)}/${eff.maxHp}</strong></span>
-                ${isNextBoss ? `<span class="v7-next-alert boss">👑 ${t('下波 BOSS', 'BOSS NEXT')}</span>` : isNextElite ? `<span class="v7-next-alert elite">⚠️ ${t('下波精英', 'ELITE NEXT')}</span>` : ''}
+                ${isNextBoss ? `<span class="v7-next-alert boss">👑 ${t('下波大首领', 'MAJOR BOSS NEXT')}</span>` : isNextMiniBoss ? `<span class="v7-next-alert miniboss">⚔️ ${t('下波小首领', 'MINI-BOSS NEXT')}</span>` : isNextElite ? `<span class="v7-next-alert elite">⚠️ ${t('下波精英', 'ELITE NEXT')}</span>` : ''}
               </div>
             </div>
             <div class="v7-shop-controls">
@@ -2330,6 +2462,8 @@ export class GameUI {
               <button class="btn btn-primary" id="btn-next-wave" style="padding:9px 22px;font-size:14.5px;">${t(`第 ${nextWave} 波`, `Wave ${nextWave}`)} →</button>
             </div>
           </div>
+
+          ${this.renderInRunHeroBanner(state, 'shop')}
 
           <div class="shop-body v7-shop-body">
             <div class="shop-main v7-shop-main">
@@ -2393,6 +2527,10 @@ export class GameUI {
       </div>
     `;
 
+    this.root.querySelector('#btn-toggle-shop-hero-details')?.addEventListener('click', () => {
+      this.showShopHeroDetails = !this.showShopHeroDetails;
+      this.renderShop(state);
+    });
     this.root.querySelectorAll<HTMLElement>('[data-shop-tab]').forEach((el) => {
       el.addEventListener('click', () => {
         this.shopSidebarTab = el.dataset.shopTab as 'stats' | 'relics';
@@ -2461,19 +2599,23 @@ export class GameUI {
     const curEncTm = wpn.enchant ? TIER_META[wpn.enchant.tier] : null;
     const curEncTierName = wpn.enchant && curEncTm ? getTierName(wpn.enchant.tier, curEncTm.name) : '';
 
+    const heroRaw = getHeroById(state.heroId);
     const enchantCards = (Object.keys(ENCHANTS) as EnchantId[])
       .map((id) => {
         const eDef = locEnchant(ENCHANTS[id]);
-        const isLocked = this.selectedLockEnchantId === id;
+        const disabledByHero =
+          (heroRaw.disableCrit && id === 'lethal') ||
+          (heroRaw.disableLifesteal && id === 'vampiric');
+        const isLocked = !disabledByHero && this.selectedLockEnchantId === id;
         const v1 = eDef.valuesByTier[1];
         const v2 = eDef.valuesByTier[2];
         const v3 = eDef.valuesByTier[3];
         const v4 = eDef.valuesByTier[4];
         return `
-          <div class="forge-enc-card ${isLocked ? 'locked' : ''}" data-lock-enc="${id}">
+          <div class="forge-enc-card ${isLocked ? 'locked' : ''} ${disabledByHero ? 'hero-disabled' : ''}" ${disabledByHero ? '' : `data-lock-enc="${id}"`}>
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <span style="font-weight:900;color:${eDef.color};font-size:13px;">${eDef.icon} ${eDef.name}</span>
-              <span class="forge-lock-pill">${isLocked ? `🔒 ${t('已锁定', 'Locked')}` : t('点击锁定', 'Lock')}</span>
+              <span class="forge-lock-pill">${disabledByHero ? `🚫 ${t('本英雄无效', 'Disabled')}` : isLocked ? `🔒 ${t('已锁定', 'Locked')}` : t('点击锁定', 'Lock')}</span>
             </div>
             <div class="card-desc" style="font-size:10.8px;">${eDef.descTemplate.replace('{v}', `${v1}~${v4}`)}</div>
             <div class="forge-tier-scale">
@@ -2667,7 +2809,8 @@ export class GameUI {
     if (state) {
       const eff = computeEffectiveStats(state);
       quickStatsHtml = `
-        <div style="margin:10px 0 14px;text-align:left;">
+        <div style="margin:10px 0 14px;text-align:left;display:flex;flex-direction:column;gap:8px;">
+          ${this.renderInRunHeroBanner(state, 'pause')}
           ${renderTierOddsBar(state.wave, eff.luck)}
           <div class="pause-stats-grid">
             <span>⚔️ ${t('伤', 'DMG ')}${eff.damagePct >= 0 ? '+' : ''}${eff.damagePct}%</span>
@@ -2686,7 +2829,7 @@ export class GameUI {
     div.className = 'screen-overlay transparent-dim';
     div.style.zIndex = '40';
     div.innerHTML = `
-      <div class="modal-box" style="max-width:480px;text-align:center;">
+      <div class="modal-box" style="max-width:660px;max-height:92vh;overflow-y:auto;text-align:center;">
         <h2 class="modal-title" style="margin-top:0;">⏸ ${t('游戏已暂停', 'Paused')}</h2>
         <div class="card-desc">${t('Esc / P 恢复 · [Shift] 闪避 · [Space] 技能 · [Q/右键] 大招', 'Esc / P to resume · [Shift] Dodge · [Space] Skill · [Q/RMB] Ult')}</div>
         ${quickStatsHtml}

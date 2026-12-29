@@ -4614,3 +4614,167 @@ body {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* ==========================================================================
+   IN-RUN HERO IDENTITY · RULES & ABILITIES BANNER (SHOP / LEVELUP / PAUSE)
+   ========================================================================== */
+.v7-inrun-hero-bar {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 11%, rgba(16, 13, 25, 0.94)), rgba(10, 8, 17, 0.96));
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, rgba(235, 210, 162, 0.16));
+  border-radius: 13px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v7-inrun-hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.v7-inrun-hero-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.v7-inrun-hero-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--accent) 28%, transparent), rgba(8, 7, 14, 0.9));
+  border: 1.5px solid color-mix(in srgb, var(--accent) 62%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v7-inrun-hero-avatar img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+
+.v7-inrun-hero-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.v7-inrun-hero-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: 13.5px;
+}
+
+.v7-inrun-hero-sub {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.v7-inrun-rule-list {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.v7-rule-pill.is-ok {
+  color: #7df5b2;
+  background: rgba(58, 214, 128, 0.14);
+  border-color: rgba(88, 238, 154, 0.42);
+}
+
+.v7-rule-pill.is-info {
+  color: #ffe28a;
+  background: rgba(246, 201, 99, 0.14);
+  border-color: rgba(246, 201, 99, 0.42);
+}
+
+.v7-inrun-passive-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #d6cee2;
+  line-height: 1.4;
+}
+
+.v7-inrun-passive-line strong {
+  color: #f6efe0;
+}
+
+.v7-hero-toggle-btn {
+  flex-shrink: 0;
+  border-color: color-mix(in srgb, var(--accent) 45%, rgba(255, 255, 255, 0.18));
+  color: #f5ebd6;
+}
+
+.v7-inrun-hero-drawer {
+  border-top: 1px dashed rgba(235, 210, 162, 0.18);
+  padding-top: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v7-inrun-pros-cons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+}
+
+.v7-inrun-pros-cons .v7-pros-cons {
+  margin-top: 0;
+}
+
+.v7-inrun-skills .v7-skill-copy span {
+  -webkit-line-clamp: 4;
+}
+
+.v7-next-alert.miniboss {
+  color: #84f5ff;
+  background: rgba(54, 198, 255, 0.16);
+  border: 1px solid rgba(84, 240, 255, 0.5);
+}
+
+.v7-relic-conflict-warn {
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #ffcf70;
+  background: rgba(255, 162, 46, 0.14);
+  border: 1px solid rgba(255, 178, 66, 0.45);
+}
+
+.forge-enc-card.hero-disabled {
+  opacity: 0.44;
+  cursor: not-allowed;
+  filter: grayscale(0.55);
+}
+
+.forge-enc-card.hero-disabled:hover {
+  transform: none;
+  border-color: var(--border);
+}
+
+@media (max-width: 720px) {
+  .v7-inrun-pros-cons {
+    grid-template-columns: 1fr;
+  }
+}

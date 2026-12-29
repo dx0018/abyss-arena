@@ -1770,9 +1770,10 @@ export class ArenaScene extends Phaser.Scene {
   private triggerBullExplosion(scale = 1.0): void {
     if (!this.runState || !this.effStats) return;
     const stats = this.effStats;
+    const effArmor = this.moltenFurnaceTimer > 0 ? stats.armor * 2 : stats.armor;
     const rad = Math.round(210 * scale * (1 + stats.rangePct / 100));
     const dmg = Math.round(
-      (48 + stats.maxHp * 0.45 + stats.armor * 5.2 + stats.meleeDamage * 2.4) *
+      (48 + stats.maxHp * 0.45 + effArmor * 5.2 + stats.meleeDamage * 2.4) *
         (1 + stats.damagePct / 100) *
         scale
     );
@@ -1790,8 +1791,9 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private getDodgeCooldownMax(): number {
-    const cdr = this.effStats ? Math.min(38, Math.max(0, this.effStats.cooldownReduction)) : 0;
-    return Number(Math.max(2.6, 3.8 * (1 - cdr * 0.006)).toFixed(2));
+    const heroCap = this.runState ? (getHeroById(this.runState.heroId).maxCdrCap ?? 45) : 45;
+    const cdr = this.effStats ? Math.min(heroCap, Math.max(0, this.effStats.cooldownReduction)) : 0;
+    return Number(Math.max(1.85, 3.8 * (1 - cdr * 0.0075)).toFixed(2));
   }
 
   private tryDodgeRoll(): void {
@@ -1845,13 +1847,16 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private spawnAlly(kind: AlliedUnit['kind'], x: number, y: number, damage: number, lifeSec: number, sourceKey: string): void {
+    const isShamanHero = this.runState && getHeroById(this.runState.heroId).specialTrait === 'shaman_totem';
     const cap =
       kind === 'turret'
         ? this.turretOverdriveTimer > 0
           ? 5
           : 3
         : kind === 'totem'
-        ? 4
+        ? isShamanHero
+          ? 5
+          : 4
         : kind === 'mirage'
         ? 5
         : MAX_ALLIES;
@@ -2272,7 +2277,10 @@ export class ArenaScene extends Phaser.Scene {
       this.spawnFloatingText(this.playerX, this.playerY - 36, `✨ ${locHero(hero).skillName}!`, '#ffe570', 17, true);
     } else if (hero.specialTrait === 'gambler_gold') {
       const spend = Math.min(state.gold, 12);
-      if (spend > 0) state.gold -= spend;
+      if (spend > 0) {
+        state.gold -= spend;
+        this.effStats = computeEffectiveStats(state);
+      }
       const bonusMult = spend >= 12 ? 1.35 : 1.0;
       const dmg = Math.round((36 + stats.rangedDamage * 2.2 + stats.luck * 0.9) * totalDmgMult * bonusMult);
       for (let i = 0; i < 14; i++) {
@@ -2474,6 +2482,11 @@ export class ArenaScene extends Phaser.Scene {
         if (!e.alive) continue;
         if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= pulseR + e.def.radius) {
           this.damageEnemy(e, totemDmg, false, 120, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+          if (e.alive && e.sprite.active) {
+            e.slowTimer = Math.max(e.slowTimer, 2.2);
+            e.slowFactor = Math.min(e.slowFactor || 1, 0.58);
+            e.sprite.setTint(0x7af5d8);
+          }
         }
       }
       this.spawnFloatingText(this.playerX, this.playerY - 36, `⚡ ${locHero(hero).skillName}!`, '#6effc8', 17, true);
@@ -2718,6 +2731,18 @@ export class ArenaScene extends Phaser.Scene {
           }
         });
       });
+      const pulseR = 195 * (1 + stats.rangePct / 100);
+      for (const e of [...this.enemies]) {
+        if (!e.alive) continue;
+        if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= pulseR + e.def.radius) {
+          this.damageEnemy(e, totemDmg, false, 130, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+          if (e.alive && e.sprite.active) {
+            e.slowTimer = Math.max(e.slowTimer, 2.4);
+            e.slowFactor = Math.min(e.slowFactor || 1, 0.55);
+            e.sprite.setTint(0x7af5d8);
+          }
+        }
+      }
       this.spawnRingEffect(this.playerX, this.playerY, 260, 0x6effc8, 0.42);
       this.spawnFloatingText(this.playerX, this.playerY - 42, `⚡ ${locHero(hero).ultName}!`, '#6effc8', 20, true);
     }
@@ -3119,11 +3144,7 @@ export class ArenaScene extends Phaser.Scene {
     const critChance = Math.min(98, stats.critChance + w.def.critBonus + bloodMoonCrit + perfectCrit + enchCrit + hawkeyeCrit);
     const crit = hero.disableCrit ? false : Math.random() * 100 < critChance;
     const waveCritDmgBonus = this.waveEvent === 'blood_moon' ? 35 : 0;
-    const arcaneCritDmgBonus =
-      w.instance.enchant && w.instance.enchant.id === 'arcane'
-        ? ENCHANTS.sharp.valuesByTier[w.instance.enchant.tier]
-        : 0;
-    const effCritDmg = stats.critDamage + waveCritDmgBonus + arcaneCritDmgBonus;
+    const effCritDmg = stats.critDamage + waveCritDmgBonus;
     const finalDmg = Math.max(1, Math.round(raw * (crit ? effCritDmg / 100 : 1)));
     return { damage: finalDmg, crit };
   }
@@ -4153,6 +4174,9 @@ export class ArenaScene extends Phaser.Scene {
     if (a.charge >= 1) {
       a.used = true;
       this.runState.gold -= a.cost;
+      if (getHeroById(this.runState.heroId).specialTrait === 'gambler_gold') {
+        this.effStats = computeEffectiveStats(this.runState);
+      }
       const heal = Math.round(this.effStats.maxHp * 0.38);
       this.healPlayer(heal, true, `🧪 +${heal} HP`);
       this.runState.mp = Math.min(this.effStats.maxMp, this.runState.mp + 45);
@@ -5352,7 +5376,7 @@ export class ArenaScene extends Phaser.Scene {
   private damageEnemy(
     e: EnemyEntity,
     rawDamage: number,
-    crit: boolean,
+    rawCrit: boolean,
     knockback: number,
     angle: number,
     isDot = false,
@@ -5360,26 +5384,29 @@ export class ArenaScene extends Phaser.Scene {
   ): void {
     if (!e.alive || e.hp <= 0 || !this.runState || !this.effStats) return;
 
+    const activeHero = getHeroById(this.runState.heroId);
+    const crit = activeHero.disableCrit ? false : rawCrit;
+
     let dmg = rawDamage;
     if (e.def.role === 'elite' || e.def.role === 'miniboss' || e.def.role === 'boss') {
       const slayerStacks = hasRelicSpecial(this.runState, 'boss_slayer');
       if (slayerStacks > 0) dmg = Math.round(dmg * (1 + 0.45 * slayerStacks));
     }
 
-    // Check Executioner & Arcane weapon enchants for the matching weapon source
-    const matchingWpn = this.runState.weapons.find((w) => w.defId === sourceKey && w.enchant);
-    if (matchingWpn?.enchant) {
-      if (
-        matchingWpn.enchant.id === 'executioner' &&
-        (e.def.role === 'elite' || e.def.role === 'miniboss' || e.def.role === 'boss' || e.hp / e.maxHp <= 0.35)
-      ) {
-        const bonus = ENCHANTS.executioner.valuesByTier[matchingWpn.enchant.tier];
-        dmg = Math.round(dmg * (1 + bonus / 100));
-      } else if (matchingWpn.enchant.id === 'arcane' && !isDot && this.arcaneEnchantMpCd <= 0) {
-        this.arcaneEnchantMpCd = 0.48;
-        const mpRef = ENCHANTS.arcane.valuesByTier[matchingWpn.enchant.tier];
-        this.runState.mp = Math.min(this.effStats.maxMp, this.runState.mp + mpRef);
-      }
+    // Check Executioner & Arcane weapon enchants across all owned copies of this weapon
+    const execWpn = this.runState.weapons.find((w) => w.defId === sourceKey && w.enchant?.id === 'executioner');
+    if (
+      execWpn?.enchant &&
+      (e.def.role === 'elite' || e.def.role === 'miniboss' || e.def.role === 'boss' || e.hp / e.maxHp <= 0.35)
+    ) {
+      const bonus = ENCHANTS.executioner.valuesByTier[execWpn.enchant.tier];
+      dmg = Math.round(dmg * (1 + bonus / 100));
+    }
+    const arcaneWpn = this.runState.weapons.find((w) => w.defId === sourceKey && w.enchant?.id === 'arcane');
+    if (arcaneWpn?.enchant && !isDot && this.arcaneEnchantMpCd <= 0) {
+      this.arcaneEnchantMpCd = 0.48;
+      const mpRef = ENCHANTS.arcane.valuesByTier[arcaneWpn.enchant.tier];
+      this.runState.mp = Math.min(this.effStats.maxMp, this.runState.mp + mpRef);
     }
 
     const executeStacks = hasRelicSpecial(this.runState, 'execute_low_hp');
@@ -5703,15 +5730,17 @@ export class ArenaScene extends Phaser.Scene {
     if (Math.random() * 100 < this.effStats.dodge) {
       this.playerInvuln = 0.25;
       this.spawnFloatingText(this.playerX, this.playerY - 28, t('闪避!', 'DODGE!'), '#80f0ff', 15, true);
+      if (getHeroById(this.runState.heroId).specialTrait === 'bull_explosive') {
+        this.triggerBullExplosion(0.95);
+      }
       return;
     }
 
     const bloodMoonDmgMult = this.waveEvent === 'blood_moon' ? 1.15 : 1;
-    const armor = this.effStats.armor;
+    const armor = this.moltenFurnaceTimer > 0 ? this.effStats.armor * 2 : this.effStats.armor;
     let mult = armor >= 0 ? 100 / (100 + armor * 8) : 1 + Math.abs(armor) * 0.08;
     if (this.paladinSwordsTimer > 0) mult *= 0.7;
     if (this.colossusAvatarTimer > 0) mult *= 0.5;
-    if (this.moltenFurnaceTimer > 0) mult *= 0.58;
     let dmg = Math.max(1, Math.round(rawDmg * bloodMoonDmgMult * mult));
 
     // Absorb with Seraph Shield first!

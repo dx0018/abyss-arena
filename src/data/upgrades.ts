@@ -1,4 +1,5 @@
-import { PlayerStats, Tier, UpgradeCard } from '../types';
+import { HeroDef, PlayerStats, Tier, UpgradeCard } from '../types';
+import { getHeroById } from './heroes';
 
 interface UpgradeBlueprint {
   statKey: keyof PlayerStats;
@@ -149,7 +150,7 @@ const BLUEPRINTS: UpgradeBlueprint[] = [
   {
     statKey: 'cooldownReduction',
     label: '秘能涌动',
-    desc: '缩短主动技能 [Space]、闪避与大招 [Q] 的冷却时间（上限 38%）',
+    desc: '缩短主动技能 [Space]、闪避与大招 [Q] 的冷却时间（常规上限 45%，禁咒贤者 65%）',
     icon: '⏳',
     unit: '%',
     valuesByTier: { 1: 4, 2: 7, 3: 11, 4: 16 }
@@ -236,8 +237,32 @@ export function rollTier(wave: number, luck: number): Tier {
   return 1;
 }
 
-export function generateUpgradeCards(wave: number, luck: number, count = 3): UpgradeCard[] {
-  const pool = [...BLUEPRINTS];
+function isUpgradeStatUsefulForHero(statKey: keyof PlayerStats, hero?: HeroDef): boolean {
+  if (!hero) return true;
+  if (hero.disableHpRegen && statKey === 'hpRegen') return false;
+  if (hero.disableLifesteal && statKey === 'lifesteal') return false;
+  if (hero.disableDodge && statKey === 'dodge') return false;
+  if (hero.disableCrit && (statKey === 'critChance' || statKey === 'critDamage')) return false;
+
+  if (hero.maxWeapons === 0) {
+    if (statKey === 'attackSpeedPct' || statKey === 'rangedDamage') return false;
+    // Juggernaut scales off meleeDamage + maxHp + armor; Arcanist scales off magicDamage
+    if (hero.specialTrait === 'bull_explosive' && statKey === 'magicDamage') return false;
+    if (hero.specialTrait === 'arcanist_spellonly' && statKey === 'meleeDamage') return false;
+    return true;
+  }
+
+  const banned = hero.bannedWeaponCategories ?? [];
+  if (banned.includes('melee') && statKey === 'meleeDamage' && hero.specialTrait !== 'bull_explosive') return false;
+  if (banned.includes('ranged') && statKey === 'rangedDamage') return false;
+  if (banned.includes('magic') && statKey === 'magicDamage' && hero.specialTrait !== 'plague_contagion') return false;
+  return true;
+}
+
+export function generateUpgradeCards(wave: number, luck: number, count = 3, heroId?: string): UpgradeCard[] {
+  const hero = heroId ? getHeroById(heroId) : undefined;
+  const filtered = BLUEPRINTS.filter((bp) => isUpgradeStatUsefulForHero(bp.statKey, hero));
+  const pool = filtered.length >= count ? [...filtered] : [...BLUEPRINTS];
   const cards: UpgradeCard[] = [];
   for (let i = 0; i < count && pool.length > 0; i++) {
     const idx = Math.floor(Math.random() * pool.length);
