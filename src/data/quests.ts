@@ -237,6 +237,50 @@ export const ACHIEVEMENT_QUESTS: QuestDef[] = [
     target: 10,
     heroId: 'colossus',
     metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_juggernaut',
+    category: 'achievement',
+    icon: '🔥',
+    name: '无兵战神',
+    desc: '使用「炼狱怒牛」通关第 10 波',
+    rewardShards: 65,
+    target: 10,
+    heroId: 'juggernaut',
+    metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_arcanist',
+    category: 'achievement',
+    icon: '⚡',
+    name: '禁咒至尊',
+    desc: '使用「禁咒贤者」通关第 10 波',
+    rewardShards: 65,
+    target: 10,
+    heroId: 'arcanist',
+    metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_plaguedoctor',
+    category: 'achievement',
+    icon: '☠️',
+    name: '瘟疫使徒',
+    desc: '使用「瘟疫医生」通关第 10 波',
+    rewardShards: 60,
+    target: 10,
+    heroId: 'plaguedoctor',
+    metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_gunslinger',
+    category: 'achievement',
+    icon: '🎯',
+    name: '午时死神',
+    desc: '使用「孤胆枪神」通关第 10 波',
+    rewardShards: 60,
+    target: 10,
+    heroId: 'gunslinger',
+    metric: 'hero_wave10'
   }
 ];
 

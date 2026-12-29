@@ -90,6 +90,12 @@ export function getHeroUnlockProgress(
     case 'tier4_merge':
       current = save.lifetimeTier4Merges + (save.completedQuests.includes('ach_first_t4') ? 1 : 0);
       break;
+    case 'lifetime_seals':
+      current = save.lifetimeSeals;
+      break;
+    case 'completed_quests':
+      current = save.completedQuests.length;
+      break;
   }
   const unlocked = save.unlockedHeroes.includes(hero.id) || current >= target;
   const clamped = Math.min(target, current);

@@ -4379,3 +4379,84 @@ body {
     gap: 6px;
   }
 }
+
+
+/* ==========================================================================
+   V9 16-HERO RULE-BREAKER ROSTER · WEAPON-BAN PILLS · 0-WEAPON UI
+   ========================================================================== */
+.v7-hero-roster.v7-roster-16 {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.v7-hero-roster.v7-roster-16 .v7-hero-tile {
+  position: relative;
+  padding: 6px 3px 6px;
+  gap: 3px;
+}
+
+.v7-hero-roster.v7-roster-16 .v7-hero-tile-art {
+  width: 42px;
+  height: 42px;
+}
+
+.v7-hero-roster.v7-roster-16 .v7-hero-tile-art img {
+  width: 40px;
+  height: 40px;
+}
+
+.v7-hero-roster.v7-roster-16 .v7-hero-tile-name {
+  font-size: 10.5px;
+}
+
+.v7-rule-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.v7-rule-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #ffadb8;
+  background: rgba(230, 58, 86, 0.16);
+  border: 1px solid rgba(255, 112, 134, 0.42);
+}
+
+.v7-noweapon-hud-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  height: 42px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ffba82;
+  background: rgba(255, 110, 48, 0.14);
+  border: 1px solid rgba(255, 132, 74, 0.42);
+  white-space: nowrap;
+}
+
+.v7-noweapon-shop-banner {
+  font-size: 12.5px;
+  color: #ffd8b0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(255, 110, 48, 0.12);
+  border: 1px solid rgba(255, 132, 74, 0.36);
+  line-height: 1.5;
+}
+
+@media (max-width: 980px) {
+  .v7-hero-roster.v7-roster-16 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+}

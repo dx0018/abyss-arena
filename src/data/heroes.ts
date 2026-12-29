@@ -12,7 +12,7 @@ export const HEROES: HeroDef[] = [
     accentColor: '#f7ca48',
     description: '身披黄金翼盔与重甲的圣殿骑士，擅长近战格挡反击与圣剑护体。',
     pros: ['最大生命 +24 · 护甲 +5 · 近战 +4', '受击爆发圣光荆棘反伤并震退敌人'],
-    cons: ['移动速度 -18 · 攻击速度 -10%', '闪避 -4%（身披重甲机动偏慢）'],
+    cons: ['禁止装备远程武器（专精近战与圣法）', '移动速度 -18 · 攻速 -10% · 闪避 -4%'],
     passiveName: '神圣荆棘',
     passiveDesc: '受击时爆发圣光冲击波震退周围敌群，并造成与护甲挂钩的反伤。',
     skillName: '圣光审判',
@@ -34,6 +34,7 @@ export const HEROES: HeroDef[] = [
       attackSpeedPct: -10,
       dodge: -4
     },
+    bannedWeaponCategories: ['ranged'],
     specialTrait: 'paladin_thorns'
   },
   {
@@ -44,7 +45,7 @@ export const HEROES: HeroDef[] = [
     accentColor: '#c472ff',
     description: '高法力高回蓝的元素魔女，依靠大范围法术控场与超新星毁灭怪潮。',
     pros: ['法力 +22 · 回蓝 +1.0/s · 法伤 +7', '范围 +22% · 冷却缩减 +10%'],
-    cons: ['最大生命 -18 · 护甲 -3', '近战伤害 -4（身板脆弱忌被近身）'],
+    cons: ['禁止装备近战武器（专精元素法术）', '最大生命 -18 · 护甲 -3'],
     passiveName: '奥术洪流',
     passiveDesc: '天生魔力充沛，拥有极高的法术范围、法力回复与技能冷却缩减。',
     skillName: '陨星秘爆',
@@ -68,6 +69,7 @@ export const HEROES: HeroDef[] = [
       cooldownReduction: 10,
       luck: 6
     },
+    bannedWeaponCategories: ['melee'],
     specialTrait: 'mage_arcana'
   },
   {
@@ -188,8 +190,8 @@ export const HEROES: HeroDef[] = [
     spriteKey: 'hero_berserker',
     accentColor: '#ff5c42',
     description: '以伤换命的铁血狂战，无法自然回血，但残血时攻速与破坏力指数暴走。',
-    pros: ['最大生命 +32 · 近战 +7 · 吸血 +7%', '每损 1% 血获 +0.9% 攻速与 +0.85% 伤害'],
-    cons: ['护甲 -3 · 远程伤害 -6', '自然生命再生固定为 0（以战养战）'],
+    pros: ['最大生命 +32 · 近战 +10 · 吸血 +9%', '每损 1% 血获 +0.9% 攻速与 +0.85% 伤害'],
+    cons: ['仅限近战武器（禁用远程与法术武器）', '护甲 -3 · 自然生命再生固定为 0'],
     passiveName: '血怒狂涌',
     passiveDesc: '每损失 1% 生命值，实时获得 +0.9% 攻击速度与 +0.85% 全伤害加成！',
     skillName: '血怒裂地斩',
@@ -205,10 +207,11 @@ export const HEROES: HeroDef[] = [
       maxHp: 32,
       armor: -3,
       rangedDamage: -6,
-      meleeDamage: 7,
-      lifesteal: 7,
+      meleeDamage: 10,
+      lifesteal: 9,
       moveSpeed: 10
     },
+    bannedWeaponCategories: ['ranged', 'magic'],
     disableHpRegen: true,
     specialTrait: 'berserker_rage',
     unlockRule: {
@@ -226,7 +229,7 @@ export const HEROES: HeroDef[] = [
     accentColor: '#58d8ff',
     description: '精通魔导火炮与自动炮台的矮人宗师，以阵地火力网压制敌群，但笨重无吸血。',
     pros: ['炮台继承 100% 远程与全伤害', '护甲 +5 · 拾取 +35 · 幸运 +12'],
-    cons: ['移速 -16 · 攻速 -12%', '吸血固定为 0（纯阵地工程流）'],
+    cons: ['禁止装备近战武器 · 吸血固定为 0', '移速 -16 · 攻速 -12%（阵地工程流）'],
     passiveName: '魔导工程学',
     passiveDesc: '架设的符文炮台完整继承远程与全伤害加成，打造钢铁阵地防线。',
     skillName: '部署符文炮台',
@@ -249,6 +252,7 @@ export const HEROES: HeroDef[] = [
       moveSpeed: -16,
       attackSpeedPct: -12
     },
+    bannedWeaponCategories: ['melee'],
     disableLifesteal: true,
     specialTrait: 'artificer_turret',
     unlockRule: {
@@ -420,10 +424,10 @@ export const HEROES: HeroDef[] = [
     spriteKey: 'hero_colossus',
     accentColor: '#ff9642',
     description: '只信奉极致重兵的铁甲巨神——武器槽锁死为 3 格，但每把武器拥有毁天灭地的威力。',
-    pros: ['全伤害 +70% · 攻速 +35% · 范围 +30%', '最大生命 +35 · 护甲 +6（单兵极致面板）'],
-    cons: ['武器槽上限锁定为 3 格（难凑 6 件羁绊）', '移速 -18 · 闪避固定为 0'],
+    pros: ['全伤害 +75% · 攻速 +35% · 范围 +30%', '最大生命 +35 · 护甲 +6（单兵极致面板）'],
+    cons: ['仅限近战 · 武器槽锁定为 3 格', '移速 -18 · 闪避固定为 0'],
     passiveName: '巨神武装',
-    passiveDesc: '舍弃繁杂配装（上限 3 槽），将所有神力灌注于手中重兵，一击横扫千军！',
+    passiveDesc: '舍弃繁杂配装（仅限 3 把近战），将神力灌注手中重兵，一击横扫千军！',
     skillName: '泰坦震地',
     skillDesc: '巨神重踏大地，由内向外爆发三连递进金色地震环，重创并震晕周围敌群！',
     skillCooldown: 10.0,
@@ -437,12 +441,13 @@ export const HEROES: HeroDef[] = [
       maxHp: 35,
       armor: 6,
       meleeDamage: 8,
-      damagePct: 70,
+      damagePct: 75,
       attackSpeedPct: 35,
       rangePct: 30,
       moveSpeed: -18
     },
     maxWeapons: 3,
+    bannedWeaponCategories: ['ranged', 'magic'],
     disableDodge: true,
     specialTrait: 'colossus_titan',
     unlockRule: {
@@ -450,6 +455,168 @@ export const HEROES: HeroDef[] = [
       target: 1,
       label: '在商店中成功合成 1 把 T4 传说武器',
       labelEn: 'Merge a Tier-4 Legendary weapon in Shop'
+    }
+  },
+
+  // ==========================================
+  // 4 RULE-BREAKER HEROES (0-Weapon & Pure Class!)
+  // ==========================================
+  {
+    id: 'juggernaut',
+    name: '炼狱怒牛 · 巴尔',
+    title: '无兵爆炎神',
+    spriteKey: 'hero_juggernaut',
+    accentColor: '#ff6e30',
+    description: '致敬 Brotato 怒牛——彻底禁止装备任何武器！以肉身撞击、受击与翻滚引爆毁天灭地的炼狱烈焰！',
+    pros: ['生命 +55 · 护甲 +8 · 回血 +3.5/s · 移速 +16', '受击或闪避翻滚立即引爆高伤炼狱爆燃波！'],
+    cons: ['🚫 禁止装备任何武器（0 武器槽，商店只刷遗物）', '无法触发武器羁绊与武器附魔'],
+    passiveName: '怒牛爆燃体',
+    passiveDesc: '每当你受到伤害、闪避或翻滚时，以自身为中心引爆吃生命与护甲加成的巨型烈焰爆波！',
+    skillName: '蛮牛冲锋',
+    skillDesc: '无敌高速冲锋撞飞沿途敌群，并在终点引爆超巨型熔岩地震（仅 4.2s 冷却）！',
+    skillCooldown: 4.2,
+    skillManaCost: 14,
+    ultName: '核爆熔炉',
+    ultDesc: '4.5 秒化作行走活火山：护甲翻倍、移速 +30%，每秒向四周喷发连锁熔岩爆环！',
+    ultCooldown: 16,
+    ultManaCost: 34,
+    startWeaponId: 'broadsword',
+    baseStatMods: {
+      maxHp: 55,
+      armor: 8,
+      hpRegen: 3.5,
+      moveSpeed: 16,
+      meleeDamage: 10,
+      damagePct: 25,
+      maxMp: 10,
+      mpRegen: 0.8
+    },
+    maxWeapons: 0,
+    specialTrait: 'bull_explosive',
+    unlockRule: {
+      metric: 'lifetime_seals',
+      target: 2,
+      label: '累计完成 2 次地图「封印魔碑」挑战',
+      labelEn: 'Complete 2 Cursed Seal arena challenges'
+    }
+  },
+  {
+    id: 'arcanist',
+    name: '禁咒贤者 · 索伦',
+    title: '无杖法神',
+    spriteKey: 'hero_arcanist',
+    accentColor: '#a86bff',
+    description: '舍弃一切兵器的纯技能流大贤者！禁止装备武器，凭借 65% 冷却上限、自动天雷与超快技能轰碎怪海。',
+    pros: ['冷却 +35%（上限提至 65%）· 法力 +45 · 回蓝 +3.2/s', '每 1.3s 自动降下连锁奥术天雷，技能超短 CD 连发！'],
+    cons: ['🚫 禁止装备任何武器（0 武器槽，纯技能遗物流）', '最大生命 -22 · 护甲 -4（极脆高操作）'],
+    passiveName: '无杖禁咒',
+    passiveDesc: '每 1.3 秒自动在最强敌人头顶降下连锁奥术雷柱；每次放技能再触发一次范围秘法冲击！',
+    skillName: '连环秘法弹幕',
+    skillDesc: '极速齐射 7 枚自动追踪贯穿奥术飞弹，命中引发爆裂（仅 3.2s 基础冷却）！',
+    skillCooldown: 3.2,
+    skillManaCost: 16,
+    ultName: '终末星穹坠落',
+    ultDesc: '4.5 秒内召唤 18 颗追踪星陨暴雨轰炸全场，期间主动技冷却再减半！',
+    ultCooldown: 15,
+    ultManaCost: 42,
+    startWeaponId: 'flame_staff',
+    baseStatMods: {
+      maxHp: -22,
+      armor: -4,
+      maxMp: 45,
+      mpRegen: 3.2,
+      magicDamage: 14,
+      damagePct: 18,
+      cooldownReduction: 35,
+      rangePct: 25
+    },
+    maxWeapons: 0,
+    maxCdrCap: 65,
+    specialTrait: 'arcanist_spellonly',
+    unlockRule: {
+      metric: 'completed_quests',
+      target: 5,
+      label: '累计完成任意 5 个里程碑或成就任务',
+      labelEn: 'Complete any 5 Milestone or Achievement quests'
+    }
+  },
+  {
+    id: 'plaguedoctor',
+    name: '瘟疫医生 · 帕拉塞尔',
+    title: '黑死炼金师',
+    spriteKey: 'hero_plaguedoctor',
+    accentColor: '#54f07a',
+    description: '禁用近战且零暴击的毒道宗师——每一次攻击都会种下剧毒，毒死怪物后连环爆毒传染整片战场！',
+    pros: ['所有攻击必附剧毒 · 毒杀敌人连环爆毒传染周围', '法伤 +8 · 范围 +25% · 生命再生 +1.4/s'],
+    cons: ['🚫 禁止装备近战武器 · 暴击率固定为 0', '最大生命 -12 · 护甲 -2'],
+    passiveName: '瘟疫传染',
+    passiveDesc: '全部攻击必附叠加剧毒；带毒敌人死亡时爆开剧毒孢子云，将毒素传染给周围所有敌人！',
+    skillName: '剧毒炼金瓶',
+    skillDesc: '向敌群投掷 4 枚剧毒炼金瓶，碎裂生成持续 4.5 秒的强酸减速毒沼！',
+    skillCooldown: 7.5,
+    skillManaCost: 20,
+    ultName: '黑死病降临',
+    ultDesc: '令全图所有敌人感染致命剧毒，并立即引爆所有带毒敌人身上的余毒造成巨额爆发！',
+    ultCooldown: 22,
+    ultManaCost: 46,
+    startWeaponId: 'acid_cannon',
+    baseStatMods: {
+      maxHp: -12,
+      armor: -2,
+      magicDamage: 8,
+      rangedDamage: 4,
+      rangePct: 25,
+      hpRegen: 1.4,
+      maxMp: 16,
+      mpRegen: 0.8
+    },
+    bannedWeaponCategories: ['melee'],
+    disableCrit: true,
+    specialTrait: 'plague_contagion',
+    unlockRule: {
+      metric: 'total_kills',
+      target: 400,
+      label: '累计击杀 400 名深渊怪物',
+      labelEn: 'Defeat 400 enemies total'
+    }
+  },
+  {
+    id: 'gunslinger',
+    name: '孤胆枪神 · 范海辛',
+    title: '银弹死神',
+    spriteKey: 'hero_gunslinger',
+    accentColor: '#ffba49',
+    description: '只用火器与远程兵器的魔域神枪手！原地停步片刻即可进入「鹰眼架枪」超频状态，银弹贯穿一切！',
+    pros: ['远程 +10 · 攻速 +30% · 射程 +25% · 全子弹 +2 穿透', '站立 0.45s 触发「鹰眼架枪」再获 +35% 攻速与 +25% 暴击！'],
+    cons: ['🚫 仅限远程武器（禁用近战与法术武器）', '最大生命 -18 · 护甲 -3'],
+    passiveName: '鹰眼架枪',
+    passiveDesc: '所有远程子弹额外 +2 穿透；原地停步超过 0.45 秒激活架枪态，攻速 +35%、暴击 +25%！',
+    skillName: '战术滑铲装填',
+    skillDesc: '无敌翻滚突进并向最近敌群扇形倾泻 9 发银弹，同时立即重置所有武器冷却！',
+    skillCooldown: 6.5,
+    skillManaCost: 18,
+    ultName: '午时已到',
+    ultDesc: '4.2 秒内自动锁定血量最高的 14 名强敌，连续轰出必暴击贯穿银弹狙杀全场！',
+    ultCooldown: 22,
+    ultManaCost: 46,
+    startWeaponId: 'repeater_crossbow',
+    baseStatMods: {
+      maxHp: -18,
+      armor: -3,
+      rangedDamage: 10,
+      damagePct: 16,
+      attackSpeedPct: 30,
+      rangePct: 25,
+      critChance: 10,
+      moveSpeed: 14
+    },
+    bannedWeaponCategories: ['melee', 'magic'],
+    specialTrait: 'gunslinger_stand',
+    unlockRule: {
+      metric: 'best_combo',
+      target: 80,
+      label: '单局达成 80 连杀 (80 COMBO)',
+      labelEn: 'Reach an 80x Kill Combo in one run'
     }
   }
 ];

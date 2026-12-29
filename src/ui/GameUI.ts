@@ -636,6 +636,45 @@ export class GameUI {
     const consHtml = selHero.cons
       .map((line) => `<div class="v7-trait-line con"><span>✗</span><span>${line}</span></div>`)
       .join('');
+    const rulePills: string[] = [];
+    if (selHeroRaw.maxWeapons === 0) {
+      rulePills.push(t('🚫 禁止装备武器 · 纯技能/体术流', '🚫 No Weapons · Pure Skill/Body'));
+    } else {
+      if (typeof selHeroRaw.maxWeapons === 'number') {
+        rulePills.push(t(`⚡ 限 ${selHeroRaw.maxWeapons} 武器槽`, `⚡ Max ${selHeroRaw.maxWeapons} Slots`));
+      }
+      const banned = selHeroRaw.bannedWeaponCategories ?? [];
+      if (banned.includes('ranged') && banned.includes('magic')) {
+        rulePills.push(t('🚫 仅限近战武器', '🚫 Melee Only'));
+      } else if (banned.includes('melee') && banned.includes('magic')) {
+        rulePills.push(t('🚫 仅限远程武器', '🚫 Ranged Only'));
+      } else if (banned.includes('ranged')) {
+        rulePills.push(t('🚫 禁远程武器', '🚫 No Ranged'));
+      } else if (banned.includes('melee')) {
+        rulePills.push(t('🚫 禁近战武器', '🚫 No Melee'));
+      }
+    }
+    if (selHeroRaw.disableHpRegen) rulePills.push(t('💔 零自然回血', '💔 0 HP Regen'));
+    if (selHeroRaw.disableLifesteal) rulePills.push(t('🩸 零吸血', '🩸 0 Lifesteal'));
+    if (selHeroRaw.disableCrit) rulePills.push(t('🎯 零暴击', '🎯 0 Crit'));
+    if (selHeroRaw.disableDodge) rulePills.push(t('🛡️ 零闪避', '🛡️ 0 Dodge'));
+
+    const rulePillsHtml = rulePills
+      .map((txt) => `<span class="v7-rule-pill">${txt}</span>`)
+      .join('');
+
+    const startWpnBadgeHtml =
+      selHeroRaw.maxWeapons === 0
+        ? `<div class="v7-rule-row">${rulePillsHtml}</div>`
+        : `
+          <div class="v7-rule-row">
+            <div class="v7-start-wpn">
+              <img class="art-img" src="${getSpriteDataUrl(selHeroWpn.spriteKey)}" alt="${selHeroWpn.name}" />
+              <span>${t('初始', 'Start')}: <strong>${selHeroWpn.name}</strong></span>
+            </div>
+            ${rulePillsHtml}
+          </div>
+        `;
     const unlockRuleText = selHeroRaw.unlockRule
       ? isEn()
         ? selHeroRaw.unlockRule.labelEn
@@ -729,10 +768,7 @@ export class GameUI {
                       <h2 class="v7-spotlight-name">${selHeroUnlock.unlocked ? '' : '🔒 '}${selHero.name}</h2>
                       <span class="v7-spotlight-role">${selHero.title}</span>
                     </div>
-                    <div class="v7-start-wpn">
-                      <img class="art-img" src="${getSpriteDataUrl(selHeroWpn.spriteKey)}" alt="${selHeroWpn.name}" />
-                      <span>${t('初始', 'Start')}: <strong>${selHeroWpn.name}</strong>${selHeroRaw.maxWeapons ? ` · ${t(`限 ${selHeroRaw.maxWeapons} 武器槽`, `Max ${selHeroRaw.maxWeapons} Weapons`)}` : ''}</span>
-                    </div>
+                    ${startWpnBadgeHtml}
                     <div class="v7-pros-cons">
                       ${prosHtml}
                       ${consHtml}
@@ -767,7 +803,7 @@ export class GameUI {
                 </div>
               </div>
 
-              <div class="v7-hero-roster v7-roster-12">${heroTiles}</div>
+              <div class="v7-hero-roster v7-roster-16">${heroTiles}</div>
             </div>
 
             <div class="v7-lobby-col v7-battle-col">
@@ -1105,25 +1141,28 @@ export class GameUI {
       .join('');
 
     const maxWpnSlots = getMaxWeapons(state);
-    const weaponSlots = Array.from({ length: maxWpnSlots })
-      .map((_, idx) => {
-        const w = state.weapons[idx];
-        if (!w) {
-          return `<div class="weapon-hud-slot" style="opacity:0.32"></div>`;
-        }
-        const def = locWeapon(getWeaponById(w.defId));
-        const tm = TIER_META[w.tier];
-        const enc = w.enchant ? locEnchantInstance(w.enchant) : null;
-        const encTm = w.enchant ? TIER_META[w.enchant.tier] : null;
-        return `
-          <div class="weapon-hud-slot" style="border-color:${tm.color};background:${tm.bg};box-shadow:0 0 10px ${tm.glow}" title="${def.name} (${getTierName(w.tier, tm.name)})${enc && encTm ? ` · [${getTierName(w.enchant!.tier, encTm.name)} ${enc.name}] ${enc.desc}` : ''}">
-            <img class="art-img" src="${getSpriteDataUrl(def.spriteKey)}" alt="${def.name}" />
-            ${enc && encTm ? `<span class="enc-dot" style="background:${encTm.color}"></span>` : ''}
-            <span class="tier-dot" style="color:${tm.color}">T${w.tier}</span>
-          </div>
-        `;
-      })
-      .join('');
+    const weaponSlots =
+      maxWpnSlots === 0
+        ? `<div class="v7-noweapon-hud-badge">🚫 ${t('无武器流', 'No Weapons')}</div>`
+        : Array.from({ length: maxWpnSlots })
+            .map((_, idx) => {
+              const w = state.weapons[idx];
+              if (!w) {
+                return `<div class="weapon-hud-slot" style="opacity:0.32"></div>`;
+              }
+              const def = locWeapon(getWeaponById(w.defId));
+              const tm = TIER_META[w.tier];
+              const enc = w.enchant ? locEnchantInstance(w.enchant) : null;
+              const encTm = w.enchant ? TIER_META[w.enchant.tier] : null;
+              return `
+                <div class="weapon-hud-slot" style="border-color:${tm.color};background:${tm.bg};box-shadow:0 0 10px ${tm.glow}" title="${def.name} (${getTierName(w.tier, tm.name)})${enc && encTm ? ` · [${getTierName(w.enchant!.tier, encTm.name)} ${enc.name}] ${enc.desc}` : ''}">
+                  <img class="art-img" src="${getSpriteDataUrl(def.spriteKey)}" alt="${def.name}" />
+                  ${enc && encTm ? `<span class="enc-dot" style="background:${encTm.color}"></span>` : ''}
+                  <span class="tier-dot" style="color:${tm.color}">T${w.tier}</span>
+                </div>
+              `;
+            })
+            .join('');
 
     this.root.innerHTML = `
       <div class="combat-vignette"></div>
@@ -2156,14 +2195,22 @@ export class GameUI {
               </div>
 
               <div class="v7-arsenal-section">
-                <div class="v7-arsenal-head">
-                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                    <span class="v7-pane-label" style="margin:0;">${t(`已装配武器`, `WEAPONS`)} (${state.weapons.length}/${maxSlots})</span>
-                    ${synergyHtml ? `<div class="v7-inline-synergies">${synergyHtml}</div>` : ''}
-                  </div>
-                  ${hasAnyMergeable ? `<button class="btn btn-sm btn-gold" id="btn-auto-merge-all">⚡ ${t('一键合成', 'Merge All')}</button>` : ''}
-                </div>
-                <div class="inventory-grid v7-inventory-grid">${invHtml}</div>
+                ${
+                  maxSlots === 0
+                    ? `<div class="v7-noweapon-shop-banner">
+                        🚫 <strong>${t('禁止装备武器特性已生效', 'Weaponless Hero Rule Active')}</strong> · ${t('本英雄无法携带武器，商店已自动切换为 100% 遗物与补给货架，专注堆叠属性与遗物特效！', 'This hero cannot equip weapons. Shop automatically offers 100% Relics & Potions!')}
+                      </div>`
+                    : `
+                      <div class="v7-arsenal-head">
+                        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                          <span class="v7-pane-label" style="margin:0;">${t(`已装配武器`, `WEAPONS`)} (${state.weapons.length}/${maxSlots})</span>
+                          ${synergyHtml ? `<div class="v7-inline-synergies">${synergyHtml}</div>` : ''}
+                        </div>
+                        ${hasAnyMergeable ? `<button class="btn btn-sm btn-gold" id="btn-auto-merge-all">⚡ ${t('一键合成', 'Merge All')}</button>` : ''}
+                      </div>
+                      <div class="inventory-grid v7-inventory-grid">${invHtml}</div>
+                    `
+                }
               </div>
             </div>
 
@@ -2479,8 +2526,8 @@ export class GameUI {
         <div style="margin:10px 0 14px;text-align:left;">
           ${renderTierOddsBar(state.wave, eff.luck)}
           <div class="pause-stats-grid">
-            <span>⚔️ ${t('伤+', 'DMG+')}${eff.damagePct}%</span>
-            <span>⚡ ${t('攻速+', 'Spd+')}${eff.attackSpeedPct}%</span>
+            <span>⚔️ ${t('伤', 'DMG ')}${eff.damagePct >= 0 ? '+' : ''}${eff.damagePct}%</span>
+            <span>⚡ ${t('攻速', 'Spd ')}${eff.attackSpeedPct >= 0 ? '+' : ''}${eff.attackSpeedPct}%</span>
             <span>🎯 ${t('暴击', 'Crit')} ${eff.critChance}%</span>
             <span>🛡️ ${t('护甲', 'Arm')} ${eff.armor}</span>
             <span>🧲 ${t('拾取', 'Pick')} ${eff.pickupRange}</span>

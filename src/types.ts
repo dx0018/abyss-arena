@@ -209,7 +209,11 @@ export type HeroTrait =
   | 'gambler_gold'
   | 'chrono_time'
   | 'blood_pact'
-  | 'colossus_titan';
+  | 'colossus_titan'
+  | 'bull_explosive'
+  | 'arcanist_spellonly'
+  | 'plague_contagion'
+  | 'gunslinger_stand';
 
 export type HeroUnlockMetric =
   | 'total_kills'
@@ -219,7 +223,9 @@ export type HeroUnlockMetric =
   | 'perfect_pickup'
   | 'lifetime_shrines'
   | 'lifetime_elites'
-  | 'tier4_merge';
+  | 'tier4_merge'
+  | 'lifetime_seals'
+  | 'completed_quests';
 
 export interface HeroUnlockRule {
   metric: HeroUnlockMetric;
@@ -253,9 +259,12 @@ export interface HeroDef {
   baseStatMods: Partial<PlayerStats>;
   specialTrait: HeroTrait;
   maxWeapons?: number;
+  bannedWeaponCategories?: WeaponCategory[];
+  maxCdrCap?: number;
   disableHpRegen?: boolean;
   disableLifesteal?: boolean;
   disableDodge?: boolean;
+  disableCrit?: boolean;
   startGoldBonus?: number;
   goldDropMult?: number;
   unlockRule?: HeroUnlockRule;

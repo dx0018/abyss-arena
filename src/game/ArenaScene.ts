@@ -468,6 +468,14 @@ export class ArenaScene extends Phaser.Scene {
   private scarletFeastTimer = 0;
   private scarletFeastPulseAccum = 0;
   private colossusAvatarTimer = 0;
+  private moltenFurnaceTimer = 0;
+  private moltenFurnaceAccum = 0;
+  private starfallUltTimer = 0;
+  private starfallUltAccum = 0;
+  private arcanistAutoTimer = 0;
+  private highNoonTimer = 0;
+  private highNoonAccum = 0;
+  private standStillTimer = 0;
   private shrineFrenzyTimer = 0;
   private windBoostTimer = 0;
 
@@ -963,6 +971,14 @@ export class ArenaScene extends Phaser.Scene {
     this.scarletFeastTimer = 0;
     this.scarletFeastPulseAccum = 0;
     this.colossusAvatarTimer = 0;
+    this.moltenFurnaceTimer = 0;
+    this.moltenFurnaceAccum = 0;
+    this.starfallUltTimer = 0;
+    this.starfallUltAccum = 0;
+    this.arcanistAutoTimer = 0.6;
+    this.highNoonTimer = 0;
+    this.highNoonAccum = 0;
+    this.standStillTimer = 0;
     this.shrineFrenzyTimer = 0;
     this.windBoostTimer = 0;
     this.dodgeCooldownLeft = 0;
@@ -1458,7 +1474,10 @@ export class ArenaScene extends Phaser.Scene {
       this.midasTouchTimer > 0 ||
       this.chronoRiftTimer > 0 ||
       this.scarletFeastTimer > 0 ||
-      this.colossusAvatarTimer > 0;
+      this.colossusAvatarTimer > 0 ||
+      this.moltenFurnaceTimer > 0 ||
+      this.starfallUltTimer > 0 ||
+      this.highNoonTimer > 0;
 
     if (this.playerInvuln > 0) this.playerInvuln -= dt;
     if (this.perfectDodgeWindow > 0) this.perfectDodgeWindow = Math.max(0, this.perfectDodgeWindow - dt);
@@ -1509,9 +1528,28 @@ export class ArenaScene extends Phaser.Scene {
     if (kbMoved) {
       window.dispatchEvent(new Event('abyss-keyboard-move'));
     }
+    // Forbidden Arcanist passive: auto-cast chain lightning every 1.3s!
+    if (hero.specialTrait === 'arcanist_spellonly') {
+      this.arcanistAutoTimer -= dt;
+      if (this.arcanistAutoTimer <= 0) {
+        this.arcanistAutoTimer = this.starfallUltTimer > 0 ? 0.72 : 1.3;
+        const tg = this.findNearestEnemy(this.playerX, this.playerY, 480 * (1 + stats.rangePct / 100));
+        if (tg) {
+          const boltDmg = Math.round((42 + stats.magicDamage * 2.8) * (1 + stats.damagePct / 100));
+          this.castChainLightning(this.playerX, this.playerY, tg, boltDmg, Math.random() * 100 < stats.critChance, 5, 0xb878ff, 'skill');
+        }
+      }
+    }
+
     if (ix === 0 && iy === 0 && (Math.abs(this.virtualMoveX) > 0.08 || Math.abs(this.virtualMoveY) > 0.08)) {
       ix = this.virtualMoveX;
       iy = this.virtualMoveY;
+    }
+
+    if (ix === 0 && iy === 0 && this.playerDashTimer <= 0) {
+      this.standStillTimer += dt;
+    } else {
+      this.standStillTimer = 0;
     }
 
     const moving = ix !== 0 || iy !== 0;
@@ -1545,6 +1583,7 @@ export class ArenaScene extends Phaser.Scene {
       if (this.undyingTimer > 0) speed *= 1.3;
       if (this.midasTouchTimer > 0) speed *= 1.25;
       if (this.chronoRiftTimer > 0) speed *= 1.35;
+      if (this.moltenFurnaceTimer > 0) speed *= 1.3;
       if (this.playerSlowTimer > 0 && this.colossusAvatarTimer <= 0) speed *= 0.65;
       if (this.shadowDanceTimer > 0) speed *= 1.72;
       this.playerX += ix * speed * dt;
@@ -1644,6 +1683,40 @@ export class ArenaScene extends Phaser.Scene {
       this.playerAuraGfx.lineStyle(2.8, 0xffe46b, 0.85);
       this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 40 + Math.sin(this.time.now / 60) * 3);
     }
+    if (hero.specialTrait === 'gunslinger_stand' && this.standStillTimer >= 0.45) {
+      this.playerAuraGfx.lineStyle(2.4, 0xffba49, 0.88);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 36);
+      this.playerAuraGfx.lineBetween(this.playerX - 44, this.playerY, this.playerX - 30, this.playerY);
+      this.playerAuraGfx.lineBetween(this.playerX + 30, this.playerY, this.playerX + 44, this.playerY);
+    }
+    if (this.moltenFurnaceTimer > 0) {
+      this.playerAuraGfx.fillStyle(0xff4e1c, 0.16);
+      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, 54);
+      this.playerAuraGfx.lineStyle(3.2, 0xff7838, 0.9);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 54 + Math.sin(this.time.now / 60) * 5);
+    }
+  }
+
+  private triggerBullExplosion(scale = 1.0): void {
+    if (!this.runState || !this.effStats) return;
+    const stats = this.effStats;
+    const rad = Math.round(210 * scale * (1 + stats.rangePct / 100));
+    const dmg = Math.round(
+      (48 + stats.maxHp * 0.45 + stats.armor * 5.2 + stats.meleeDamage * 2.4) *
+        (1 + stats.damagePct / 100) *
+        scale
+    );
+    sound.explosion();
+    this.shakeCamera(165, 0.009 * scale);
+    this.spawnRingEffect(this.playerX, this.playerY, rad, 0xff5a22, 0.36);
+    this.spawnRingEffect(this.playerX, this.playerY, rad * 0.62, 0xffd54a, 0.26);
+    this.damageInteractablesInRadius(this.playerX, this.playerY, rad, dmg);
+    for (const e of [...this.enemies]) {
+      if (!e.alive) continue;
+      if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+        this.damageEnemy(e, dmg, true, 290, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+      }
+    }
   }
 
   private getDodgeCooldownMax(): number {
@@ -1692,6 +1765,9 @@ export class ArenaScene extends Phaser.Scene {
 
     sound.dash();
     this.spawnRingEffect(this.playerX, this.playerY, 54, 0x78f4ff, 0.18);
+    if (getHeroById(this.runState.heroId).specialTrait === 'bull_explosive') {
+      this.triggerBullExplosion(0.95);
+    }
   }
 
   private spawnAlly(kind: AlliedUnit['kind'], x: number, y: number, damage: number, lifeSec: number, sourceKey: string): void {
@@ -1858,9 +1934,23 @@ export class ArenaScene extends Phaser.Scene {
       state.hp = Math.max(1, state.hp - hpCost);
       this.spawnFloatingText(this.playerX, this.playerY - 22, `-${hpCost} HP`, '#ff4778', 13, true);
     }
-    const cdrMult = Math.max(0.55, 1 - stats.cooldownReduction / 100);
-    this.skillCooldownLeft = Number((hero.skillCooldown * cdrMult).toFixed(2));
+    const minCdrMult = hero.maxCdrCap ? Math.max(0.3, 1 - hero.maxCdrCap / 100) : 0.55;
+    const cdrMult = Math.max(minCdrMult, 1 - stats.cooldownReduction / 100);
+    const starfallHalve = this.starfallUltTimer > 0 && hero.specialTrait === 'arcanist_spellonly' ? 0.5 : 1;
+    this.skillCooldownLeft = Number((hero.skillCooldown * cdrMult * starfallHalve).toFixed(2));
     sound.skill();
+
+    if (hero.specialTrait === 'arcanist_spellonly') {
+      const novaR = 175 * (1 + stats.rangePct / 100);
+      const novaDmg = Math.round((34 + stats.magicDamage * 2.1) * (1 + stats.damagePct / 100));
+      this.spawnRingEffect(this.playerX, this.playerY, novaR, 0xb878ff, 0.28);
+      for (const e of [...this.enemies]) {
+        if (!e.alive) continue;
+        if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= novaR + e.def.radius) {
+          this.damageEnemy(e, novaDmg, false, 150, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+        }
+      }
+    }
 
     // Chronomancer passive: casting Skill resets all weapon cooldowns & restores 8% Max MP!
     if (hero.specialTrait === 'chrono_time') {
@@ -2121,6 +2211,93 @@ export class ArenaScene extends Phaser.Scene {
         });
       });
       this.spawnFloatingText(this.playerX, this.playerY - 36, `⚔️ ${locHero(hero).skillName}!`, '#ffb347', 17, true);
+    } else if (hero.specialTrait === 'bull_explosive') {
+      this.playerDashTimer = 0.28;
+      this.playerInvuln = Math.max(this.playerInvuln, 0.55);
+      this.playerDashVx = this.lastMoveX * 840;
+      this.playerDashVy = this.lastMoveY * 840;
+      this.time.delayedCall(250, () => {
+        if (!this.active || this.endingWave) return;
+        this.triggerBullExplosion(1.38);
+      });
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `🔥 ${locHero(hero).skillName}!`, '#ff7038', 18, true);
+    } else if (hero.specialTrait === 'arcanist_spellonly') {
+      const dmg = Math.round((44 + stats.magicDamage * 2.8) * totalDmgMult);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + Math.random() * 0.25;
+        this.spawnPlayerProjectile({
+          sourceKey: 'skill',
+          x: this.playerX,
+          y: this.playerY,
+          angle: a,
+          speed: 590,
+          radius: 8,
+          damage: dmg,
+          crit: Math.random() * 100 < stats.critChance,
+          knockback: 95,
+          pierce: 2,
+          life: 1.05,
+          color: 0xb878ff,
+          homing: true,
+          aoeRadius: 68 * (1 + stats.rangePct / 100)
+        });
+      }
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `⚡ ${locHero(hero).skillName}!`, '#c78cff', 17, true);
+    } else if (hero.specialTrait === 'plague_contagion') {
+      const targets = this.enemies
+        .filter((e) => e.alive)
+        .sort((a, b) => Phaser.Math.Distance.Between(this.playerX, this.playerY, a.x, a.y) - Phaser.Math.Distance.Between(this.playerX, this.playerY, b.x, b.y))
+        .slice(0, 4);
+      const dmg = Math.round((34 + stats.magicDamage * 2.4) * totalDmgMult);
+      const rad = 105 * (1 + stats.rangePct / 100);
+      for (let i = 0; i < 4; i++) {
+        const tg = targets[i];
+        const tx = tg ? tg.x : this.playerX + Math.cos(i * 1.57) * 165;
+        const ty = tg ? tg.y : this.playerY + Math.sin(i * 1.57) * 165;
+        this.zones.push({
+          alive: true,
+          kind: 'player_acid',
+          x: Phaser.Math.Clamp(tx, 64, this.mapDef.arenaWidth - 64),
+          y: Phaser.Math.Clamp(ty, 64, this.mapDef.arenaHeight - 64),
+          radius: rad,
+          warnLeft: 0,
+          warnTotal: 0.1,
+          activeLeft: 4.5,
+          tickAccum: 0,
+          damage: dmg,
+          sourceKey: 'skill',
+          triggered: true,
+          gfx: this.add.graphics().setDepth(13)
+        });
+      }
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `☠️ ${locHero(hero).skillName}!`, '#54f07a', 17, true);
+    } else if (hero.specialTrait === 'gunslinger_stand') {
+      this.playerDashTimer = 0.22;
+      this.playerInvuln = Math.max(this.playerInvuln, 0.44);
+      this.playerDashVx = this.lastMoveX * 760;
+      this.playerDashVy = this.lastMoveY * 760;
+      for (const w of this.weapons) w.cooldown = 0;
+      const tg = this.findNearestEnemy(this.playerX, this.playerY, 640);
+      const baseAng = tg ? Math.atan2(tg.y - this.playerY, tg.x - this.playerX) : Math.atan2(this.lastMoveY, this.lastMoveX);
+      const dmg = Math.round((34 + stats.rangedDamage * 2.4) * totalDmgMult);
+      for (let i = 0; i < 9; i++) {
+        const spread = ((i - 4) / 4) * 0.42;
+        this.spawnPlayerProjectile({
+          sourceKey: 'skill',
+          x: this.playerX,
+          y: this.playerY,
+          angle: baseAng + spread,
+          speed: 780,
+          radius: 6,
+          damage: dmg,
+          crit: Math.random() * 100 < stats.critChance + 25,
+          knockback: 95,
+          pierce: 3,
+          life: 0.85,
+          color: 0xffe488
+        });
+      }
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `🎯 ${locHero(hero).skillName}!`, '#ffba49', 17, true);
     }
   }
 
@@ -2144,7 +2321,8 @@ export class ArenaScene extends Phaser.Scene {
       state.hp = Math.max(1, state.hp - hpCost);
       this.spawnFloatingText(this.playerX, this.playerY - 24, `-${hpCost} HP`, '#ff2b55', 14, true);
     }
-    const cdrMult = Math.max(0.55, 1 - stats.cooldownReduction / 100);
+    const minCdrMult = hero.maxCdrCap ? Math.max(0.3, 1 - hero.maxCdrCap / 100) : 0.55;
+    const cdrMult = Math.max(minCdrMult, 1 - stats.cooldownReduction / 100);
     this.ultCooldownLeft = Number((hero.ultCooldown * cdrMult).toFixed(2));
     sound.ultimate();
     this.shakeCamera(220, 0.011);
@@ -2277,6 +2455,35 @@ export class ArenaScene extends Phaser.Scene {
       this.playerSlowTimer = 0;
       this.spawnRingEffect(this.playerX, this.playerY, 260, 0xff9642, 0.45);
       this.spawnFloatingText(this.playerX, this.playerY - 42, `⚔️ ${locHero(hero).ultName}!`, '#ffb347', 20, true);
+    } else if (hero.specialTrait === 'bull_explosive') {
+      this.moltenFurnaceTimer = 4.5;
+      this.moltenFurnaceAccum = 0;
+      this.triggerBullExplosion(1.4);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `🌋 ${locHero(hero).ultName}!`, '#ff6e30', 20, true);
+    } else if (hero.specialTrait === 'arcanist_spellonly') {
+      this.starfallUltTimer = 4.5;
+      this.starfallUltAccum = 0;
+      this.skillCooldownLeft = Math.min(this.skillCooldownLeft, 0.2);
+      this.spawnRingEffect(this.playerX, this.playerY, 260, 0xb878ff, 0.42);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `🌌 ${locHero(hero).ultName}!`, '#c78cff', 20, true);
+    } else if (hero.specialTrait === 'plague_contagion') {
+      const basePoisDps = Math.round((26 + stats.magicDamage * 2.6) * totalDmgMult);
+      this.spawnRingEffect(this.playerX, this.playerY, 420, 0x54f07a, 0.48);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `☠️ ${locHero(hero).ultName}!`, '#54f07a', 20, true);
+      sound.explosion();
+      for (const e of [...this.enemies]) {
+        if (!e.alive) continue;
+        e.poisonTimer = Math.max(e.poisonTimer, 5.5);
+        e.poisonDps = Math.max(e.poisonDps, basePoisDps);
+        const burst = Math.round(e.poisonDps * Math.min(5, e.poisonTimer) * 0.65);
+        this.spawnRingEffect(e.x, e.y, 75, 0x54f07a, 0.24);
+        this.damageEnemy(e, Math.max(45, burst), false, 80, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+      }
+    } else if (hero.specialTrait === 'gunslinger_stand') {
+      this.highNoonTimer = 4.2;
+      this.highNoonAccum = 0;
+      this.spawnRingEffect(this.playerX, this.playerY, 220, 0xffba49, 0.38);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `🎯 ${locHero(hero).ultName}!`, '#ffba49', 20, true);
     }
   }
 
@@ -2413,6 +2620,68 @@ export class ArenaScene extends Phaser.Scene {
         }
       }
     }
+
+    if (this.moltenFurnaceTimer > 0) {
+      this.moltenFurnaceTimer -= dt;
+      this.moltenFurnaceAccum -= dt;
+      if (this.moltenFurnaceAccum <= 0) {
+        this.moltenFurnaceAccum = 0.88;
+        this.triggerBullExplosion(1.15);
+      }
+    }
+
+    if (this.starfallUltTimer > 0) {
+      this.starfallUltTimer -= dt;
+      this.starfallUltAccum -= dt;
+      if (this.starfallUltAccum <= 0) {
+        this.starfallUltAccum = 0.24;
+        const alive = this.enemies.filter((e) => e.alive);
+        const tg = alive.length > 0 ? alive[Math.floor(Math.random() * alive.length)] : null;
+        const tx = tg ? tg.x : this.playerX + (Math.random() - 0.5) * 420;
+        const ty = tg ? tg.y : this.playerY + (Math.random() - 0.5) * 320;
+        const dmg = Math.round((68 + stats.magicDamage * 3.4) * (1 + stats.damagePct / 100));
+        const rad = 105 * (1 + stats.rangePct / 100);
+        sound.explosion();
+        this.spawnLineSlash(tx, ty - 220, Math.PI / 2, 220, 0xb878ff, 10);
+        this.spawnRingEffect(tx, ty, rad, 0xb878ff, 0.26);
+        for (const e of [...this.enemies]) {
+          if (!e.alive) continue;
+          if (Phaser.Math.Distance.Between(tx, ty, e.x, e.y) <= rad + e.def.radius) {
+            this.damageEnemy(e, dmg, true, 120, Math.atan2(e.y - ty, e.x - tx), false, 'skill');
+          }
+        }
+      }
+    }
+
+    if (this.highNoonTimer > 0) {
+      this.highNoonTimer -= dt;
+      this.highNoonAccum -= dt;
+      if (this.highNoonAccum <= 0) {
+        this.highNoonAccum = 0.28;
+        const target = this.enemies
+          .filter((e) => e.alive)
+          .sort((a, b) => b.hp - a.hp)[0];
+        if (target) {
+          const ang = Math.atan2(target.y - this.playerY, target.x - this.playerX);
+          const dmg = Math.round((78 + stats.rangedDamage * 4.0) * (1 + stats.damagePct / 100) * (stats.critDamage / 100));
+          sound.shoot();
+          this.spawnPlayerProjectile({
+            sourceKey: 'skill',
+            x: this.playerX,
+            y: this.playerY,
+            angle: ang,
+            speed: 1080,
+            radius: 7,
+            damage: dmg,
+            crit: true,
+            knockback: 180,
+            pierce: 4,
+            life: 0.9,
+            color: 0xffd757
+          });
+        }
+      }
+    }
   }
 
   private updateChakrams(dt: number): void {
@@ -2483,6 +2752,8 @@ export class ArenaScene extends Phaser.Scene {
     const stats = this.effStats!;
     const rage = this.getBerserkerRageBonuses();
     const orbitRadius = 48;
+    const hawkeyeActive =
+      getHeroById(state.heroId).specialTrait === 'gunslinger_stand' && this.standStillTimer >= 0.45;
     const frenzyAspd =
       (this.bloodMoonTimer > 0 ? 50 : 0) +
       (this.shrineFrenzyTimer > 0 ? 40 : 0) +
@@ -2490,6 +2761,7 @@ export class ArenaScene extends Phaser.Scene {
       (this.undyingTimer > 0 ? 45 : 0) +
       (this.midasTouchTimer > 0 ? 45 : 0) +
       (this.chronoRiftTimer > 0 ? 65 : 0) +
+      (hawkeyeActive ? 35 : 0) +
       rage.aspdPct;
     const atkSpeedMult = Math.max(0.35, 1 + (stats.attackSpeedPct + frenzyAspd) / 100);
     const baseRangeMult = Math.max(0.5, 1 + stats.rangePct / 100);
@@ -2606,8 +2878,10 @@ export class ArenaScene extends Phaser.Scene {
       w.instance.enchant && w.instance.enchant.id === 'lethal'
         ? ENCHANTS.lethal.valuesByTier[w.instance.enchant.tier]
         : 0;
-    const critChance = Math.min(98, stats.critChance + w.def.critBonus + bloodMoonCrit + perfectCrit + enchCrit);
-    const crit = Math.random() * 100 < critChance;
+    const hero = getHeroById(this.runState!.heroId);
+    const hawkeyeCrit = hero.specialTrait === 'gunslinger_stand' && this.standStillTimer >= 0.45 ? 25 : 0;
+    const critChance = Math.min(98, stats.critChance + w.def.critBonus + bloodMoonCrit + perfectCrit + enchCrit + hawkeyeCrit);
+    const crit = hero.disableCrit ? false : Math.random() * 100 < critChance;
     const waveCritDmgBonus = this.waveEvent === 'blood_moon' ? 35 : 0;
     const arcaneCritDmgBonus =
       w.instance.enchant && w.instance.enchant.id === 'arcane'
@@ -3331,6 +3605,13 @@ export class ArenaScene extends Phaser.Scene {
       sprite = arc;
     }
 
+    const extraPierce =
+      this.runState &&
+      opts.sourceKey !== 'skill' &&
+      getHeroById(this.runState.heroId).specialTrait === 'gunslinger_stand'
+        ? 2
+        : 0;
+
     this.projectiles.push({
       alive: true,
       fromPlayer: true,
@@ -3345,7 +3626,7 @@ export class ArenaScene extends Phaser.Scene {
       damage: opts.damage,
       crit: opts.crit,
       knockback: opts.knockback,
-      pierceLeft: opts.pierce,
+      pierceLeft: opts.pierce + extraPierce,
       bouncesLeft: opts.bouncesLeft,
       boomerangState: opts.boomerangState,
       boomerangMaxLife: opts.boomerangMaxLife,
@@ -4506,6 +4787,13 @@ export class ArenaScene extends Phaser.Scene {
         }
       }
 
+      // Plague Doctor passive: every direct hit applies strong poison!
+      if (getHeroById(this.runState.heroId).specialTrait === 'plague_contagion') {
+        const pdps = Math.round((16 + this.effStats.magicDamage * 1.9) * (1 + this.effStats.damagePct / 100));
+        e.poisonTimer = Math.max(e.poisonTimer, 4.0);
+        e.poisonDps = Math.max(e.poisonDps, pdps);
+      }
+
       const kbResist = e.def.role === 'boss' ? 0.07 : e.def.role === 'elite' ? 0.2 : e.def.role === 'tank' ? 0.4 : 1.0;
       if (knockback > 0) {
         e.vx += Math.cos(angle) * knockback * kbResist;
@@ -4572,6 +4860,8 @@ export class ArenaScene extends Phaser.Scene {
     const x = e.x;
     const y = e.y;
     const def = e.def;
+    const wasPoisoned = e.poisonTimer > 0;
+    const prevPoisonDps = e.poisonDps;
 
     this.removeEnemyAt(e);
 
@@ -4595,6 +4885,23 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     this.spawnDeathBurst(x, y, def.color, def.role === 'elite' || def.role === 'boss' || def.role === 'goblin_loot' ? 16 : 6);
+
+    // Plague Doctor passive: poisoned enemies explode into contagious plague clouds on death!
+    if (this.reactionDepth < 2 && wasPoisoned && killHero.specialTrait === 'plague_contagion') {
+      this.reactionDepth += 1;
+      const cloudR = 135 * (1 + this.effStats.rangePct / 100);
+      const cloudDmg = Math.max(18, Math.round(prevPoisonDps * 1.35));
+      this.spawnRingEffect(x, y, cloudR, 0x54f07a, 0.28);
+      for (const other of [...this.enemies]) {
+        if (!other.alive || other.hp <= 0) continue;
+        if (Phaser.Math.Distance.Between(x, y, other.x, other.y) <= cloudR + other.def.radius) {
+          other.poisonTimer = Math.max(other.poisonTimer, 4.0);
+          other.poisonDps = Math.max(other.poisonDps, prevPoisonDps);
+          this.damageEnemy(other, cloudDmg, false, 60, Math.atan2(other.y - y, other.x - x), true, 'skill');
+        }
+      }
+      this.reactionDepth -= 1;
+    }
 
     const explodeStacks = hasRelicSpecial(this.runState, 'explosive_death');
     if (this.reactionDepth < 2 && explodeStacks > 0 && Math.random() < 0.38) {
@@ -4713,6 +5020,7 @@ export class ArenaScene extends Phaser.Scene {
     let mult = armor >= 0 ? 100 / (100 + armor * 8) : 1 + Math.abs(armor) * 0.08;
     if (this.paladinSwordsTimer > 0) mult *= 0.7;
     if (this.colossusAvatarTimer > 0) mult *= 0.5;
+    if (this.moltenFurnaceTimer > 0) mult *= 0.58;
     let dmg = Math.max(1, Math.round(rawDmg * bloodMoonDmgMult * mult));
 
     // Absorb with Seraph Shield first!
@@ -4740,6 +5048,9 @@ export class ArenaScene extends Phaser.Scene {
     this.spawnFloatingText(this.playerX, this.playerY - 28, `-${dmg}`, '#ff4d63', 17, true);
 
     const hero = getHeroById(this.runState.heroId);
+    if (hero.specialTrait === 'bull_explosive') {
+      this.triggerBullExplosion(1.1);
+    }
     const thornStacks = hasRelicSpecial(this.runState, 'thorns');
     if (hero.specialTrait === 'paladin_thorns' || thornStacks > 0) {
       const thornDmg = Math.max(10, Math.round(this.effStats.armor * (2.5 * Math.max(1, thornStacks)) + 14));
@@ -5725,9 +6036,11 @@ export class ArenaScene extends Phaser.Scene {
 
   private pushHudSnapshot(): void {
     if (!this.runState || !this.effStats || !this.diffDef || !this.mapDef) return;
-    const hero = locHero(getHeroById(this.runState.heroId));
+    const rawHero = getHeroById(this.runState.heroId);
+    const hero = locHero(rawHero);
     const diff = locDifficulty(this.diffDef);
-    const cdrMult = Math.max(0.55, 1 - this.effStats.cooldownReduction / 100);
+    const minCdrMult = rawHero.maxCdrCap ? Math.max(0.3, 1 - rawHero.maxCdrCap / 100) : 0.55;
+    const cdrMult = Math.max(minCdrMult, 1 - this.effStats.cooldownReduction / 100);
     const bossOrElite =
       this.enemies.find((e) => e.alive && e.def.role === 'boss') ??
       this.enemies.find((e) => e.alive && e.def.role === 'elite') ??
@@ -5742,7 +6055,10 @@ export class ArenaScene extends Phaser.Scene {
       this.midasTouchTimer,
       this.chronoRiftTimer,
       this.scarletFeastTimer,
-      this.colossusAvatarTimer
+      this.colossusAvatarTimer,
+      this.moltenFurnaceTimer,
+      this.starfallUltTimer,
+      this.highNoonTimer
     );
 
     const waveEventNames: Record<WaveEventId, string | undefined> = {

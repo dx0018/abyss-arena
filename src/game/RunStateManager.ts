@@ -32,7 +32,16 @@ export function nextUid(prefix: string): string {
 export const MAX_WEAPONS = 6;
 
 export function getMaxWeapons(state: RunState): number {
-  return getHeroById(state.heroId).maxWeapons ?? MAX_WEAPONS;
+  const cap = getHeroById(state.heroId).maxWeapons;
+  return typeof cap === 'number' ? cap : MAX_WEAPONS;
+}
+
+export function isWeaponAllowedForHero(heroId: string, weaponId: string): boolean {
+  const hero = getHeroById(heroId);
+  if (hero.maxWeapons === 0) return false;
+  if (!hero.bannedWeaponCategories || hero.bannedWeaponCategories.length === 0) return true;
+  const wpn = getWeaponById(weaponId);
+  return !hero.bannedWeaponCategories.includes(wpn.category);
 }
 
 export function createInitialRunState(
@@ -61,11 +70,16 @@ export function createInitialRunState(
     }
   }
 
-  const startWeapon: WeaponInstance = {
-    uid: nextUid('wpn'),
-    defId: hero.startWeaponId,
-    tier: 1
-  };
+  const startWeapons: WeaponInstance[] =
+    hero.maxWeapons === 0
+      ? []
+      : [
+          {
+            uid: nextUid('wpn'),
+            defId: hero.startWeaponId,
+            tier: 1
+          }
+        ];
 
   const startGold = 24 + talentBonuses.startGold + (hero.startGoldBonus ?? 0);
   const totalWaves = runMode === 'expedition_20' ? 20 : map.totalWaves;
@@ -98,7 +112,7 @@ export function createInitialRunState(
     bonusStats: {},
     pactEnemySpeedBonus: 0,
     pactEnemyDmgBonus: 0,
-    weapons: [startWeapon],
+    weapons: startWeapons,
     relics: {},
     kills: 0,
     elitesKilled: 0,
@@ -173,11 +187,12 @@ export function computeEffectiveStats(state: RunState): PlayerStats {
   stats.damagePct = Math.max(-50, Math.round(stats.damagePct));
   stats.rangePct = Math.max(-35, Math.min(200, Math.round(stats.rangePct)));
   stats.moveSpeed = Math.max(140, Math.min(450, Math.round(stats.moveSpeed)));
-  stats.critChance = Math.max(0, Math.min(92, Math.round(stats.critChance)));
+  stats.critChance = hero.disableCrit ? 0 : Math.max(0, Math.min(92, Math.round(stats.critChance)));
   stats.critDamage = Math.max(125, Math.round(stats.critDamage));
   stats.dodge = hero.disableDodge ? 0 : Math.max(0, Math.min(60, Math.round(stats.dodge)));
   stats.lifesteal = hero.disableLifesteal ? 0 : Math.max(0, Math.min(55, Math.round(stats.lifesteal)));
-  stats.cooldownReduction = Math.max(0, Math.min(45, Math.round(stats.cooldownReduction)));
+  const cdrCap = hero.maxCdrCap ?? 45;
+  stats.cooldownReduction = Math.max(0, Math.min(cdrCap, Math.round(stats.cooldownReduction)));
   stats.attackSpeedPct = Math.max(-40, Math.min(280, Math.round(stats.attackSpeedPct)));
   stats.pickupRange = Math.max(70, Math.round(stats.pickupRange + Math.max(0, stats.luck) * 0.75));
 
@@ -232,7 +247,10 @@ export function generateShopOffers(state: RunState, preserveLocked = true): void
   const fresh: ShopOffer[] = [];
   const usedKeys = new Set(kept.map((o) => `${o.kind}_${o.itemId}`));
 
-  const needWeapons = state.weapons.length < 4;
+  const heroMaxWpn = getMaxWeapons(state);
+  const allowedWeapons = WEAPONS.filter((w) => isWeaponAllowedForHero(state.heroId, w.id));
+  const canRollWeapons = heroMaxWpn > 0 && allowedWeapons.length > 0;
+  const needWeapons = canRollWeapons && state.weapons.length < Math.min(4, heroMaxWpn);
   const needsHealingPotion =
     state.hp < eff.maxHp * 0.78 && !kept.some((o) => o.kind === 'potion');
 
@@ -250,12 +268,15 @@ export function generateShopOffers(state: RunState, preserveLocked = true): void
       continue;
     }
 
-    const rollWeapon = needWeapons ? i < 2 || Math.random() < 0.6 : Math.random() < 0.56;
+    const rollWeapon = canRollWeapons && (needWeapons ? i < 2 || Math.random() < 0.6 : Math.random() < 0.56);
     if (rollWeapon) {
-      let chosen = WEAPONS[Math.floor(Math.random() * WEAPONS.length)];
+      let chosen = allowedWeapons[Math.floor(Math.random() * allowedWeapons.length)];
       if (state.weapons.length > 0 && Math.random() < 0.3) {
         const owned = state.weapons[Math.floor(Math.random() * state.weapons.length)];
-        chosen = getWeaponById(owned.defId);
+        const ownedDef = getWeaponById(owned.defId);
+        if (isWeaponAllowedForHero(state.heroId, ownedDef.id)) {
+          chosen = ownedDef;
+        }
       }
       const tier = rollTier(state.wave, eff.luck);
       const waveScale = 1 + (state.wave - 1) * 0.05;
@@ -332,7 +353,13 @@ export function buyShopOffer(
   }
 
   if (offer.kind === 'weapon') {
+    if (!isWeaponAllowedForHero(state.heroId, offer.itemId)) {
+      return { ok: false, reason: '该英雄禁止装备此类武器' };
+    }
     const cap = getMaxWeapons(state);
+    if (cap <= 0) {
+      return { ok: false, reason: '该英雄禁止装备任何武器' };
+    }
     if (state.weapons.length >= cap) {
       const mergeTarget = canMergeWeaponWithOffer(state, offer.itemId, offer.tier);
       if (!mergeTarget) {

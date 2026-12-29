@@ -20,7 +20,7 @@ interface StaticSpriteSpec {
 }
 
 const ANIMATED_SPECS: AnimatedSpriteSpec[] = [
-  // 12 HD Painted Heroes
+  // 16 HD Painted Heroes
   { key: 'hero_paladin', w: 124, h: 124, mode: 'walk', glowColor: 'rgba(255, 212, 82, 0.22)' },
   { key: 'hero_archmage', w: 124, h: 124, mode: 'float', glowColor: 'rgba(192, 107, 255, 0.24)' },
   { key: 'hero_ranger', w: 124, h: 124, mode: 'walk', glowColor: 'rgba(75, 232, 146, 0.2)' },
@@ -33,6 +33,10 @@ const ANIMATED_SPECS: AnimatedSpriteSpec[] = [
   { key: 'hero_chronomancer', w: 126, h: 126, mode: 'float', glowColor: 'rgba(78, 230, 255, 0.26)' },
   { key: 'hero_bloodmancer', w: 124, h: 124, mode: 'float', glowColor: 'rgba(255, 56, 96, 0.26)' },
   { key: 'hero_colossus', w: 132, h: 132, mode: 'heavy', glowColor: 'rgba(255, 150, 66, 0.26)' },
+  { key: 'hero_juggernaut', w: 132, h: 132, mode: 'heavy', glowColor: 'rgba(255, 100, 38, 0.3)' },
+  { key: 'hero_arcanist', w: 126, h: 126, mode: 'float', glowColor: 'rgba(168, 107, 255, 0.3)' },
+  { key: 'hero_plaguedoctor', w: 124, h: 124, mode: 'walk', glowColor: 'rgba(84, 240, 122, 0.26)' },
+  { key: 'hero_gunslinger', w: 124, h: 124, mode: 'walk', glowColor: 'rgba(255, 186, 73, 0.24)' },
 
   // 3 Allied Summons & Constructs
   { key: 'summon_skeleton', w: 82, h: 82, mode: 'walk', glowColor: 'rgba(94, 255, 161, 0.28)' },
