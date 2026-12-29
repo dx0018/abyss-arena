@@ -322,6 +322,32 @@ export const HEROES_EN: Record<string, HeroEnText> = {
     skillDesc: 'Invincibly roll while fanning 9 silver bullets at foes and instantly resetting all weapon CDs!',
     ultName: 'High Noon',
     ultDesc: 'Over 4.2s rapidly snipe the 14 toughest enemies with guaranteed-crit piercing silver rounds!'
+  },
+  mirage: {
+    name: 'Mirage Blademaster · Zero',
+    title: 'Mirror Illusionist',
+    description: 'Twin-blade mystic who leaves autonomous sword-clones behind whenever dodging or casting skills!',
+    pros: ['Every Dodge leaves an attacking Mirage Clone for 6.5s', 'Melee +8 · Dodge +15% · Speed +20 · Crit +10%'],
+    cons: ['🚫 Ranged Weapons Banned (Melee & Magic only)', 'Max HP -15 · Armor -4 (agile glass phantom)'],
+    passiveName: 'Phantom Afterimage',
+    passiveDesc: 'Every Dodge Roll spawns a 6.5s spectral Mirage Clone that slashes foes and fires blade waves!',
+    skillName: 'Mirror Flash',
+    skillDesc: 'Blink-dash forward, reset Dodge CD, and summon 2 Mirage Clones flanking nearby enemies!',
+    ultName: 'Myriad Blade Array',
+    ultDesc: 'Summon 4 awakened Mirage Clones around you while unleashing 16 piercing dimensional sword waves!'
+  },
+  shaman: {
+    name: 'Storm Shaman · Raesa',
+    title: 'Totem Prophet',
+    description: 'Tribal thunder-seer who commands storm totems and pulses healing lightning waves on every cast!',
+    pros: ['Starts with Storm Totem · Casts pulse healing shockwaves', 'Magic +10 · MP Regen +1.6/s · Range +22% · HP +16'],
+    cons: ['🚫 Melee Weapons Banned · Max 4 Weapon Slots', 'Move Speed -15 · Dodge -4%'],
+    passiveName: 'Spirit Resonance',
+    passiveDesc: 'Totem strikes slow foes; casting any Skill or Ult heals 7% Max HP and zaps nearby enemies!',
+    skillName: 'Twin Storm Pillars',
+    skillDesc: 'Summon 2 rapid-pulsing Storm Totem pillars for 14s that blast hordes with emerald thunder!',
+    ultName: 'Wrath of the Ancients',
+    ultDesc: 'Overcharge all totems, drop 2 divine totems, heal & shield yourself, and strike 10 foes with golden thunder!'
   }
 };
 
@@ -346,6 +372,20 @@ export const MAPS_EN: Record<string, MapEnText> = {
     description: 'Ice-sealed ancient citadel (2800×2000). Break frost cores to freeze hordes and ride wind runes!',
     hazardName: 'Interact: Frost Cores & Blizzards',
     hazardDesc: 'Shatter ice cores for area freeze bursts; frost sigils slow and chill anything inside.'
+  },
+  sunken_dunes: {
+    name: 'Sunken Dunes',
+    difficultyLabel: 'Difficulty ★★☆☆ · Sun Tomb',
+    description: 'Pharaoh sun-temple ruins (2800×2000). Shatter solar scarab urns and focus down healing mummy priests!',
+    hazardName: 'Interact: Scarab Urns & Quicksand',
+    hazardDesc: 'Detonate golden scarab urns for solar shockwaves; quicksand vortices pull and slow walkers.'
+  },
+  blood_cathedral: {
+    name: 'Blood Cathedral',
+    difficultyLabel: 'Difficulty ★★★☆ · Gothic',
+    description: 'Blood-moon gothic cathedral (2800×2000). Blast blood-chalice casks and duel blinking nightfiends!',
+    hazardName: 'Interact: Blood Casks & Ritual Sigils',
+    hazardDesc: 'Smash crimson casks for explosive blood blasts & bonus heal orbs; dodge crimson altar eruptions.'
   },
   void_sanctum: {
     name: 'Void Sanctum',
@@ -735,30 +775,49 @@ export const UPGRADES_EN: Record<string, UpgradeEnText> = {
 
 export const ENEMIES_EN: Record<string, EnemyEnText> = {
   treasure_goblin: { name: 'Golden Treasure Goblin', title: 'Limited Event · Drops tons of Gold & MP!' },
+  boss_soul_totem: { name: 'Soul-Siphon Totem', title: 'Boss Ward · Destroy quickly to stop Boss healing!' },
   slime: { name: 'Corrupted Slime' },
   goblin: { name: 'Goblin Cleaver' },
   shadow_archer: { name: 'Shadow Archer' },
   treant_brute: { name: 'Ancient Treant Guard' },
   elite_treant: { name: 'Elder Blight Treant', title: 'Forest Elite · Thorn Warden' },
-  boss_forest_lord: { name: 'Blighted Stag Lord', title: 'Final Boss · Forest Calamity' },
+  miniboss_forest_fox: { name: 'Nine-Tails Emerald Fox', title: 'Wave 5 Mini-Boss · Mirror Clones & Blink Strike' },
+  boss_forest_lord: { name: 'Blighted Stag Lord', title: 'Major Boss · Soul Totems · Spiral & Meteor Storm' },
   imp: { name: 'Magma Imp' },
   bomber_fiend: { name: 'Powder Keg Fiend' },
   flame_acolyte: { name: 'Inferno Acolyte' },
   obsidian_golem: { name: 'Obsidian Forge Golem' },
   elite_warlord: { name: 'Inferno Warlord', title: 'Molten Elite · Soulburner' },
-  boss_balrog: { name: 'Balrog Overlord · Kazlo', title: 'Final Boss · Inferno Tyrant' },
+  miniboss_magma_twins: { name: 'Twin-Core Magma Brute', title: 'Wave 5 Mini-Boss · Meteor Storm & Gravity Vortex' },
+  boss_balrog: { name: 'Balrog Overlord · Kazlo', title: 'Major Boss · Meteor Rain · Spiral Hell & Gravity Vortex' },
+  sand_scarab: { name: 'Golden Splitter Scarab', title: 'Splitter · Splits into 2 fast hatchlings on death' },
+  dune_raider: { name: 'Sandstorm Dual-Raider' },
+  mummy_priest: { name: 'Solar Mummy Priest', title: 'Healer · Pulses emerald light to heal nearby monsters' },
+  anubis_guard: { name: 'Anubis Cleaver Guard' },
+  elite_anubis_champion: { name: 'Anubis Adjudicator', title: 'Desert Elite · Golden Reaper' },
+  miniboss_pharaoh: { name: 'Mirage Pharaoh · Amun-Ra', title: 'Wave 5 Mini-Boss · Golden Clones & Soul Totems' },
+  boss_sun_emperor: { name: 'Sun-Devourer · Set', title: 'Major Boss · Mirror Clones · Soul Totems & Solar Meteors' },
   frost_skeleton: { name: 'Frostbone Swordsman' },
   ice_wraith: { name: 'Glacial Wraith' },
   frost_lancer: { name: 'Ice Halberdier' },
   frost_giant: { name: 'Jotun Frost Giant' },
   elite_death_knight: { name: 'Frost Death Knight', title: 'Glacial Elite · Riftblade' },
-  boss_lich_king: { name: 'Eternal Lich King', title: 'Final Boss · Cold Sovereign' },
+  miniboss_frost_siren: { name: 'Mirror-Frost Siren', title: 'Wave 5 Mini-Boss · Ice Clones & Spiral Barrage' },
+  boss_lich_king: { name: 'Eternal Lich King', title: 'Major Boss · Ice Clones · Soul Totems & Frost Spiral' },
+  blood_bat: { name: 'Crimson Blink-Bat', title: 'Blinker · Shadow-teleports to flank prey' },
+  blood_cultist: { name: 'Blood-Curse Cultist' },
+  crimson_cleric: { name: 'Scarlet Cathedral Bishop', title: 'Healer · Mends nearby demons with blood mist' },
+  gargoyle_knight: { name: 'Gothic Gargoyle Knight' },
+  elite_gargoyle_lord: { name: 'Cathedral Gargoyle Lord', title: 'Blood Elite · Ironwing Sentinel' },
+  miniboss_vampire_duke: { name: 'Crimson Duke · Dracula', title: 'Wave 5 Mini-Boss · Blood Clones & Blink Rapier' },
+  boss_crimson_queen: { name: 'Blood-Moon Empress · Carmilla', title: 'Major Boss · Clones · Blink Ambush · Totems & Spiral' },
   void_stalker: { name: 'Void Stalker' },
   void_eye: { name: 'Rift Beholder' },
   astral_inquisitor: { name: 'Astral Zealot' },
   void_colossus: { name: 'Darkstar Colossus' },
   elite_void_archon: { name: 'Void Archon', title: 'Astral Elite · Rift Ripper' },
-  boss_void_emperor: { name: 'Void Emperor', title: 'Final Boss · World Devourer' }
+  miniboss_void_phantom: { name: 'Dimensional Void Phantom', title: 'Wave 5 Mini-Boss · Void Clones, Blink & Black Hole' },
+  boss_void_emperor: { name: 'Void Emperor', title: 'Major Boss · Clones · Black Hole · Blink & Spiral Hell' }
 };
 
 export const QUESTS_EN: Record<string, QuestEnText> = {
@@ -798,6 +857,8 @@ export const QUESTS_EN: Record<string, QuestEnText> = {
   ach_hero_arcanist: { name: 'Forbidden Archmage', desc: 'Clear Wave 10 playing as Forbidden Arcanist.' },
   ach_hero_plaguedoctor: { name: 'Plague Apostle', desc: 'Clear Wave 10 playing as Plague Doctor.' },
   ach_hero_gunslinger: { name: 'High Noon Reaper', desc: 'Clear Wave 10 playing as Gunslinger.' },
+  ach_hero_mirage: { name: 'Myriad Blademaster', desc: 'Clear Wave 10 playing as Mirage Blademaster.' },
+  ach_hero_shaman: { name: 'Ancient Stormcaller', desc: 'Clear Wave 10 playing as Storm Shaman.' },
 
   bty_kills_180: { name: 'Monster Cull Bounty', desc: 'Slay 180 enemies across runs.' },
   bty_kills_400: { name: 'Great Purge Bounty', desc: 'Slay 400 enemies across runs.' },

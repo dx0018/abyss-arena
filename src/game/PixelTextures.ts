@@ -37,6 +37,8 @@ const ANIMATED_SPECS: AnimatedSpriteSpec[] = [
   { key: 'hero_arcanist', w: 126, h: 126, mode: 'float', glowColor: 'rgba(168, 107, 255, 0.3)' },
   { key: 'hero_plaguedoctor', w: 124, h: 124, mode: 'walk', glowColor: 'rgba(84, 240, 122, 0.26)' },
   { key: 'hero_gunslinger', w: 124, h: 124, mode: 'walk', glowColor: 'rgba(255, 186, 73, 0.24)' },
+  { key: 'hero_mirage', w: 126, h: 126, mode: 'walk', glowColor: 'rgba(84, 240, 255, 0.28)' },
+  { key: 'hero_shaman', w: 126, h: 126, mode: 'walk', glowColor: 'rgba(110, 255, 200, 0.26)' },
 
   // 3 Allied Summons & Constructs
   { key: 'summon_skeleton', w: 82, h: 82, mode: 'walk', glowColor: 'rgba(94, 255, 161, 0.28)' },
@@ -76,7 +78,30 @@ const ANIMATED_SPECS: AnimatedSpriteSpec[] = [
   { key: 'enemy_void_bomber', w: 102, h: 102, mode: 'float', glowColor: 'rgba(235, 112, 255, 0.3)' },
   { key: 'enemy_void_colossus', w: 124, h: 124, mode: 'heavy', glowColor: 'rgba(192, 102, 255, 0.28)' },
   { key: 'elite_void_archon', w: 154, h: 154, mode: 'float', glowColor: 'rgba(217, 128, 255, 0.36)' },
-  { key: 'boss_void', w: 208, h: 208, mode: 'float', glowColor: 'rgba(224, 122, 255, 0.44)' }
+  { key: 'boss_void', w: 208, h: 208, mode: 'float', glowColor: 'rgba(224, 122, 255, 0.44)' },
+
+  // Wave 5 / 15 Dedicated Mini-Bosses & Boss Totem
+  { key: 'enemy_boss_totem', w: 112, h: 124, mode: 'float', glowColor: 'rgba(88, 255, 178, 0.36)' },
+  { key: 'miniboss_forest_fox', w: 168, h: 168, mode: 'walk', glowColor: 'rgba(88, 255, 168, 0.36)' },
+  { key: 'miniboss_magma_twins', w: 174, h: 174, mode: 'heavy', glowColor: 'rgba(255, 108, 36, 0.38)' },
+  { key: 'miniboss_frost_siren', w: 168, h: 168, mode: 'float', glowColor: 'rgba(110, 232, 255, 0.36)' },
+  { key: 'miniboss_void_phantom', w: 170, h: 170, mode: 'float', glowColor: 'rgba(196, 112, 255, 0.38)' },
+
+  // Map 5: Sunken Dunes (葬神黄金沙海)
+  { key: 'enemy_sand_scarab', w: 98, h: 98, mode: 'walk', glowColor: 'rgba(255, 196, 68, 0.24)' },
+  { key: 'enemy_mummy_priest', w: 102, h: 102, mode: 'walk', glowColor: 'rgba(126, 255, 156, 0.26)' },
+  { key: 'enemy_anubis_guard', w: 124, h: 124, mode: 'heavy', glowColor: 'rgba(255, 196, 78, 0.24)' },
+  { key: 'enemy_dune_raider', w: 100, h: 100, mode: 'walk', glowColor: 'rgba(242, 184, 92, 0.2)' },
+  { key: 'miniboss_pharaoh', w: 172, h: 172, mode: 'float', glowColor: 'rgba(255, 212, 78, 0.38)' },
+  { key: 'boss_sun_emperor', w: 212, h: 212, mode: 'heavy', glowColor: 'rgba(255, 190, 52, 0.45)' },
+
+  // Map 6: Blood Cathedral (绯红血月圣殿)
+  { key: 'enemy_blood_bat', w: 102, h: 102, mode: 'float', glowColor: 'rgba(255, 58, 92, 0.26)' },
+  { key: 'enemy_crimson_cleric', w: 104, h: 104, mode: 'walk', glowColor: 'rgba(255, 72, 104, 0.28)' },
+  { key: 'enemy_gargoyle_knight', w: 124, h: 124, mode: 'heavy', glowColor: 'rgba(210, 90, 110, 0.22)' },
+  { key: 'enemy_blood_cultist', w: 102, h: 102, mode: 'walk', glowColor: 'rgba(255, 48, 84, 0.28)' },
+  { key: 'miniboss_vampire_duke', w: 170, h: 170, mode: 'walk', glowColor: 'rgba(255, 52, 92, 0.38)' },
+  { key: 'boss_crimson_queen', w: 214, h: 214, mode: 'float', glowColor: 'rgba(255, 42, 88, 0.46)' }
 ];
 
 const WEAPON_KEYS = [
@@ -111,10 +136,16 @@ const STATIC_SPECS: StaticSpriteSpec[] = [
   { key: 'pillar_frost_b', w: 156, h: 182 },
   { key: 'pillar_void_a', w: 146, h: 182 },
   { key: 'pillar_void_b', w: 148, h: 180 },
+  { key: 'pillar_sand_a', w: 148, h: 186 },
+  { key: 'pillar_sand_b', w: 148, h: 184 },
+  { key: 'pillar_blood_a', w: 148, h: 186 },
+  { key: 'pillar_blood_b', w: 156, h: 182 },
   { key: 'barrel_spores', w: 72, h: 72 },
   { key: 'barrel_lava', w: 72, h: 72 },
   { key: 'barrel_frost', w: 72, h: 72 },
   { key: 'barrel_void', w: 72, h: 72 },
+  { key: 'barrel_sand', w: 74, h: 74 },
+  { key: 'barrel_blood', w: 74, h: 74 },
   { key: 'interact_loot_crystal', w: 74, h: 74 },
   { key: 'prop_cursed_seal', w: 108, h: 124 },
   { key: 'prop_alchemist', w: 106, h: 118 },
@@ -125,6 +156,8 @@ const GROUND_IDS = [
   'whispering_woods',
   'molten_catacombs',
   'frozen_ruins',
+  'sunken_dunes',
+  'blood_cathedral',
   'void_sanctum'
 ];
 

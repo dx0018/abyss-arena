@@ -61,7 +61,7 @@ export type WeaponBehavior =
   | 'necro_staff'
   | 'storm_totem';
 
-export type MapHazardType = 'spores' | 'lava' | 'frost' | 'void';
+export type MapHazardType = 'spores' | 'lava' | 'frost' | 'void' | 'sand' | 'blood';
 
 export type EnemyRole =
   | 'chaser'
@@ -69,9 +69,22 @@ export type EnemyRole =
   | 'shooter'
   | 'tank'
   | 'bomber'
+  | 'healer'
+  | 'splitter'
+  | 'blinker'
+  | 'totem_ward'
   | 'goblin_loot'
   | 'elite'
+  | 'miniboss'
   | 'boss';
+
+export type BossSkillId =
+  | 'mirror_clones'
+  | 'spiral_barrage'
+  | 'blink_ambush'
+  | 'healing_totem'
+  | 'gravity_vortex'
+  | 'meteor_storm';
 
 export type AimMode = 'auto' | 'manual';
 
@@ -213,7 +226,9 @@ export type HeroTrait =
   | 'bull_explosive'
   | 'arcanist_spellonly'
   | 'plague_contagion'
-  | 'gunslinger_stand';
+  | 'gunslinger_stand'
+  | 'mirage_clone'
+  | 'shaman_totem';
 
 export type HeroUnlockMetric =
   | 'total_kills'
@@ -443,7 +458,9 @@ export interface MapDef {
   arenaHeight: number;
   enemyPool: string[];
   eliteId: string;
+  miniBossIds: string[];
   bossId: string;
+  bossPoolIds?: string[];
 }
 
 export interface EnemyDef {
@@ -461,6 +478,8 @@ export interface EnemyDef {
   color: number;
   scale: number;
   projectileColor?: number;
+  bossSkills?: BossSkillId[];
+  biomeId?: string;
 }
 
 export interface UpgradeCard {

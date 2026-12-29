@@ -1,5 +1,6 @@
 import {
   AbyssPactOption,
+  BossSkillId,
   DIFFICULTIES,
   DifficultyId,
   ENCHANTS,
@@ -16,6 +17,7 @@ import {
 } from '../types';
 import { HEROES, getHeroById } from '../data/heroes';
 import { MAPS, getMapById } from '../data/maps';
+import { ENEMIES } from '../data/enemies';
 import {
   getWeaponById,
   getWeaponSellValue,
@@ -49,6 +51,7 @@ import {
   locDifficulty,
   locEnchant,
   locEnchantInstance,
+  locEnemy,
   locHero,
   locMap,
   locPact,
@@ -225,6 +228,7 @@ export class GameUI {
   private activeSubModal: 'none' | 'talents' | 'codex' | 'quests' | 'settings' = 'none';
   private modalReturnTo: 'home' | 'menu' = 'home';
   private activeQuestTab: 'bounties' | 'milestones' | 'achievements' = 'bounties';
+  private activeCodexTab: 'weapons' | 'bosses' | 'monsters' = 'weapons';
   private activeForgeWeaponUid: string | null = null;
   private selectedLockEnchantId: EnchantId | null = null;
   private talentsToastMsg = '';
@@ -314,7 +318,7 @@ export class GameUI {
             <div class="v7-home-meta">
               <span>💎 <strong>${metaSave.soulShards}</strong> ${t('魂晶', 'Shards')}</span>
               <span class="v7-dot">·</span>
-              <span>🏆 <strong>${clearedMapsCount}/4</strong> ${t('征服', 'Cleared')}</span>
+              <span>🏆 <strong>${clearedMapsCount}/${MAPS.length}</strong> ${t('征服', 'Cleared')}</span>
               <span class="v7-dot">·</span>
               <span>📜 <strong>${completedCount}/${totalStaticQuests}</strong> ${t('任务', 'Quests')}</span>
             </div>
@@ -603,7 +607,9 @@ export class GameUI {
     const mapBgFile: Record<string, string> = {
       whispering_woods: 'ground_whispering_woods.jpg',
       molten_catacombs: 'ground_molten_catacombs.jpg',
+      sunken_dunes: 'ground_sunken_dunes.jpg',
       frozen_ruins: 'ground_frozen_ruins.jpg',
+      blood_cathedral: 'ground_blood_cathedral.jpg',
       void_sanctum: 'ground_void_sanctum.jpg'
     };
 
@@ -708,13 +714,24 @@ export class GameUI {
         ? `<span class="v7-map-badge">W${best}</span>`
         : '';
 
+      const miniBossRaw = ENEMIES[rawM.miniBossIds[0]];
+      const majorBossRaw = ENEMIES[rawM.bossId];
+      const miniBossName = miniBossRaw ? locEnemy(miniBossRaw).name : '';
+      const majorBossName = majorBossRaw ? locEnemy(majorBossRaw).name : '';
+
       return `
-        <button class="v7-map-card ${isSel ? 'selected' : ''}" data-map-id="${m.id}" style="--map-accent:${m.palette.accentHex};background-image:linear-gradient(135deg, rgba(10,8,16,0.34), rgba(10,8,16,0.78)), url('${bgImg}');">
+        <button class="v7-map-card ${isSel ? 'selected' : ''}" data-map-id="${m.id}" style="--map-accent:${m.palette.accentHex};background-image:linear-gradient(135deg, rgba(10,8,16,0.34), rgba(10,8,16,0.82)), url('${bgImg}');" title="${m.description}">
           <div class="v7-map-card-top">
             <span class="v7-map-name">${m.name}</span>
             ${statusBadge}
           </div>
-          <div class="v7-map-hazard">${m.hazardName}</div>
+          <div class="v7-map-bottom-row">
+            <div class="v7-map-hazard">${m.hazardName}</div>
+            <div class="v7-map-boss-pair" title="W5: ${miniBossName} · W10: ${majorBossName}">
+              ${miniBossRaw ? `<img class="v7-map-boss-ico mini" src="${getSpriteDataUrl(miniBossRaw.spriteKey)}" alt="${miniBossName}" />` : ''}
+              ${majorBossRaw ? `<img class="v7-map-boss-ico major" src="${getSpriteDataUrl(majorBossRaw.spriteKey)}" alt="${majorBossName}" />` : ''}
+            </div>
+          </div>
         </button>
       `;
     }).join('');
@@ -733,8 +750,8 @@ export class GameUI {
     const totalStaticQuests = MILESTONE_QUESTS.length + ACHIEVEMENT_QUESTS.length;
     const modeDesc =
       this.selectedRunMode === 'expedition_20'
-        ? t('20 波远征（W10 + W20 双 Boss）', '20-Wave Expedition (Dual Boss)')
-        : t('10 波快节奏爽局（W10 终极 Boss）', 'Fast 10-Wave Run (Wave 10 Boss)');
+        ? t('20 波远征（W5/W15 双小首领 · W10/W20 双大首领）', '20-Wave Expedition (W5/15 Mini-Bosses · W10/20 Major Bosses)')
+        : t('10 波快节奏爽局（W5 小首领 · W10 终极首领）', 'Fast 10-Wave Run (W5 Mini-Boss · W10 Major Boss)');
 
     this.root.innerHTML = `
       <div class="screen-overlay v7-lobby-screen">
@@ -803,12 +820,12 @@ export class GameUI {
                 </div>
               </div>
 
-              <div class="v7-hero-roster v7-roster-16">${heroTiles}</div>
+              <div class="v7-hero-roster v7-roster-18">${heroTiles}</div>
             </div>
 
             <div class="v7-lobby-col v7-battle-col">
               <div>
-                <div class="v7-pane-label">${t('选择战场', 'SELECT ARENA')}</div>
+                <div class="v7-pane-label">${t('选择战场', 'SELECT ARENA')} <span class="v7-roster-count">${MAPS.length} ${t('大秘境', 'Arenas')}</span></div>
                 <div class="v7-map-grid">${mapCards}</div>
               </div>
 
@@ -992,44 +1009,170 @@ export class GameUI {
     });
   }
 
+  private formatBossSkillTag(sk: BossSkillId): { label: string; color: string } {
+    switch (sk) {
+      case 'mirror_clones':
+        return { label: t('👥 幻象分身', '👥 Mirror Clones'), color: '#54f0ff' };
+      case 'healing_totem':
+        return { label: t('🗿 噬魂图腾', '🗿 Soul Totem'), color: '#58ffb2' };
+      case 'blink_ambush':
+        return { label: t('⚡ 暗影瞬移斩', '⚡ Blink Strike'), color: '#ff527a' };
+      case 'spiral_barrage':
+        return { label: t('🌀 螺旋弹幕', '🌀 Spiral Barrage'), color: '#ffd559' };
+      case 'gravity_vortex':
+        return { label: t('🌌 引力黑洞', '🌌 Gravity Vortex'), color: '#d988ff' };
+      case 'meteor_storm':
+        return { label: t('☄️ 天灾陨星阵', '☄️ Meteor Storm'), color: '#ff8242' };
+    }
+  }
+
   private renderWeaponCodexModal(metaSave: MetaSaveData): void {
-    const cards = WEAPONS.map((rawW) => {
-      const w = locWeapon(rawW);
-      return `
-      <div class="codex-card" style="border-color:rgba(255,255,255,0.16)">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <div class="offer-icon" style="border:1px solid ${w.color}">
-            <img class="art-img" src="${getSpriteDataUrl(w.spriteKey)}" alt="${w.name}" />
+    const allEnemies = Object.values(ENEMIES);
+    const bossesAndMinis = allEnemies.filter((e) => e.role === 'boss' || e.role === 'miniboss');
+    const regularAndElites = allEnemies.filter((e) => e.role !== 'boss' && e.role !== 'miniboss');
+
+    let bodyHtml = '';
+    if (this.activeCodexTab === 'weapons') {
+      const cards = WEAPONS.map((rawW) => {
+        const w = locWeapon(rawW);
+        return `
+        <div class="codex-card" style="border-color:rgba(255,255,255,0.16)">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="offer-icon" style="border:1px solid ${w.color}">
+              <img class="art-img" src="${getSpriteDataUrl(w.spriteKey)}" alt="${w.name}" />
+            </div>
+            <div>
+              <div class="card-title" style="color:${w.color};font-size:13.5px;">${w.name}</div>
+              <div class="card-sub">${w.tags.join(' · ')}</div>
+            </div>
           </div>
-          <div>
-            <div class="card-title" style="color:${w.color};font-size:13.5px;">${w.name}</div>
-            <div class="card-sub">${w.tags.join(' · ')}</div>
-          </div>
+          <div class="card-desc">${w.description}</div>
+          <div class="offer-stats">${t(`基础伤 ${w.baseDamage} · 冷却 ${w.attackCooldown}s · 射程 ${w.range}`, `DMG ${w.baseDamage} · CD ${w.attackCooldown}s · Range ${w.range}`)}</div>
         </div>
-        <div class="card-desc">${w.description}</div>
-        <div class="offer-stats">${t(`基础伤 ${w.baseDamage} · 冷却 ${w.attackCooldown}s · 射程 ${w.range}`, `DMG ${w.baseDamage} · CD ${w.attackCooldown}s · Range ${w.range}`)}</div>
-      </div>
-    `;
-    }).join('');
+      `;
+      }).join('');
+      bodyHtml = `<div class="codex-grid">${cards}</div>`;
+    } else if (this.activeCodexTab === 'bosses') {
+      const sorted = [...bossesAndMinis].sort((a, b) => (a.role === b.role ? a.hp - b.hp : a.role === 'boss' ? -1 : 1));
+      const cards = sorted
+        .map((rawE) => {
+          const e = locEnemy(rawE);
+          const hex = `#${rawE.color.toString(16).padStart(6, '0')}`;
+          const mapName = rawE.biomeId ? locMap(getMapById(rawE.biomeId)).name : t('深渊裂隙', 'Abyss Rift');
+          const roleBadge =
+            rawE.role === 'boss'
+              ? `<span class="v7-boss-role-tag major">👑 ${t('10波大首领', 'W10/20 Major Boss')}</span>`
+              : `<span class="v7-boss-role-tag mini">⚔️ ${t('5波小首领', 'W5/15 Mini-Boss')}</span>`;
+          const skillPills = (rawE.bossSkills ?? [])
+            .map((sk) => {
+              const meta = this.formatBossSkillTag(sk);
+              return `<span class="v7-boss-skill-pill" style="--sk-col:${meta.color}">${meta.label}</span>`;
+            })
+            .join('');
+          return `
+            <div class="codex-card v7-bestiary-card ${rawE.role}" style="--boss-col:${hex}">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <div class="v7-bestiary-avatar">
+                  <img class="art-img" src="${getSpriteDataUrl(rawE.spriteKey)}" alt="${e.name}" />
+                </div>
+                <div style="min-width:0;flex:1;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                    <div class="card-title" style="color:${hex};font-size:14px;">${e.name}</div>
+                    ${roleBadge}
+                  </div>
+                  <div class="card-sub" style="margin-top:2px;">📍 ${mapName} · HP ${rawE.hp} · DMG ${rawE.damage}</div>
+                </div>
+              </div>
+              <div class="card-desc">${e.title ?? ''}</div>
+              <div class="v7-boss-skills-row">${skillPills}</div>
+            </div>
+          `;
+        })
+        .join('');
+      bodyHtml = `<div class="codex-grid bestiary-boss-grid">${cards}</div>`;
+    } else {
+      const roleLabel = (r: string) => {
+        switch (r) {
+          case 'elite':
+            return t('⚠️ 秘境精英', '⚠️ Biome Elite');
+          case 'healer':
+            return t('💚 群体治疗师', '💚 Field Healer');
+          case 'splitter':
+            return t('🪲 亡语裂殖', '🪲 Death Splitter');
+          case 'blinker':
+            return t('⚡ 暗影闪烁', '⚡ Shadow Blinker');
+          case 'bomber':
+            return t('💥 自爆冲锋', '💥 Suicide Bomber');
+          case 'shooter':
+            return t('🏹 远程弹幕', '🏹 Ranged Shooter');
+          case 'tank':
+            return t('🛡️ 重甲巨卫', '🛡️ Heavy Juggernaut');
+          case 'charger':
+            return t('🗡️ 突进刺客', '🗡️ Dash Charger');
+          case 'totem_ward':
+            return t('🗿 首领召唤物', '🗿 Boss Totem Ward');
+          case 'goblin_loot':
+            return t('💰 赏金事件怪', '💰 Treasure Goblin');
+          default:
+            return t('👹 深渊爪牙', '👹 Abyss Minion');
+        }
+      };
+      const cards = regularAndElites
+        .map((rawE) => {
+          const e = locEnemy(rawE);
+          const hex = `#${rawE.color.toString(16).padStart(6, '0')}`;
+          const mapName = rawE.biomeId ? locMap(getMapById(rawE.biomeId)).name : t('全局随机', 'Global Event');
+          return `
+            <div class="codex-card" style="border-color:rgba(255,255,255,0.14)">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <div class="offer-icon" style="border:1px solid ${hex}">
+                  <img class="art-img" src="${getSpriteDataUrl(rawE.spriteKey)}" alt="${e.name}" />
+                </div>
+                <div>
+                  <div class="card-title" style="color:${hex};font-size:13px;">${e.name}</div>
+                  <div class="card-sub">${roleLabel(rawE.role)} · ${mapName}</div>
+                </div>
+              </div>
+              ${e.title ? `<div class="card-desc">${e.title}</div>` : ''}
+              <div class="offer-stats">HP ${rawE.hp} · ${t('伤害', 'DMG')} ${rawE.damage} · ${t('移速', 'SPD')} ${rawE.speed}</div>
+            </div>
+          `;
+        })
+        .join('');
+      bodyHtml = `<div class="codex-grid">${cards}</div>`;
+    }
 
     this.root.innerHTML = `
       <div class="screen-overlay">
-        <div class="modal-box" style="width:min(1160px, 100%);">
+        <div class="modal-box" style="width:min(1180px, 100%);">
           <div class="modal-header">
             <div>
-              <div class="modal-title">🗡️ ${t(`深渊军械库 · 全 ${WEAPONS.length} 把神兵图鉴`, `Abyss Armory · All ${WEAPONS.length} Weapons`)}</div>
-              <div class="card-sub">${t('所有武器均可在局内商店刷出并支持铁匠附魔，同名同阶两把可一路合成升阶至 T4 传说品质', 'All 30 weapons can be rolled, enchanted at the Blacksmith, and merged up to T4 Legendary')}</div>
+              <div class="modal-title">📖 ${t('深渊万象图鉴 · 神兵、首领与魔物生态', 'Abyss Compendium · Armory, Bosses & Bestiary')}</div>
+              <div class="card-sub">${t('每 5 波降临专属小首领（必掉黄金秘宝箱），每 10 波迎战拥有独特机制的终极首领！', 'Every 5th wave summons a Mini-Boss (Golden Chest drop); every 10th wave summons a Major Boss with unique skills!')}</div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
               <button class="btn btn-sm" id="btn-codex-lang">🌐 ${isEn() ? '中文' : 'English'}</button>
               <button class="btn btn-primary" id="btn-close-codex" style="padding:8px 20px;font-size:14px;">${t('返回大厅', 'Back')}</button>
             </div>
           </div>
-          <div class="codex-grid">${cards}</div>
+
+          <div class="quest-tabs" style="margin-bottom:12px;">
+            <button class="btn btn-sm ${this.activeCodexTab === 'weapons' ? 'btn-gold' : ''}" data-ctab="weapons">🗡️ ${t('神兵军械', 'Weapons')} (${WEAPONS.length})</button>
+            <button class="btn btn-sm ${this.activeCodexTab === 'bosses' ? 'btn-gold' : ''}" data-ctab="bosses">👑 ${t('大小首领与专属技能', 'Bosses & Mini-Bosses')} (${bossesAndMinis.length})</button>
+            <button class="btn btn-sm ${this.activeCodexTab === 'monsters' ? 'btn-gold' : ''}" data-ctab="monsters">👹 ${t('秘境魔物生态', 'Monsters & Elites')} (${regularAndElites.length})</button>
+          </div>
+
+          ${bodyHtml}
         </div>
       </div>
     `;
 
+    this.root.querySelectorAll<HTMLElement>('[data-ctab]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.activeCodexTab = el.dataset.ctab as 'weapons' | 'bosses' | 'monsters';
+        this.renderWeaponCodexModal(metaSave);
+      });
+    });
     this.root.querySelector('#btn-codex-lang')?.addEventListener('click', () => this.actions.onToggleLang());
     this.root.querySelector('#btn-close-codex')?.addEventListener('click', () => {
       this.renderBackFromSubModal(metaSave);
@@ -1598,10 +1741,11 @@ export class GameUI {
     if (bossContainer) {
       if (snap.bossBar) {
         const pct = Math.max(0, Math.min(100, (snap.bossBar.hp / Math.max(1, snap.bossBar.maxHp)) * 100));
+        const icon = snap.bossBar.isMiniBoss ? '⚔️ ' : snap.bossBar.isBoss ? '👑 ' : '⚠️ ';
         bossContainer.innerHTML = `
-          <div class="boss-bar-wrap">
+          <div class="boss-bar-wrap ${snap.bossBar.isMiniBoss ? 'is-miniboss' : ''}">
             <div class="boss-bar-title">
-              <span>${snap.bossBar.isBoss ? '👑 ' : '⚠️ '}${snap.bossBar.name} · ${snap.bossBar.title}</span>
+              <span>${icon}${snap.bossBar.name}${snap.bossBar.title ? ` · ${snap.bossBar.title}` : ''}</span>
               <span>${snap.bossBar.hp} / ${snap.bossBar.maxHp}</span>
             </div>
             <div class="boss-bar-track"><div class="boss-bar-fill" style="width:${pct}%"></div></div>

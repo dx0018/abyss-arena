@@ -53,6 +53,40 @@ import { getRelicById } from './data/relics';
 import { META_TALENTS } from './data/talents';
 import { getLang, getTierName, locDifficulty, locEnchantInstance, locHero, locMap, locRelic, locTalent, locWeapon, setLang, t, toggleLang } from './game/i18n';
 
+function pickSafePhaserRenderer(w: number, h: number): number {
+  try {
+    const testCanvas = document.createElement('canvas');
+    testCanvas.width = Math.max(64, Math.min(256, w));
+    testCanvas.height = Math.max(64, Math.min(256, h));
+    const gl = (testCanvas.getContext('webgl') || testCanvas.getContext('experimental-webgl')) as WebGLRenderingContext | null;
+    if (!gl) return Phaser.CANVAS;
+
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, testCanvas.width, testCanvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+
+    const rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_STENCIL, testCanvas.width, testCanvas.height);
+
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, rb);
+
+    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    gl.deleteRenderbuffer(rb);
+    gl.deleteTexture(tex);
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+
+    return status === gl.FRAMEBUFFER_COMPLETE ? Phaser.WEBGL : Phaser.CANVAS;
+  } catch {
+    return Phaser.CANVAS;
+  }
+}
+
 class GameApp {
   private game: Phaser.Game;
   private scene: ArenaScene;
@@ -127,53 +161,73 @@ class GameApp {
       }
     });
 
-    this.scene.bindCallbacks({
-      onTexturesReady: () => {
-        this.screenMode = 'home';
-        this.ui.renderHome(this.metaSave);
-      },
-      onHudUpdate: (snap) => {
-        this.ui.updateCombatHud(snap, sound.muted);
-      },
-      onWaveCompleted: (victory) => {
-        if (!this.runState) return;
-        if (victory) {
-          this.showEndScreen(true);
-        } else {
-          this.runState.shopRerollCost = 6 + Math.floor(this.runState.wave * 1.2);
-          generateShopOffers(this.runState, true);
-          this.waveReportPending = Boolean(this.runState.lastWaveReport);
-          this.proceedPostWaveFlow();
+    const bindScene = (sc: ArenaScene) => {
+      sc.bindCallbacks({
+        onTexturesReady: () => {
+          this.screenMode = 'home';
+          this.ui.renderHome(this.metaSave);
+        },
+        onHudUpdate: (snap) => {
+          this.ui.updateCombatHud(snap, sound.muted);
+        },
+        onWaveCompleted: (victory) => {
+          if (!this.runState) return;
+          if (victory) {
+            this.showEndScreen(true);
+          } else {
+            this.runState.shopRerollCost = 6 + Math.floor(this.runState.wave * 1.2);
+            generateShopOffers(this.runState, true);
+            this.waveReportPending = Boolean(this.runState.lastWaveReport);
+            this.proceedPostWaveFlow();
+          }
+        },
+        onPlayerDefeated: () => {
+          if (this.runState && this.runState.revivesUsed < MONETIZATION_RULES.MAX_REVIVES_PER_RUN) {
+            this.screenMode = 'revive';
+            this.ui.renderReviveModal(this.runState, this.metaSave);
+          } else {
+            this.showEndScreen(false);
+          }
+        },
+        onPauseRequested: () => {
+          this.handleTogglePause();
         }
-      },
-      onPlayerDefeated: () => {
-        if (this.runState && this.runState.revivesUsed < MONETIZATION_RULES.MAX_REVIVES_PER_RUN) {
-          this.screenMode = 'revive';
-          this.ui.renderReviveModal(this.runState, this.metaSave);
-        } else {
-          this.showEndScreen(false);
-        }
-      },
-      onPauseRequested: () => {
-        this.handleTogglePause();
-      }
-    });
+      });
+    };
 
-    this.game = new Phaser.Game({
-      type: Phaser.AUTO,
+    bindScene(this.scene);
+
+    const containerEl = document.getElementById('game-container');
+    const initW = Math.max(320, containerEl?.clientWidth || window.innerWidth || 1280);
+    const initH = Math.max(240, containerEl?.clientHeight || window.innerHeight || 720);
+    const preferredRenderer = pickSafePhaserRenderer(initW, initH);
+    const makeConfig = (rendererType: number, sc: ArenaScene): Phaser.Types.Core.GameConfig => ({
+      type: rendererType,
       parent: 'game-container',
-      width: window.innerWidth,
-      height: window.innerHeight,
+      width: initW,
+      height: initH,
       backgroundColor: '#07090f',
       pixelArt: false,
       antialias: true,
       roundPixels: false,
+      disablePreFX: true,
+      disablePostFX: true,
       scale: {
         mode: Phaser.Scale.RESIZE,
         autoCenter: Phaser.Scale.CENTER_BOTH
       },
-      scene: [this.scene]
+      scene: [sc]
     });
+
+    try {
+      this.game = new Phaser.Game(makeConfig(preferredRenderer, this.scene));
+    } catch (err) {
+      console.warn('[AbyssArena] Renderer init fallback to Canvas2D:', err);
+      if (containerEl) containerEl.innerHTML = '';
+      this.scene = new ArenaScene();
+      bindScene(this.scene);
+      this.game = new Phaser.Game(makeConfig(Phaser.CANVAS, this.scene));
+    }
   }
 
   private handleUpgradeTalent(talentId: string): void {
@@ -787,4 +841,16 @@ class GameApp {
   }
 }
 
-new GameApp();
+function bootWhenViewportReady(attempt = 0): void {
+  if ((window.innerWidth <= 0 || window.innerHeight <= 0) && attempt < 12) {
+    setTimeout(() => bootWhenViewportReady(attempt + 1), 30);
+    return;
+  }
+  new GameApp();
+}
+
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', () => bootWhenViewportReady());
+} else {
+  bootWhenViewportReady();
+}

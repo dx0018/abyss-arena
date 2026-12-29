@@ -27,7 +27,9 @@ export const MAPS: MapDef[] = [
     arenaHeight: 2000,
     enemyPool: ['slime', 'goblin', 'shadow_archer', 'treant_brute'],
     eliteId: 'elite_treant',
-    bossId: 'boss_forest_lord'
+    miniBossIds: ['miniboss_forest_fox', 'miniboss_frost_siren'],
+    bossId: 'boss_forest_lord',
+    bossPoolIds: ['boss_forest_lord', 'boss_sun_emperor']
   },
   {
     id: 'molten_catacombs',
@@ -55,7 +57,39 @@ export const MAPS: MapDef[] = [
     arenaHeight: 2000,
     enemyPool: ['imp', 'bomber_fiend', 'flame_acolyte', 'obsidian_golem'],
     eliteId: 'elite_warlord',
-    bossId: 'boss_balrog'
+    miniBossIds: ['miniboss_magma_twins', 'miniboss_pharaoh'],
+    bossId: 'boss_balrog',
+    bossPoolIds: ['boss_balrog', 'boss_crimson_queen']
+  },
+  {
+    id: 'sunken_dunes',
+    name: '葬神沙海',
+    subtitle: 'Sunken Dunes',
+    difficulty: 2,
+    difficultyLabel: '难度 ★★☆☆ · 黄金古墓',
+    totalWaves: 10,
+    description: '烈日掩埋的法老太阳神庙遗址。击碎圣甲虫炎瓮引爆日冕冲击，优先斩杀为怪群回血的木乃伊祭司！',
+    hazardName: '生态交互：圣甲虫炎瓮 & 流沙漩涡',
+    hazardDesc: '打爆黄金圣甲虫瓮会释放灼热日冕震波并致盲减速敌群；流沙漩涡会将人向中心拖拽。',
+    hazardType: 'sand',
+    palette: {
+      bgHex: 0x171107,
+      tileA: '#362712',
+      tileB: '#24190b',
+      tileAccent: '#694b1e',
+      wallColor: '#120c05',
+      fogColor: 'rgba(92, 64, 18, 0.40)',
+      particleColor: 0xffd269,
+      accentHex: '#f5be4f',
+      glowHex: 0xffb833
+    },
+    arenaWidth: 2800,
+    arenaHeight: 2000,
+    enemyPool: ['sand_scarab', 'dune_raider', 'mummy_priest', 'anubis_guard'],
+    eliteId: 'elite_anubis_champion',
+    miniBossIds: ['miniboss_pharaoh', 'miniboss_magma_twins'],
+    bossId: 'boss_sun_emperor',
+    bossPoolIds: ['boss_sun_emperor', 'boss_balrog']
   },
   {
     id: 'frozen_ruins',
@@ -83,7 +117,39 @@ export const MAPS: MapDef[] = [
     arenaHeight: 2000,
     enemyPool: ['frost_skeleton', 'ice_wraith', 'frost_lancer', 'frost_giant'],
     eliteId: 'elite_death_knight',
-    bossId: 'boss_lich_king'
+    miniBossIds: ['miniboss_frost_siren', 'miniboss_forest_fox'],
+    bossId: 'boss_lich_king',
+    bossPoolIds: ['boss_lich_king', 'boss_void_emperor']
+  },
+  {
+    id: 'blood_cathedral',
+    name: '血月圣殿',
+    subtitle: 'Blood Cathedral',
+    difficulty: 3,
+    difficultyLabel: '难度 ★★★☆ · 猩红哥特',
+    totalWaves: 10,
+    description: '血月笼罩的哥特彩窗大教堂。引爆猩红圣杯木桶掀起血爆狂澜，迎战瞬移夜魔与幻象血族公爵！',
+    hazardName: '生态交互：猩红圣杯桶 & 鲜血祭礼阵',
+    hazardDesc: '轰碎圣杯木桶触发大范围猩红爆破并掉落额外生命微粒；当心地面鲜血咒印的汲血爆发！',
+    hazardType: 'blood',
+    palette: {
+      bgHex: 0x14060b,
+      tileA: '#2b1019',
+      tileB: '#1c0a10',
+      tileAccent: '#591b2e',
+      wallColor: '#0d0407',
+      fogColor: 'rgba(88, 14, 34, 0.44)',
+      particleColor: 0xff5c7c,
+      accentHex: '#ff476e',
+      glowHex: 0xf42a56
+    },
+    arenaWidth: 2800,
+    arenaHeight: 2000,
+    enemyPool: ['blood_bat', 'blood_cultist', 'crimson_cleric', 'gargoyle_knight'],
+    eliteId: 'elite_gargoyle_lord',
+    miniBossIds: ['miniboss_vampire_duke', 'miniboss_void_phantom'],
+    bossId: 'boss_crimson_queen',
+    bossPoolIds: ['boss_crimson_queen', 'boss_lich_king']
   },
   {
     id: 'void_sanctum',
@@ -111,7 +177,9 @@ export const MAPS: MapDef[] = [
     arenaHeight: 2000,
     enemyPool: ['void_stalker', 'void_eye', 'astral_inquisitor', 'void_colossus'],
     eliteId: 'elite_void_archon',
-    bossId: 'boss_void_emperor'
+    miniBossIds: ['miniboss_void_phantom', 'miniboss_vampire_duke'],
+    bossId: 'boss_void_emperor',
+    bossPoolIds: ['boss_void_emperor', 'boss_crimson_queen']
   }
 ];
 

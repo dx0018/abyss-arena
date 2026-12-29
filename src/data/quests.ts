@@ -281,6 +281,28 @@ export const ACHIEVEMENT_QUESTS: QuestDef[] = [
     target: 10,
     heroId: 'gunslinger',
     metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_mirage',
+    category: 'achievement',
+    icon: '👥',
+    name: '万象剑圣',
+    desc: '使用「幻影剑圣」通关第 10 波',
+    rewardShards: 60,
+    target: 10,
+    heroId: 'mirage',
+    metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_shaman',
+    category: 'achievement',
+    icon: '⚡',
+    name: '万灵雷尊',
+    desc: '使用「荒漠先知」通关第 10 波',
+    rewardShards: 60,
+    target: 10,
+    heroId: 'shaman',
+    metric: 'hero_wave10'
   }
 ];
 

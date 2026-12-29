@@ -618,6 +618,86 @@ export const HEROES: HeroDef[] = [
       label: '单局达成 80 连杀 (80 COMBO)',
       labelEn: 'Reach an 80x Kill Combo in one run'
     }
+  },
+  {
+    id: 'mirage',
+    name: '幻影剑圣 · 零',
+    title: '镜花水月',
+    spriteKey: 'hero_mirage',
+    accentColor: '#54f0ff',
+    description: '操控镜像幻影的双刀秘剑宗师！每次翻滚闪避或施放技能都会留下独立挥斩并发射剑气的幻影分身！',
+    pros: ['每次闪避自动在原地留下 1 具幻影剑客分身协同作战', '近战 +8 · 闪避 +15% · 移速 +20 · 暴击 +10%'],
+    cons: ['🚫 禁用远程武器（仅限近战刀剑与秘术）', '最大生命 -15 · 护甲 -4（高机动脆皮幻刺）'],
+    passiveName: '残影留形',
+    passiveDesc: '每次执行闪避翻滚都会在原地凝聚 1 具持续 6.5 秒的幻影剑圣分身，自动追斩并发射次元剑气！',
+    skillName: '镜花水月',
+    skillDesc: '化作青雷瞬移突进并重置闪避冷却，同时在左右两侧召唤 2 具幻影分身围剿强敌！',
+    skillCooldown: 6.5,
+    skillManaCost: 20,
+    ultName: '万象幻剑阵',
+    ultDesc: '瞬间在四角召唤 4 具觉醒金青幻影分身，并向八方斩出 16 道高爆贯穿次元剑气！',
+    ultCooldown: 21,
+    ultManaCost: 45,
+    startWeaponId: 'thunder_katana',
+    baseStatMods: {
+      maxHp: -15,
+      armor: -4,
+      meleeDamage: 8,
+      damagePct: 12,
+      dodge: 15,
+      moveSpeed: 20,
+      critChance: 10,
+      attackSpeedPct: 14
+    },
+    bannedWeaponCategories: ['ranged'],
+    specialTrait: 'mirage_clone',
+    unlockRule: {
+      metric: 'lifetime_elites',
+      target: 12,
+      label: '累计击败 12 名精英或首领怪物',
+      labelEn: 'Defeat 12 Elite or Boss enemies across runs'
+    }
+  },
+  {
+    id: 'shaman',
+    name: '荒漠先知 · 雷萨',
+    title: '万灵图腾师',
+    spriteKey: 'hero_shaman',
+    accentColor: '#6effc8',
+    description: '沟通古神雷霆的部落图腾大祭司！立起连锁雷暴图腾柱控场，消耗法力即可激发回血震波！',
+    pros: ['开局自带雷鸣图腾 · 每次释放技能自动激发古神治愈电环', '法术 +10 · 法力回复 +1.6/秒 · 范围 +22% · 生命 +16'],
+    cons: ['🚫 禁用近战武器 · 限 4 武器槽（图腾阵地大师）', '移动速度 -15 · 闪避 -4%'],
+    passiveName: '万灵共鸣',
+    passiveDesc: '图腾攻击附带连锁减速电弧；每次施放技能或大招额外回复 7% 最大生命并电击近身敌人！',
+    skillName: '双生风暴柱',
+    skillDesc: '在身侧同时降下 2 座高频雷鸣图腾柱（持续 14 秒），不断释放大范围翡翠雷暴新星！',
+    skillCooldown: 7.0,
+    skillManaCost: 22,
+    ultName: '古神天罚雷域',
+    ultDesc: '场上所有图腾瞬间超载并追加 2 座神罚图腾，同时降下 10 道连锁金雷轰击全场并回复护盾与生命！',
+    ultCooldown: 22,
+    ultManaCost: 48,
+    startWeaponId: 'storm_totem',
+    baseStatMods: {
+      maxHp: 16,
+      maxMp: 20,
+      mpRegen: 1.6,
+      magicDamage: 10,
+      damagePct: 16,
+      rangePct: 22,
+      cooldownReduction: 10,
+      moveSpeed: -15,
+      dodge: -4
+    },
+    maxWeapons: 4,
+    bannedWeaponCategories: ['melee'],
+    specialTrait: 'shaman_totem',
+    unlockRule: {
+      metric: 'completed_quests',
+      target: 8,
+      label: '累计完成 8 项深渊任务或里程碑',
+      labelEn: 'Complete 8 Abyss Quests or Milestones'
+    }
   }
 ];
 

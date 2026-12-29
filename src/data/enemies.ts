@@ -1,7 +1,7 @@
 import { EnemyDef } from '../types';
 
 export const ENEMIES: Record<string, EnemyDef> = {
-  // === 特殊事件怪 ===
+  // === 特殊事件与首领召唤物 ===
   treasure_goblin: {
     id: 'treasure_goblin',
     name: '黄金宝藏哥布林',
@@ -17,8 +17,23 @@ export const ENEMIES: Record<string, EnemyDef> = {
     color: 0xffd54a,
     scale: 0.92
   },
+  boss_soul_totem: {
+    id: 'boss_soul_totem',
+    name: '噬魂汲取图腾',
+    title: '首领召唤物 · 优先击碎以切断 Boss 回血！',
+    spriteKey: 'enemy_boss_totem',
+    role: 'totem_ward',
+    hp: 420,
+    speed: 0,
+    damage: 0,
+    radius: 22,
+    xpValue: 10,
+    goldValue: 6,
+    color: 0x58ffb2,
+    scale: 0.92
+  },
 
-  // === 地图 1：幽暗森林 (Tuned up so Wave 1-10 feels engaging & tense!) ===
+  // === 地图 1：幽暗森林 (Whispering Woods) ===
   slime: {
     id: 'slime',
     name: '腐化史莱姆',
@@ -31,7 +46,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     xpValue: 4,
     goldValue: 2,
     color: 0x62e362,
-    scale: 0.88
+    scale: 0.88,
+    biomeId: 'whispering_woods'
   },
   goblin: {
     id: 'goblin',
@@ -45,7 +61,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     xpValue: 5,
     goldValue: 3,
     color: 0x9bd649,
-    scale: 0.9
+    scale: 0.9,
+    biomeId: 'whispering_woods'
   },
   shadow_archer: {
     id: 'shadow_archer',
@@ -60,7 +77,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     goldValue: 3,
     color: 0xa266ff,
     scale: 0.9,
-    projectileColor: 0xc873ff
+    projectileColor: 0xc873ff,
+    biomeId: 'whispering_woods'
   },
   treant_brute: {
     id: 'treant_brute',
@@ -74,7 +92,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     xpValue: 11,
     goldValue: 5,
     color: 0x8a613b,
-    scale: 1.02
+    scale: 1.02,
+    biomeId: 'whispering_woods'
   },
   elite_treant: {
     id: 'elite_treant',
@@ -90,15 +109,34 @@ export const ENEMIES: Record<string, EnemyDef> = {
     goldValue: 34,
     color: 0x4df585,
     scale: 1.06,
-    projectileColor: 0x7aff70
+    projectileColor: 0x7aff70,
+    biomeId: 'whispering_woods'
+  },
+  miniboss_forest_fox: {
+    id: 'miniboss_forest_fox',
+    name: '九尾翠影妖狐',
+    title: '第5波小首领 · 幻象分身与暗影瞬袭',
+    spriteKey: 'miniboss_forest_fox',
+    role: 'miniboss',
+    hp: 1680,
+    speed: 132,
+    damage: 26,
+    radius: 34,
+    xpValue: 85,
+    goldValue: 58,
+    color: 0x4effa6,
+    scale: 1.06,
+    projectileColor: 0x6dffb8,
+    bossSkills: ['mirror_clones', 'blink_ambush'],
+    biomeId: 'whispering_woods'
   },
   boss_forest_lord: {
     id: 'boss_forest_lord',
     name: '深林灾厄鹿神',
-    title: '终极 BOSS · 腐化古神',
+    title: '终极首领 · 腐化古神（汲魂图腾·螺旋弹幕·陨星阵）',
     spriteKey: 'boss_forest',
     role: 'boss',
-    hp: 4200,
+    hp: 4300,
     speed: 114,
     damage: 30,
     radius: 42,
@@ -106,10 +144,12 @@ export const ENEMIES: Record<string, EnemyDef> = {
     goldValue: 120,
     color: 0x38ff8c,
     scale: 1.12,
-    projectileColor: 0x9bff4d
+    projectileColor: 0x9bff4d,
+    bossSkills: ['healing_totem', 'spiral_barrage', 'meteor_storm'],
+    biomeId: 'whispering_woods'
   },
 
-  // === 地图 2：熔岩地窟 ===
+  // === 地图 2：熔岩地窟 (Molten Catacombs) ===
   imp: {
     id: 'imp',
     name: '赤翼熔岩魔',
@@ -122,7 +162,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     xpValue: 5,
     goldValue: 3,
     color: 0xff5b38,
-    scale: 0.9
+    scale: 0.9,
+    biomeId: 'molten_catacombs'
   },
   bomber_fiend: {
     id: 'bomber_fiend',
@@ -136,7 +177,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     xpValue: 7,
     goldValue: 4,
     color: 0xffa030,
-    scale: 0.92
+    scale: 0.92,
+    biomeId: 'molten_catacombs'
   },
   flame_acolyte: {
     id: 'flame_acolyte',
@@ -151,7 +193,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     goldValue: 4,
     color: 0xff4242,
     scale: 0.92,
-    projectileColor: 0xff702e
+    projectileColor: 0xff702e,
+    biomeId: 'molten_catacombs'
   },
   obsidian_golem: {
     id: 'obsidian_golem',
@@ -165,7 +208,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     xpValue: 13,
     goldValue: 6,
     color: 0xd9483b,
-    scale: 1.05
+    scale: 1.05,
+    biomeId: 'molten_catacombs'
   },
   elite_warlord: {
     id: 'elite_warlord',
@@ -181,12 +225,31 @@ export const ENEMIES: Record<string, EnemyDef> = {
     goldValue: 40,
     color: 0xff5a26,
     scale: 1.06,
-    projectileColor: 0xff8a2b
+    projectileColor: 0xff8a2b,
+    biomeId: 'molten_catacombs'
+  },
+  miniboss_magma_twins: {
+    id: 'miniboss_magma_twins',
+    name: '双首熔核巨魔',
+    title: '第5波小首领 · 天灾陨火与引力熔涡',
+    spriteKey: 'miniboss_magma_twins',
+    role: 'miniboss',
+    hp: 2150,
+    speed: 114,
+    damage: 30,
+    radius: 36,
+    xpValue: 96,
+    goldValue: 66,
+    color: 0xff6a2b,
+    scale: 1.08,
+    projectileColor: 0xff8e3c,
+    bossSkills: ['meteor_storm', 'gravity_vortex'],
+    biomeId: 'molten_catacombs'
   },
   boss_balrog: {
     id: 'boss_balrog',
     name: '炎魔霸主 · 卡兹洛',
-    title: '终极 BOSS · 炼狱魔王',
+    title: '终极首领 · 炼狱魔王（陨火天灾·螺旋火狱·引力黑洞）',
     spriteKey: 'boss_balrog',
     role: 'boss',
     hp: 5400,
@@ -197,10 +260,130 @@ export const ENEMIES: Record<string, EnemyDef> = {
     goldValue: 140,
     color: 0xff3b1f,
     scale: 1.14,
-    projectileColor: 0xff5d22
+    projectileColor: 0xff5d22,
+    bossSkills: ['meteor_storm', 'spiral_barrage', 'gravity_vortex'],
+    biomeId: 'molten_catacombs'
   },
 
-  // === 地图 3：冰霜遗迹 ===
+  // === 地图 3：葬神沙海 (Sunken Dunes — NEW!) ===
+  sand_scarab: {
+    id: 'sand_scarab',
+    name: '黄金圣甲裂殖虫',
+    title: '亡语分裂 · 死亡分裂为两只幼甲虫',
+    spriteKey: 'enemy_sand_scarab',
+    role: 'splitter',
+    hp: 76,
+    speed: 144,
+    damage: 15,
+    radius: 18,
+    xpValue: 6,
+    goldValue: 4,
+    color: 0xffc447,
+    scale: 0.9,
+    biomeId: 'sunken_dunes'
+  },
+  dune_raider: {
+    id: 'dune_raider',
+    name: '沙暴双刀劫掠者',
+    spriteKey: 'enemy_dune_raider',
+    role: 'charger',
+    hp: 78,
+    speed: 164,
+    damage: 18,
+    radius: 18,
+    xpValue: 7,
+    goldValue: 4,
+    color: 0xe8b05c,
+    scale: 0.92,
+    biomeId: 'sunken_dunes'
+  },
+  mummy_priest: {
+    id: 'mummy_priest',
+    name: '日冕木乃伊祭司',
+    title: '战地治疗师 · 周期吟唱圣光为周围怪物回血',
+    spriteKey: 'enemy_mummy_priest',
+    role: 'healer',
+    hp: 88,
+    speed: 102,
+    damage: 16,
+    radius: 19,
+    xpValue: 9,
+    goldValue: 5,
+    color: 0x7eff9c,
+    scale: 0.94,
+    projectileColor: 0x9cff80,
+    biomeId: 'sunken_dunes'
+  },
+  anubis_guard: {
+    id: 'anubis_guard',
+    name: '阿努比斯巨斧卫',
+    spriteKey: 'enemy_anubis_guard',
+    role: 'tank',
+    hp: 265,
+    speed: 86,
+    damage: 26,
+    radius: 25,
+    xpValue: 15,
+    goldValue: 7,
+    color: 0xf5be4f,
+    scale: 1.05,
+    biomeId: 'sunken_dunes'
+  },
+  elite_anubis_champion: {
+    id: 'elite_anubis_champion',
+    name: '冥神胡狼裁决官',
+    title: '沙海精英 · 黄金死神卫',
+    spriteKey: 'enemy_anubis_guard',
+    role: 'elite',
+    hp: 1380,
+    speed: 116,
+    damage: 30,
+    radius: 33,
+    xpValue: 68,
+    goldValue: 44,
+    color: 0xffcf4d,
+    scale: 1.16,
+    projectileColor: 0xffd559,
+    biomeId: 'sunken_dunes'
+  },
+  miniboss_pharaoh: {
+    id: 'miniboss_pharaoh',
+    name: '幻沙法老 · 阿蒙拉',
+    title: '第5波小首领 · 黄金幻象分身与噬魂图腾',
+    spriteKey: 'miniboss_pharaoh',
+    role: 'miniboss',
+    hp: 2280,
+    speed: 118,
+    damage: 29,
+    radius: 35,
+    xpValue: 105,
+    goldValue: 72,
+    color: 0xffd24d,
+    scale: 1.08,
+    projectileColor: 0xffe066,
+    bossSkills: ['mirror_clones', 'healing_totem'],
+    biomeId: 'sunken_dunes'
+  },
+  boss_sun_emperor: {
+    id: 'boss_sun_emperor',
+    name: '噬日沙皇 · 赛特',
+    title: '终极首领 · 太阳神君（多重分身·汲魂图腾·日冕陨星）',
+    spriteKey: 'boss_sun_emperor',
+    role: 'boss',
+    hp: 6200,
+    speed: 122,
+    damage: 37,
+    radius: 44,
+    xpValue: 220,
+    goldValue: 165,
+    color: 0xffbe3b,
+    scale: 1.15,
+    projectileColor: 0xffd84d,
+    bossSkills: ['mirror_clones', 'healing_totem', 'meteor_storm', 'spiral_barrage'],
+    biomeId: 'sunken_dunes'
+  },
+
+  // === 地图 4：冰霜遗迹 (Frozen Ruins) ===
   frost_skeleton: {
     id: 'frost_skeleton',
     name: '凛冬骸骨剑士',
@@ -213,7 +396,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     xpValue: 6,
     goldValue: 3,
     color: 0x9ce7ff,
-    scale: 0.9
+    scale: 0.9,
+    biomeId: 'frozen_ruins'
   },
   ice_wraith: {
     id: 'ice_wraith',
@@ -227,7 +411,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     xpValue: 8,
     goldValue: 4,
     color: 0x57c7ff,
-    scale: 0.92
+    scale: 0.92,
+    biomeId: 'frozen_ruins'
   },
   frost_lancer: {
     id: 'frost_lancer',
@@ -242,7 +427,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     goldValue: 5,
     color: 0x62a8ff,
     scale: 0.94,
-    projectileColor: 0x73ebff
+    projectileColor: 0x73ebff,
+    biomeId: 'frozen_ruins'
   },
   frost_giant: {
     id: 'frost_giant',
@@ -256,7 +442,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     xpValue: 16,
     goldValue: 7,
     color: 0x4c95db,
-    scale: 1.06
+    scale: 1.06,
+    biomeId: 'frozen_ruins'
   },
   elite_death_knight: {
     id: 'elite_death_knight',
@@ -272,12 +459,31 @@ export const ENEMIES: Record<string, EnemyDef> = {
     goldValue: 48,
     color: 0x45d3ff,
     scale: 1.06,
-    projectileColor: 0x80f2ff
+    projectileColor: 0x80f2ff,
+    biomeId: 'frozen_ruins'
+  },
+  miniboss_frost_siren: {
+    id: 'miniboss_frost_siren',
+    name: '镜霜冰晶女妖',
+    title: '第5波小首领 · 冰镜分身与螺旋霜星',
+    spriteKey: 'miniboss_frost_siren',
+    role: 'miniboss',
+    hp: 2450,
+    speed: 124,
+    damage: 31,
+    radius: 35,
+    xpValue: 112,
+    goldValue: 76,
+    color: 0x6ee8ff,
+    scale: 1.08,
+    projectileColor: 0x94f2ff,
+    bossSkills: ['mirror_clones', 'spiral_barrage'],
+    biomeId: 'frozen_ruins'
   },
   boss_lich_king: {
     id: 'boss_lich_king',
     name: '永冻巫妖王',
-    title: '终极 BOSS · 寒渊主宰',
+    title: '终极首领 · 寒渊主宰（冰镜分身·汲魂图腾·螺旋霜狱）',
     spriteKey: 'boss_lich',
     role: 'boss',
     hp: 6800,
@@ -288,10 +494,131 @@ export const ENEMIES: Record<string, EnemyDef> = {
     goldValue: 170,
     color: 0x59e9ff,
     scale: 1.14,
-    projectileColor: 0x7ef7ff
+    projectileColor: 0x7ef7ff,
+    bossSkills: ['mirror_clones', 'healing_totem', 'spiral_barrage'],
+    biomeId: 'frozen_ruins'
   },
 
-  // === 地图 4：虚空圣堂 (Void Sanctum - Endgame Challenge) ===
+  // === 地图 5：血月圣殿 (Blood Cathedral — NEW!) ===
+  blood_bat: {
+    id: 'blood_bat',
+    name: '猩红瞬影夜魔',
+    title: '暗影闪烁 · 周期瞬移突袭侧翼',
+    spriteKey: 'enemy_blood_bat',
+    role: 'blinker',
+    hp: 84,
+    speed: 162,
+    damage: 19,
+    radius: 18,
+    xpValue: 8,
+    goldValue: 5,
+    color: 0xff3b64,
+    scale: 0.92,
+    biomeId: 'blood_cathedral'
+  },
+  blood_cultist: {
+    id: 'blood_cultist',
+    name: '血咒秘仪狂徒',
+    spriteKey: 'enemy_blood_cultist',
+    role: 'shooter',
+    hp: 94,
+    speed: 112,
+    damage: 21,
+    radius: 19,
+    xpValue: 8,
+    goldValue: 5,
+    color: 0xff2e58,
+    scale: 0.94,
+    projectileColor: 0xff4d73,
+    biomeId: 'blood_cathedral'
+  },
+  crimson_cleric: {
+    id: 'crimson_cleric',
+    name: '绯红圣堂主教',
+    title: '战地治疗师 · 挥洒血雾治疗周围恶魔',
+    spriteKey: 'enemy_crimson_cleric',
+    role: 'healer',
+    hp: 105,
+    speed: 104,
+    damage: 18,
+    radius: 19,
+    xpValue: 10,
+    goldValue: 6,
+    color: 0xff5277,
+    scale: 0.94,
+    projectileColor: 0xff6b8b,
+    biomeId: 'blood_cathedral'
+  },
+  gargoyle_knight: {
+    id: 'gargoyle_knight',
+    name: '哥特石像鬼重卫',
+    spriteKey: 'enemy_gargoyle_knight',
+    role: 'tank',
+    hp: 315,
+    speed: 86,
+    damage: 29,
+    radius: 26,
+    xpValue: 17,
+    goldValue: 8,
+    color: 0xc95b72,
+    scale: 1.06,
+    biomeId: 'blood_cathedral'
+  },
+  elite_gargoyle_lord: {
+    id: 'elite_gargoyle_lord',
+    name: '圣殿石像鬼统领',
+    title: '血殿精英 · 铁翼守门人',
+    spriteKey: 'enemy_gargoyle_knight',
+    role: 'elite',
+    hp: 1680,
+    speed: 122,
+    damage: 34,
+    radius: 33,
+    xpValue: 78,
+    goldValue: 52,
+    color: 0xff476e,
+    scale: 1.18,
+    projectileColor: 0xff6685,
+    biomeId: 'blood_cathedral'
+  },
+  miniboss_vampire_duke: {
+    id: 'miniboss_vampire_duke',
+    name: '鲜血公爵 · 德古拉',
+    title: '第5波小首领 · 血影分身与瞬移刺剑',
+    spriteKey: 'miniboss_vampire_duke',
+    role: 'miniboss',
+    hp: 2680,
+    speed: 134,
+    damage: 33,
+    radius: 35,
+    xpValue: 120,
+    goldValue: 82,
+    color: 0xff335c,
+    scale: 1.08,
+    projectileColor: 0xff5c7c,
+    bossSkills: ['mirror_clones', 'blink_ambush'],
+    biomeId: 'blood_cathedral'
+  },
+  boss_crimson_queen: {
+    id: 'boss_crimson_queen',
+    name: '绯红血月女皇 · 卡蜜拉',
+    title: '终极首领 · 永夜真祖（血影分身·瞬移背刺·汲血图腾·血月螺旋）',
+    spriteKey: 'boss_crimson_queen',
+    role: 'boss',
+    hp: 7500,
+    speed: 128,
+    damage: 40,
+    radius: 45,
+    xpValue: 270,
+    goldValue: 195,
+    color: 0xff2a5a,
+    scale: 1.15,
+    projectileColor: 0xff5e84,
+    bossSkills: ['mirror_clones', 'blink_ambush', 'healing_totem', 'spiral_barrage'],
+    biomeId: 'blood_cathedral'
+  },
+
+  // === 地图 6：虚空圣堂 (Void Sanctum - Endgame Challenge) ===
   void_stalker: {
     id: 'void_stalker',
     name: '虚空影刃客',
@@ -304,7 +631,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     xpValue: 9,
     goldValue: 5,
     color: 0xc77dff,
-    scale: 0.92
+    scale: 0.92,
+    biomeId: 'void_sanctum'
   },
   void_eye: {
     id: 'void_eye',
@@ -319,7 +647,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     goldValue: 5,
     color: 0xe066ff,
     scale: 0.94,
-    projectileColor: 0xf08cff
+    projectileColor: 0xf08cff,
+    biomeId: 'void_sanctum'
   },
   astral_inquisitor: {
     id: 'astral_inquisitor',
@@ -333,7 +662,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     xpValue: 10,
     goldValue: 6,
     color: 0xff66c4,
-    scale: 0.94
+    scale: 0.94,
+    biomeId: 'void_sanctum'
   },
   void_colossus: {
     id: 'void_colossus',
@@ -347,7 +677,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     xpValue: 18,
     goldValue: 8,
     color: 0x9d4edd,
-    scale: 1.08
+    scale: 1.08,
+    biomeId: 'void_sanctum'
   },
   elite_void_archon: {
     id: 'elite_void_archon',
@@ -363,12 +694,31 @@ export const ENEMIES: Record<string, EnemyDef> = {
     goldValue: 56,
     color: 0xd980ff,
     scale: 1.08,
-    projectileColor: 0xe599ff
+    projectileColor: 0xe599ff,
+    biomeId: 'void_sanctum'
+  },
+  miniboss_void_phantom: {
+    id: 'miniboss_void_phantom',
+    name: '维度虚空魅影',
+    title: '第5波小首领 · 虚空分身、瞬移斩与坍缩黑洞',
+    spriteKey: 'miniboss_void_phantom',
+    role: 'miniboss',
+    hp: 2950,
+    speed: 136,
+    damage: 35,
+    radius: 35,
+    xpValue: 135,
+    goldValue: 92,
+    color: 0xc470ff,
+    scale: 1.08,
+    projectileColor: 0xd996ff,
+    bossSkills: ['mirror_clones', 'blink_ambush', 'gravity_vortex'],
+    biomeId: 'void_sanctum'
   },
   boss_void_emperor: {
     id: 'boss_void_emperor',
     name: '终焉虚空神皇',
-    title: '终极 BOSS · 万界吞噬者',
+    title: '终极首领 · 万界吞噬者（维度分身·引力黑洞·瞬移斩·星海弹幕）',
     spriteKey: 'boss_void',
     role: 'boss',
     hp: 8200,
@@ -379,6 +729,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     goldValue: 220,
     color: 0xe07aff,
     scale: 1.16,
-    projectileColor: 0xf3a6ff
+    projectileColor: 0xf3a6ff,
+    bossSkills: ['mirror_clones', 'gravity_vortex', 'blink_ambush', 'spiral_barrage'],
+    biomeId: 'void_sanctum'
   }
 };
