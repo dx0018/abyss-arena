@@ -228,6 +228,8 @@ export class GameUI {
   private activeForgeWeaponUid: string | null = null;
   private selectedLockEnchantId: EnchantId | null = null;
   private talentsToastMsg = '';
+  private shopSidebarTab: 'stats' | 'relics' = 'stats';
+  private showAllStats = false;
   private keyboardHiddenJoystick = false;
   private joyCleanupFn: (() => void) | null = null;
 
@@ -275,58 +277,77 @@ export class GameUI {
     const completedCount = metaSave.completedQuests.length;
     const totalStaticQuests = MILESTONE_QUESTS.length + ACHIEVEMENT_QUESTS.length;
     const clearedMapsCount = metaSave.clearedMaps.length;
-    const floorBg = `${(import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL || './'}sprites/ground_void_sanctum.jpg`;
+    const baseUrl = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL || './';
+    const floorBg = `${baseUrl}sprites/ground_void_sanctum.jpg`;
 
     this.root.innerHTML = `
-      <div class="screen-overlay home-screen" style="background-image: linear-gradient(180deg, rgba(6,8,16,0.78), rgba(6,8,16,0.92)), url('${floorBg}');">
+      <div class="screen-overlay home-screen v7-home" style="background-image: radial-gradient(ellipse at 50% 44%, rgba(235, 168, 52, 0.16), transparent 54%), radial-gradient(ellipse at 50% 50%, rgba(10, 8, 16, 0.45), rgba(5, 4, 9, 0.96) 78%), url('${floorBg}');">
+        <div class="home-embers" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+
         <div class="home-topbar">
-          <div class="home-ver-pill">✦ HD 2.5D · PC & MOBILE EDITION</div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <button class="btn btn-sm" id="btn-home-mute" title="${t('开关声音', 'Toggle Audio')}">${settings.muted ? '🔇' : '🔊'}</button>
-            <button class="btn btn-sm" id="btn-home-lang">🌐 ${isEn() ? '中文' : 'English'}</button>
+          <div class="v7-brand-mark">ABYSS ARENA</div>
+          <div class="v7-top-controls">
+            <button class="v7-icon-btn" id="btn-home-mute" title="${t('开关声音', 'Toggle Audio')}">${settings.muted ? '🔇' : '🔊'}</button>
+            <button class="v7-icon-btn v7-lang-btn" id="btn-home-lang">${isEn() ? '中文' : 'EN'}</button>
           </div>
         </div>
 
-        <div class="home-stage">
+        <div class="home-stage v7-home-stage">
           <div class="home-showcase left">
-            <img class="home-hero-art main" src="${getSpriteDataUrl('hero_paladin')}" alt="Paladin" />
+            <div class="home-floor-glow gold"></div>
             <img class="home-hero-art sub" src="${getSpriteDataUrl('hero_seraph')}" alt="Seraph" />
+            <img class="home-hero-art main" src="${getSpriteDataUrl('hero_paladin')}" alt="Paladin" />
           </div>
 
-          <div class="home-center-card">
-            <div class="home-kicker">DARK FANTASY ACTION ROGUELIKE</div>
-            <h1 class="home-title">${t('深渊裂隙', 'ABYSS ARENA')}</h1>
-            <div class="home-subtitle">${t('ABYSS ARENA · 暗黑 2.5D 肉鸽动作冒险', 'DARK FANTASY 2.5D ROGUELIKE SURVIVOR')}</div>
-
-            <div class="home-stats-ribbon">
-              <div class="home-stat-chip">💎 <strong>${metaSave.soulShards}</strong> <span>${t('魂晶', 'Shards')}</span></div>
-              <div class="home-stat-chip">🏆 <strong>${clearedMapsCount}/4</strong> <span>${t('已征服', 'Cleared')}</span></div>
-              <div class="home-stat-chip">📜 <strong>${completedCount}/${totalStaticQuests}</strong> <span>${t('任务', 'Quests')}</span></div>
-              <div class="home-stat-chip">💀 <strong>${metaSave.totalKills.toLocaleString()}</strong> <span>${t('总击杀', 'Kills')}</span></div>
+          <div class="v7-home-center">
+            <div class="v7-ornament-row">
+              <span class="v7-ornament-line"></span>
+              <span class="v7-kicker">DARK FANTASY ROGUELIKE</span>
+              <span class="v7-ornament-line"></span>
             </div>
 
-            <div class="home-btn-stack">
-              <button class="btn btn-primary home-play-btn" id="btn-home-play">⚔️ ${t('开始冒险 · 踏入深渊', 'PLAY · ENTER THE ABYSS')}</button>
+            <h1 class="v7-title">${t('深渊裂隙', 'ABYSS ARENA')}</h1>
+            <div class="v7-subtitle">${t('暗黑 2.5D 肉鸽动作冒险', '2.5D Action Roguelike Survivor')}</div>
 
-              <div class="home-btn-grid">
-                <button class="btn btn-gold home-sub-btn" id="btn-home-quests">📜 ${t('任务悬赏', 'Quests')}</button>
-                <button class="btn btn-soul home-sub-btn" id="btn-home-talents">✨ ${t('魂晶天赋', 'Talents')}</button>
-                <button class="btn home-sub-btn" id="btn-home-codex">🗡️ ${t('30 神兵图鉴', '30 Weapons')}</button>
-                <button class="btn home-sub-btn" id="btn-home-settings">⚙️ ${t('游戏设置', 'Settings')}</button>
-              </div>
+            <div class="v7-home-meta">
+              <span>💎 <strong>${metaSave.soulShards}</strong> ${t('魂晶', 'Shards')}</span>
+              <span class="v7-dot">·</span>
+              <span>🏆 <strong>${clearedMapsCount}/4</strong> ${t('征服', 'Cleared')}</span>
+              <span class="v7-dot">·</span>
+              <span>📜 <strong>${completedCount}/${totalStaticQuests}</strong> ${t('任务', 'Quests')}</span>
             </div>
 
-            <div class="home-feature-tags">
-              <span>🛡️ ${t('8 位英雄职业', '8 Heroes')}</span>
-              <span>⚔️ ${t('30 神兵分级附魔', '30 Enchantable Weapons')}</span>
-              <span>🗺️ ${t('4 大 2800×2000 战场', '4 Grand Arenas')}</span>
-              <span>🕹️ ${t('键鼠 / 触屏双端支持', 'PC & Mobile Ready')}</span>
+            <button class="btn btn-primary v7-play-cta" id="btn-home-play">
+              <span>⚔️</span>
+              <span>${t('开始冒险', 'PLAY NOW')}</span>
+            </button>
+
+            <div class="v7-home-nav">
+              <button class="v7-nav-item" id="btn-home-talents">
+                <span class="v7-nav-ico">✨</span>
+                <span>${t('天赋', 'Talents')}</span>
+              </button>
+              <button class="v7-nav-item" id="btn-home-quests">
+                <span class="v7-nav-ico">📜</span>
+                <span>${t('任务', 'Quests')}</span>
+              </button>
+              <button class="v7-nav-item" id="btn-home-codex">
+                <span class="v7-nav-ico">🗡️</span>
+                <span>${t('图鉴', 'Codex')}</span>
+              </button>
+              <button class="v7-nav-item" id="btn-home-settings">
+                <span class="v7-nav-ico">⚙️</span>
+                <span>${t('设置', 'Settings')}</span>
+              </button>
             </div>
           </div>
 
           <div class="home-showcase right">
-            <img class="home-hero-art main boss" src="${getSpriteDataUrl('boss_balrog')}" alt="Balrog" />
+            <div class="home-floor-glow crimson"></div>
             <img class="home-hero-art sub" src="${getSpriteDataUrl('hero_assassin')}" alt="Assassin" />
+            <img class="home-hero-art main boss" src="${getSpriteDataUrl('boss_balrog')}" alt="Balrog" />
           </div>
         </div>
       </div>
@@ -576,27 +597,26 @@ export class GameUI {
     const selHeroRaw = getHeroById(this.selectedHeroId);
     const selHero = locHero(selHeroRaw);
     const selHeroWpn = locWeapon(getWeaponById(selHero.startWeaponId));
+    const selDiff = locDifficulty(getDifficultyById(this.selectedDifficultyId));
+    const baseUrl = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL || './';
+    const mapBgFile: Record<string, string> = {
+      dark_forest: 'ground_dark_forest.jpg',
+      lava_forge: 'ground_lava_forge.jpg',
+      frost_abyss: 'ground_frost_abyss.jpg',
+      void_sanctum: 'ground_void_sanctum.jpg'
+    };
 
-    const heroCards = HEROES.map((rawH) => {
+    const heroTiles = HEROES.map((rawH) => {
       const h = locHero(rawH);
-      const startWpn = locWeapon(getWeaponById(h.startWeaponId));
       const isSel = h.id === this.selectedHeroId;
+      const shortName = h.name.split('·')[0].split(' - ')[0].trim();
       return `
-        <div class="select-card hero-compact-card ${isSel ? 'selected' : ''}" data-hero-id="${h.id}">
-          <div class="hero-head">
-            <div class="avatar-box compact" style="border-color: ${h.accentColor}">
-              <img class="art-img" src="${getSpriteDataUrl(h.spriteKey)}" alt="${h.name}" />
-            </div>
-            <div style="min-width:0;flex:1;">
-              <div class="card-title" style="color: ${h.accentColor};font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${h.name}</div>
-              <div class="card-sub">${h.title}</div>
-              <div class="weapon-mini-tag" style="margin-top:4px;padding:2px 6px;font-size:10.5px;">
-                <img class="art-img" src="${getSpriteDataUrl(startWpn.spriteKey)}" alt="${startWpn.name}" style="width:17px;height:17px;" />
-                <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${startWpn.name}</span>
-              </div>
-            </div>
+        <button class="v7-hero-tile ${isSel ? 'selected' : ''}" data-hero-id="${h.id}" style="--accent:${h.accentColor}" title="${h.name}">
+          <div class="v7-hero-tile-art">
+            <img class="art-img" src="${getSpriteDataUrl(h.spriteKey)}" alt="${h.name}" />
           </div>
-        </div>
+          <span class="v7-hero-tile-name">${shortName}</span>
+        </button>
       `;
     }).join('');
 
@@ -606,138 +626,146 @@ export class GameUI {
       const cleared = metaSave.clearedMaps.includes(m.id);
       const cleared20 = metaSave.clearedMaps20.includes(m.id);
       const best = metaSave.bestWaveByMap[m.id] ?? 0;
+      const bgImg = `${baseUrl}sprites/${mapBgFile[m.id] ?? 'ground_void_sanctum.jpg'}`;
+      const statusBadge = cleared20
+        ? `<span class="v7-map-badge gold">👑 20W</span>`
+        : cleared
+        ? `<span class="v7-map-badge green">🏆 10W</span>`
+        : best > 0
+        ? `<span class="v7-map-badge">W${best}</span>`
+        : '';
+
       return `
-        <div class="select-card map-compact-card ${isSel ? 'selected' : ''}" data-map-id="${m.id}">
-          <div class="map-swatch" style="background: linear-gradient(90deg, ${m.palette.accentHex}, transparent)"></div>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-            <div class="card-title" style="color:${m.palette.accentHex};font-size:13.5px;">${m.name}</div>
-            <div style="display:flex;align-items:center;gap:4px;">
-              ${cleared20 ? `<span class="cleared-pill" style="color:#ffd54a;border-color:#ffd54a;">👑 20W</span>` : cleared ? `<span class="cleared-pill">🏆 10W</span>` : best > 0 ? `<span class="card-sub">W${best}</span>` : ''}
-            </div>
+        <button class="v7-map-card ${isSel ? 'selected' : ''}" data-map-id="${m.id}" style="--map-accent:${m.palette.accentHex};background-image:linear-gradient(135deg, rgba(10,8,16,0.72), rgba(10,8,16,0.92)), url('${bgImg}');">
+          <div class="v7-map-card-top">
+            <span class="v7-map-name">${m.name}</span>
+            ${statusBadge}
           </div>
-          <div class="card-desc" style="font-size:10.8px;">${m.description}</div>
-          <div class="hazard-box" style="font-size:10.2px;padding:4px 7px;">
-            <strong>${m.hazardName}</strong>
-          </div>
-        </div>
+          <div class="v7-map-hazard">${m.hazardName}</div>
+        </button>
       `;
     }).join('');
 
-    const diffCards = DIFFICULTIES.map((rawD) => {
+    const diffPills = DIFFICULTIES.map((rawD) => {
       const d = locDifficulty(rawD);
       const isSel = d.id === this.selectedDifficultyId;
       return `
-        <div class="diff-card ${isSel ? 'selected' : ''}" data-diff-id="${d.id}" style="border-color:${isSel ? d.color : 'var(--border)'}">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-            <span style="font-weight:900;font-size:13px;color:${d.color}">${isSel ? '✦ ' : ''}${d.name}</span>
-            <span class="cleared-pill" style="color:${d.color};border-color:${d.color};background:rgba(255,255,255,0.05)">${d.badge}</span>
-          </div>
-          <div class="card-desc" style="font-size:10.5px;">${d.desc}</div>
-        </div>
+        <button class="v7-seg-btn ${isSel ? 'active' : ''}" data-diff-id="${d.id}" style="--seg-color:${d.color}">
+          ${d.name}
+        </button>
       `;
     }).join('');
 
     const completedCount = metaSave.completedQuests.length;
     const totalStaticQuests = MILESTONE_QUESTS.length + ACHIEVEMENT_QUESTS.length;
+    const modeDesc =
+      this.selectedRunMode === 'expedition_20'
+        ? t('20 波远征（W10 + W20 双 Boss）', '20-Wave Expedition (Dual Boss)')
+        : t('10 波快节奏爽局（W10 终极 Boss）', 'Fast 10-Wave Run (Wave 10 Boss)');
 
     this.root.innerHTML = `
-      <div class="screen-overlay">
-        <div class="menu-shell">
-          <div class="menu-topbar">
-            <div class="title-left">
-              <div class="title-kicker">DARK FANTASY 2.5D ACTION ROGUELIKE · V5 OVERHAUL</div>
-              <h1 class="title-main">${t('深渊裂隙 · ABYSS ARENA', 'ABYSS ARENA V5')}</h1>
-              <div class="title-sub">${t(
-                '2.5D 精绘立绘与 2800×2000 大战场 · 8 英雄 30 神兵 8 羁绊 · 阶段品质概率 · 波次未拾取损失结算 · 任务悬赏魂晶',
-                '2.5D Sculpted Art & 2800×2000 Arenas · 8 Heroes, 30 Weapons · Wave-Gated Odds · Wave-End Loot Loss · Quest Shards'
-              )}</div>
+      <div class="screen-overlay v7-lobby-screen">
+        <div class="v7-lobby-shell">
+          <div class="v7-lobby-topbar">
+            <div class="v7-lobby-left">
+              <button class="v7-ghost-btn" id="btn-back-home">← ${t('首页', 'Home')}</button>
+              <span class="v7-lobby-heading">${t('备战出征', 'PREPARE FOR BATTLE')}</span>
             </div>
-            <div class="meta-wallet-bar">
-              <button class="btn btn-sm" id="btn-back-home">🏠 ${t('首页', 'Home')}</button>
-              <button class="btn btn-sm" id="btn-open-settings" title="${t('游戏设置', 'Settings')}">⚙️</button>
-              <button class="btn btn-sm" id="btn-toggle-lang" title="Switch Language / 切换语言">🌐 ${isEn() ? '中文' : 'EN'}</button>
-              <button class="btn btn-sm btn-gold" id="btn-open-quests">📜 ${t('任务悬赏', 'Quests')} <span class="badge-mini">${completedCount}/${totalStaticQuests}</span></button>
-              <button class="btn btn-sm" id="btn-open-codex">🗡️ ${t('30 武器', '30 Weapons')}</button>
-              <div class="soul-pill" title="${t('通过波次里程碑、成就与悬赏任务赚取深渊魂晶', 'Earn Soul Shards via Wave Milestones, Achievements & Bounties')}">
-                💎 <span>${metaSave.soulShards}</span>
-              </div>
-              <button class="btn btn-sm btn-soul" id="btn-open-talents">✨ ${t('魂晶天赋', 'Talents')}</button>
+            <div class="v7-lobby-actions">
+              <div class="soul-pill v7-soul-compact">💎 <span>${metaSave.soulShards}</span></div>
+              <button class="v7-ghost-btn" id="btn-open-talents">✨ ${t('天赋', 'Talents')}</button>
+              <button class="v7-ghost-btn" id="btn-open-quests">📜 ${t('任务', 'Quests')} <small>${completedCount}/${totalStaticQuests}</small></button>
+              <button class="v7-ghost-btn" id="btn-open-codex">🗡️ ${t('图鉴', 'Codex')}</button>
+              <button class="v7-icon-btn" id="btn-open-settings" title="${t('设置', 'Settings')}">⚙️</button>
+              <button class="v7-icon-btn v7-lang-btn" id="btn-toggle-lang">${isEn() ? '中文' : 'EN'}</button>
             </div>
           </div>
 
-          <div>
-            <div class="section-label">${t('① 选择英雄 (8 大职业)', '① Choose Your Hero (8 Classes)')} <span class="badge">${t('全角色 2.5D 重绘 · 含召唤/狂怒/炮台/护盾机制', 'Sculpted 2.5D Art · Summon / Rage / Turret / Shield Kits')}</span></div>
-            <div class="hero-grid">${heroCards}</div>
+          <div class="v7-lobby-grid">
+            <div class="v7-lobby-col">
+              <div class="v7-pane-label">${t('选择英雄', 'SELECT HERO')}</div>
 
-            <div class="hero-dossier" style="border-color:${selHero.accentColor}">
-              <div class="dossier-head">
-                <div class="avatar-box" style="border-color:${selHero.accentColor}">
-                  <img class="art-img" src="${getSpriteDataUrl(selHero.spriteKey)}" alt="${selHero.name}" />
-                </div>
-                <div style="flex:1;min-width:0;">
-                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                    <span class="card-title" style="color:${selHero.accentColor};font-size:15.5px;">${selHero.name}</span>
-                    <span class="card-sub">${selHero.title}</span>
-                    <span class="weapon-mini-tag"><img class="art-img" src="${getSpriteDataUrl(selHeroWpn.spriteKey)}" style="width:18px;height:18px;" />${t('初始：', 'Start: ')}<strong>${selHeroWpn.name}</strong></span>
+              <div class="v7-hero-spotlight" style="--accent:${selHero.accentColor}">
+                <div class="v7-spotlight-top">
+                  <div class="v7-spotlight-avatar">
+                    <img class="art-img" src="${getSpriteDataUrl(selHero.spriteKey)}" alt="${selHero.name}" />
                   </div>
-                  <div class="card-desc" style="margin-top:3px;">${selHero.description}</div>
+                  <div class="v7-spotlight-info">
+                    <div class="v7-spotlight-name-row">
+                      <h2 class="v7-spotlight-name">${selHero.name}</h2>
+                      <span class="v7-spotlight-role">${selHero.title}</span>
+                    </div>
+                    <p class="v7-spotlight-desc">${selHero.description}</p>
+                    <div class="v7-start-wpn">
+                      <img class="art-img" src="${getSpriteDataUrl(selHeroWpn.spriteKey)}" alt="${selHeroWpn.name}" />
+                      <span>${t('初始武器', 'Weapon')}: <strong>${selHeroWpn.name}</strong></span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="v7-skill-strip">
+                  <div class="v7-skill-chip" title="${selHero.passiveDesc}">
+                    <span class="v7-skill-key">${t('被动', 'PAS')}</span>
+                    <div class="v7-skill-copy">
+                      <strong>${selHero.passiveName}</strong>
+                      <span>${selHero.passiveDesc}</span>
+                    </div>
+                  </div>
+                  <div class="v7-skill-chip" title="${selHero.skillDesc}">
+                    <span class="v7-skill-key gold">Space</span>
+                    <div class="v7-skill-copy">
+                      <strong>${selHero.skillName} <small>${selHero.skillManaCost}MP</small></strong>
+                      <span>${selHero.skillDesc}</span>
+                    </div>
+                  </div>
+                  <div class="v7-skill-chip" title="${selHero.ultDesc}">
+                    <span class="v7-skill-key soul">Q</span>
+                    <div class="v7-skill-copy">
+                      <strong>${selHero.ultName} <small>${selHero.ultManaCost}MP</small></strong>
+                      <span>${selHero.ultDesc}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div class="dossier-skills">
-                <div class="skill-pill">
-                  <div class="skill-pill-head"><strong>${t('被动', 'Passive')} · ${selHero.passiveName}</strong></div>
-                  ${selHero.passiveDesc}
+
+              <div class="v7-hero-roster">${heroTiles}</div>
+            </div>
+
+            <div class="v7-lobby-col v7-battle-col">
+              <div>
+                <div class="v7-pane-label">${t('选择战场', 'SELECT ARENA')}</div>
+                <div class="v7-map-grid">${mapCards}</div>
+              </div>
+
+              <div class="v7-setup-box">
+                <div class="v7-setup-row">
+                  <span class="v7-setup-lbl">${t('难度', 'Difficulty')}</span>
+                  <div class="v7-seg-bar">${diffPills}</div>
                 </div>
-                <div class="skill-pill">
-                  <div class="skill-pill-head"><strong>[Space] ${selHero.skillName}</strong><span class="mp-tag">💧${selHero.skillManaCost} MP</span></div>
-                  ${selHero.skillDesc}
+                <div class="v7-setup-row">
+                  <span class="v7-setup-lbl">${t('赛制', 'Mode')}</span>
+                  <div class="v7-seg-bar">
+                    <button class="v7-seg-btn ${this.selectedRunMode === 'standard_10' ? 'active' : ''}" data-run-mode="standard_10" style="--seg-color:#5ce8ff">${t('标准 10 波', '10 Waves')}</button>
+                    <button class="v7-seg-btn ${this.selectedRunMode === 'expedition_20' ? 'active' : ''}" data-run-mode="expedition_20" style="--seg-color:#f6c963">${t('远征 20 波', '20 Waves')}</button>
+                  </div>
                 </div>
-                <div class="skill-pill ult">
-                  <div class="skill-pill-head"><strong>[Q/${t('右键', 'RMB')}] ${selHero.ultName}</strong><span class="mp-tag">💧${selHero.ultManaCost} MP</span></div>
-                  ${selHero.ultDesc}
+                <div class="v7-setup-summary">
+                  <strong style="color:${selDiff.color}">${selDiff.name}</strong> · ${modeDesc}
+                </div>
+              </div>
+
+              <div class="v7-launch-wrap">
+                <button class="btn btn-primary v7-launch-btn" id="btn-start-run">
+                  ⚔️ ${t('踏入深渊 · 开始战斗', 'ENTER THE ABYSS')}
+                </button>
+                <div class="v7-launch-hint desktop-only">
+                  <kbd>WASD</kbd> ${t('移动', 'Move')} · <kbd>Shift</kbd> ${t('闪避', 'Dodge')} · <kbd>Space</kbd> ${t('技能', 'Skill')} · <kbd>Q</kbd> ${t('大招', 'Ult')}
+                </div>
+                <div class="v7-launch-hint mobile-only">
+                  ${t('左手触屏滑动移动 · 右手点击释放闪避与技能', 'Left thumb to move · Right buttons for skills')}
                 </div>
               </div>
             </div>
-          </div>
-
-          <div>
-            <div class="section-label">${t('② 选择征战大战场 (2800×2000)', '② Choose Grand Arena (2800×2000)')} <span class="badge">${t('4 尊独立专属 Boss · 封印魔碑精英挑战 · 流浪炼金师奇遇', '4 Unique Bosses · Cursed Seals · Wandering Alchemist')}</span></div>
-            <div class="map-grid">${mapCards}</div>
-          </div>
-
-          <div class="mode-diff-row">
-            <div style="flex:1.6;">
-              <div class="section-label">${t('③ 选择试炼难度', '③ Difficulty')} <span class="badge">${t('高难度解锁丰厚阶段任务魂晶', 'Higher tiers unlock bigger Quest Shard payouts')}</span></div>
-              <div class="diff-grid">${diffCards}</div>
-            </div>
-            <div style="flex:1;">
-              <div class="section-label">${t('④ 赛制长度', '④ Run Length')} <span class="badge">${t('通关后可进无尽', 'Endless after win')}</span></div>
-              <div class="runmode-grid">
-                <div class="diff-card ${this.selectedRunMode === 'standard_10' ? 'selected' : ''}" data-run-mode="standard_10" style="border-color:${this.selectedRunMode === 'standard_10' ? '#5ce8ff' : 'var(--border)'}">
-                  <div style="font-weight:900;font-size:13px;color:#5ce8ff;">${this.selectedRunMode === 'standard_10' ? '✦ ' : ''}${t('标准 10 波', 'Standard 10W')}</div>
-                  <div class="card-desc" style="font-size:10.5px;">${t('快节奏 8 分钟爽局，第 10 波直面终极 Boss！', 'Fast 8-min run facing Final Boss on Wave 10.')}</div>
-                </div>
-                <div class="diff-card ${this.selectedRunMode === 'expedition_20' ? 'selected' : ''}" data-run-mode="expedition_20" style="border-color:${this.selectedRunMode === 'expedition_20' ? '#ffca47' : 'var(--border)'}">
-                  <div style="font-weight:900;font-size:13px;color:#ffca47;">${this.selectedRunMode === 'expedition_20' ? '✦ ' : ''}${t('远征 20 波', 'Expedition 20W')}</div>
-                  <div class="card-desc" style="font-size:10.5px;">${t('W10 中途 Boss + W20 终极 Boss，冲击 15/20 波巨额魂晶任务！', 'W10 Mid-Boss + W20 Final Boss; unlocks 15W/20W Shard quests!')}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="menu-footer">
-            <div class="controls-hint desktop-only">
-              <span><span class="kbd">WASD</span> ${t('移动', 'Move')}</span>
-              <span><span class="kbd">Shift</span> ${t('无敌闪避', 'Dodge')}</span>
-              <span><span class="kbd">Space</span> ${t('主动技', 'Skill')}</span>
-              <span><span class="kbd">Q / ${t('右键', 'RMB')}</span> ${t('大招', 'Ult')}</span>
-              <span><span class="kbd">Tab</span> ${t('瞄准切换', 'Aim')}</span>
-              <span><span class="kbd">Esc</span> ${t('暂停/查概率', 'Pause')}</span>
-            </div>
-            <div class="controls-hint mobile-only">
-              <span>🕹️ ${t('左手滑动虚拟摇杆移动 · 右手点击闪避/技能/大招 · 自动锁敌射击', 'Left thumb joystick to move · Right buttons for Dodge / Skill / Ult')}</span>
-            </div>
-            <button class="btn btn-primary" id="btn-start-run">⚔️ ${t('踏入深渊（开始战斗）', 'Enter the Abyss (Play)')}</button>
           </div>
         </div>
       </div>
@@ -1061,19 +1089,26 @@ export class GameUI {
           <div class="touch-joy-knob" id="touch-joy-knob"></div>
         </div>
       </div>
-      <div class="hud-layer">
+      <div class="hud-layer v7-hud">
         <div class="hud-top">
-          <div class="hud-bars">
-            <div class="bar-row">
-              <div class="bar-fill hp" id="hud-hp-fill" style="width:100%"></div>
-              <div class="bar-fill shield" id="hud-shield-fill" style="width:0%"></div>
-              <div class="bar-text"><span>❤️ HP</span><span id="hud-hp-text">-- / --</span></div>
+          <div class="hud-bars v7-hud-vitals">
+            <div class="v7-vitals-head">
+              <div class="v7-hud-avatar" style="border-color:${hero.accentColor}">
+                <img class="art-img" src="${getSpriteDataUrl(hero.spriteKey)}" alt="${hero.name}" />
+              </div>
+              <div class="v7-vitals-bars">
+                <div class="bar-row">
+                  <div class="bar-fill hp" id="hud-hp-fill" style="width:100%"></div>
+                  <div class="bar-fill shield" id="hud-shield-fill" style="width:0%"></div>
+                  <div class="bar-text"><span>HP</span><span id="hud-hp-text">-- / --</span></div>
+                </div>
+                <div class="bar-row mp-slim">
+                  <div class="bar-fill mp" id="hud-mp-fill" style="width:100%"></div>
+                  <div class="bar-text"><span>MP</span><span id="hud-mp-text">-- / --</span></div>
+                </div>
+              </div>
             </div>
-            <div class="bar-row">
-              <div class="bar-fill mp" id="hud-mp-fill" style="width:100%"></div>
-              <div class="bar-text"><span>💧 MP</span><span id="hud-mp-text">-- / --</span></div>
-            </div>
-            <div class="bar-row compact">
+            <div class="bar-row xp-hairline">
               <div class="bar-fill xp" id="hud-xp-fill" style="width:0%"></div>
               <div class="bar-text"><span id="hud-lvl-text">Lv.1</span><span id="hud-xp-text">0 / 24</span></div>
             </div>
@@ -1085,7 +1120,7 @@ export class GameUI {
           </div>
 
           <div class="hud-center">
-            <div class="wave-box" id="hud-wave-box">
+            <div class="wave-box v7-wave-pill" id="hud-wave-box">
               <div class="wave-label" id="hud-wave-label">第 1 / 10 波</div>
               <div class="wave-timer" id="hud-wave-timer">25s</div>
               <div id="hud-ground-loot"></div>
@@ -1096,20 +1131,13 @@ export class GameUI {
           </div>
 
           <div class="hud-right-col">
-            <div class="hud-actions">
-              <button class="btn btn-sm" id="hud-aim-btn">🎯 ${t('自动瞄准', 'Auto Aim')}</button>
-              <button class="btn btn-sm" id="hud-lang-btn" title="Switch Language / 切换语言">🌐 ${isEn() ? '中' : 'EN'}</button>
-              <button class="btn btn-sm" id="hud-mute-btn">${state.muted ? '🔇' : '🔊'}</button>
-              <button class="btn btn-sm" id="hud-pause-btn">⏸ ${t('暂停', 'Pause')}</button>
+            <div class="hud-actions v7-hud-actions">
+              <button class="v7-icon-btn" id="hud-aim-btn" title="${t('切换自动/手动瞄准 (Tab)', 'Toggle Auto/Manual Aim (Tab)')}">🎯</button>
+              <button class="v7-icon-btn" id="hud-mute-btn" title="${t('静音切换', 'Mute')}">${state.muted ? '🔇' : '🔊'}</button>
+              <button class="v7-icon-btn" id="hud-pause-btn" title="${t('暂停 / 设置 (Esc)', 'Pause / Settings (Esc)')}">⏸</button>
             </div>
-            <div class="minimap-card" title="${t('2800×2000 战术雷达：绿=自己 · 黄=金币/宝箱 · 青=祭坛/炼金师 · 紫红=魔碑 · 橙=爆桶 · 红=敌群', '2800×2000 Radar: Green=You · Yellow=Gold/Chest · Cyan=Shrine/Alchemist · Magenta=Seal · Orange=Barrel · Red=Foes')}">
-              <canvas id="hud-minimap" width="158" height="112"></canvas>
-              <div class="minimap-legend">
-                <span><i style="background:#ffe047"></i>${t('金/箱', 'Loot')}</span>
-                <span><i style="background:#63f5ff"></i>${t('奇遇', 'Event')}</span>
-                <span><i style="background:#ff8c38"></i>${t('爆桶', 'Blast')}</span>
-                <span><i style="background:#ff4d68"></i>${t('敌群', 'Foes')}</span>
-              </div>
+            <div class="minimap-card v7-minimap" title="${t('战场雷达：绿=自己 · 黄=金币/宝箱 · 青=奇遇 · 红=敌群', 'Radar: Green=You · Gold=Loot · Cyan=Event · Red=Foes')}">
+              <canvas id="hud-minimap" width="136" height="96"></canvas>
             </div>
             <div id="hud-combo-container"></div>
           </div>
@@ -1118,21 +1146,24 @@ export class GameUI {
         <div class="hud-bottom">
           <div class="hud-bottom-stack">
             ${activeSynHtml ? `<div class="hud-synergy-row">${activeSynHtml}</div>` : ''}
-            <div class="skill-dock">
+            <div class="skill-dock v7-skill-dock">
               <button class="skill-btn-box dodge ready" id="hud-dodge-box" title="${t('按 Shift 无敌闪避翻滚 (0 MP)', 'Press Shift to Dodge Roll (0 MP)')}">
                 <div class="skill-cd-overlay" id="hud-dodge-cd" style="width:100%"></div>
-                <span class="skill-main-lbl">💨 [Shift] ${t('闪避', 'Dodge')}</span>
-                <span class="skill-sub-lbl" id="hud-dodge-sub">${t('无敌翻滚 · 就绪', 'I-Frames · Ready')}</span>
+                <span class="v7-key-badge">Shift</span>
+                <span class="skill-main-lbl">💨 ${t('闪避', 'Dodge')}</span>
+                <span class="skill-sub-lbl" id="hud-dodge-sub">${t('就绪', 'Ready')}</span>
               </button>
               <button class="skill-btn-box ready" id="hud-skill-box" title="${t('按 Space / E 释放', 'Press Space / E to cast')}">
                 <div class="skill-cd-overlay" id="hud-skill-cd" style="width:100%"></div>
-                <span class="skill-main-lbl" id="hud-skill-text">⚡ [Space] ${hero.skillName}</span>
-                <span class="skill-sub-lbl" id="hud-skill-sub">💧 ${hero.skillManaCost} MP · ${t('就绪', 'Ready')}</span>
+                <span class="v7-key-badge">Space</span>
+                <span class="skill-main-lbl" id="hud-skill-text">⚡ ${hero.skillName}</span>
+                <span class="skill-sub-lbl" id="hud-skill-sub">${hero.skillManaCost} MP</span>
               </button>
               <button class="skill-btn-box ult ready" id="hud-ult-box" title="${t('按 Q 或 鼠标右键 释放', 'Press Q or Right-Click to cast')}">
                 <div class="skill-cd-overlay" id="hud-ult-cd" style="width:100%"></div>
-                <span class="skill-main-lbl" id="hud-ult-text">🌟 [Q] ${hero.ultName}</span>
-                <span class="skill-sub-lbl" id="hud-ult-sub">💧 ${hero.ultManaCost} MP · ${t('就绪', 'Ready')}</span>
+                <span class="v7-key-badge ult">Q</span>
+                <span class="skill-main-lbl" id="hud-ult-text">🌟 ${hero.ultName}</span>
+                <span class="skill-sub-lbl" id="hud-ult-sub">${hero.ultManaCost} MP</span>
               </button>
               <div class="weapon-hud-strip">${weaponSlots}</div>
             </div>
@@ -1399,7 +1430,7 @@ export class GameUI {
       if (waveEventEl.innerHTML !== nextHtml) waveEventEl.innerHTML = nextHtml;
     }
 
-    setT('#hud-aim-btn', snap.aimMode === 'auto' ? `🎯 ${t('自动瞄准', 'Auto Aim')}` : `🖱️ ${t('手动瞄准', 'Manual Aim')}`);
+    setT('#hud-aim-btn', snap.aimMode === 'auto' ? '🎯' : '🖱️');
     setT('#hud-mute-btn', muted ? '🔇' : '🔊');
 
     const dodgeBox = this.root.querySelector<HTMLElement>('#hud-dodge-box');
@@ -1409,12 +1440,12 @@ export class GameUI {
       if (snap.dodgeCooldownLeft <= 0) {
         dodgeBox.classList.add('ready');
         dodgeCd.style.width = '100%';
-        dodgeSub.textContent = t('无敌翻滚 · 就绪', 'I-Frames · Ready');
+        dodgeSub.textContent = t('就绪', 'Ready');
       } else {
         dodgeBox.classList.remove('ready');
         const pct = Math.max(0, Math.min(100, (1 - snap.dodgeCooldownLeft / Math.max(0.1, snap.dodgeCooldownMax)) * 100));
         dodgeCd.style.width = `${pct}%`;
-        dodgeSub.textContent = `${t('冷却', 'CD')} ${snap.dodgeCooldownLeft.toFixed(1)}s`;
+        dodgeSub.textContent = `${snap.dodgeCooldownLeft.toFixed(1)}s`;
       }
     }
 
@@ -1427,14 +1458,12 @@ export class GameUI {
         skillBox.classList.toggle('ready', hasMp);
         skillBox.classList.toggle('no-mp', !hasMp);
         skillCd.style.width = hasMp ? '100%' : '0%';
-        skillSub.textContent = hasMp
-          ? `💧 ${snap.skillManaCost} MP · ${t('就绪', 'Ready')}`
-          : `💧 ${t('缺蓝', 'Low MP')} (${snap.skillManaCost} MP)`;
+        skillSub.textContent = hasMp ? `${snap.skillManaCost} MP` : t('缺蓝', 'Low MP');
       } else {
         skillBox.classList.remove('ready', 'no-mp');
         const pct = Math.max(0, Math.min(100, (1 - snap.skillCooldownLeft / Math.max(0.1, snap.skillCooldownMax)) * 100));
         skillCd.style.width = `${pct}%`;
-        skillSub.textContent = `${t('冷却', 'CD')} ${snap.skillCooldownLeft.toFixed(1)}s`;
+        skillSub.textContent = `${snap.skillCooldownLeft.toFixed(1)}s`;
       }
     }
 
@@ -1447,19 +1476,17 @@ export class GameUI {
         ultBox.classList.add('ready');
         ultBox.classList.remove('no-mp');
         ultCd.style.width = '100%';
-        ultSub.textContent = `✨ ${t('释放中', 'Active')} ${snap.ultActiveLeft.toFixed(1)}s`;
+        ultSub.textContent = `${snap.ultActiveLeft.toFixed(1)}s`;
       } else if (snap.ultCooldownLeft <= 0) {
         ultBox.classList.toggle('ready', hasMp);
         ultBox.classList.toggle('no-mp', !hasMp);
         ultCd.style.width = hasMp ? '100%' : '0%';
-        ultSub.textContent = hasMp
-          ? `💧 ${snap.ultManaCost} MP · ${t('大招就绪', 'Ult Ready')}`
-          : `💧 ${t('缺蓝', 'Low MP')} (${snap.ultManaCost} MP)`;
+        ultSub.textContent = hasMp ? `${snap.ultManaCost} MP` : t('缺蓝', 'Low MP');
       } else {
         ultBox.classList.remove('ready', 'no-mp');
         const pct = Math.max(0, Math.min(100, (1 - snap.ultCooldownLeft / Math.max(0.1, snap.ultCooldownMax)) * 100));
         ultCd.style.width = `${pct}%`;
-        ultSub.textContent = `${t('冷却', 'CD')} ${snap.ultCooldownLeft.toFixed(1)}s`;
+        ultSub.textContent = `${snap.ultCooldownLeft.toFixed(1)}s`;
       }
     }
 
@@ -1939,19 +1966,20 @@ export class GameUI {
       })
       .join('');
 
-    const synergyHtml = synergies
+    const visibleSynergies = synergies.filter((s) => s.count > 0);
+    const synergyHtml = visibleSynergies
       .map((s) => {
         const synDef = locSynergy(s.def);
         const isActive = s.activeTierIndex >= 0;
-        const thresholds = synDef.bonuses.map((b) => b.threshold).join('/');
+        const nextReq = synDef.bonuses[0].threshold;
         const bonusLabel = isActive
           ? synDef.bonuses[s.activeTierIndex].label
-          : t(`差 ${synDef.bonuses[0].threshold - s.count} 件激活`, `Need ${synDef.bonuses[0].threshold - s.count} more`);
+          : `${s.count}/${nextReq}`;
         return `
           <div class="synergy-chip ${isActive ? 'active' : ''}" style="border-color:${isActive ? synDef.color : 'rgba(255,255,255,0.12)'}">
             <span>${synDef.icon}</span>
-            <span style="color:${isActive ? synDef.color : 'var(--text)'}">${synDef.name} (${s.count}/${thresholds})</span>
-            <span style="font-size:11px;opacity:0.88;">${bonusLabel}</span>
+            <span style="color:${isActive ? synDef.color : 'var(--text)'}">${synDef.name}</span>
+            <span style="font-size:11px;opacity:0.85;">${bonusLabel}</span>
           </div>
         `;
       })
@@ -1963,37 +1991,40 @@ export class GameUI {
       .map((_, i) => {
         const w = state.weapons[i];
         if (!w) {
-          return `<div class="inv-slot empty">${t('空武器槽', 'Empty')}<br/>(${i + 1}/${MAX_WEAPONS})</div>`;
+          return `<div class="inv-slot empty v7-inv-empty"><span>${i + 1}</span></div>`;
         }
         const def = locWeapon(getWeaponById(w.defId));
         const tm = TIER_META[w.tier];
         const tName = getTierName(w.tier, tm.name);
         const partner = findMergePartner(state, w.uid);
         const sellVal = getWeaponSellValue(def, w.tier);
-        const enchCost = getEnchantCost(w.tier);
         const enc = w.enchant ? locEnchantInstance(w.enchant) : null;
         const encTm = w.enchant ? TIER_META[w.enchant.tier] : null;
         const encTierName = w.enchant && encTm ? getTierName(w.enchant.tier, encTm.name) : '';
         return `
-          <div class="inv-slot" style="border-color:${tm.color};background:linear-gradient(180deg, ${tm.bg}, rgba(12,15,24,0.95));box-shadow:0 0 12px ${tm.glow}">
+          <div class="inv-slot v7-inv-slot" style="border-color:${tm.color};background:linear-gradient(180deg, ${tm.bg}, rgba(13,11,20,0.96));box-shadow:0 0 12px ${tm.glow}">
+            <div class="v7-inv-tier-pill" style="color:${tm.color}">T${w.tier}</div>
             <img class="art-img" src="${getSpriteDataUrl(def.spriteKey)}" alt="${def.name}" />
-            <div>
-              <div style="font-size:11.5px;font-weight:800;color:${tm.color}">${def.name}</div>
-              <div style="font-size:10px;color:var(--muted)">T${w.tier} ${tName} · ${t('伤', 'DMG ')}${getWeaponTierDamage(def, w.tier, w.enchant)}</div>
-              ${enc && encTm ? `<div class="enchant-pill" style="color:${encTm.color};border-color:${encTm.color}88;" title="${encTierName} ${enc.name}: ${enc.desc}">${enc.icon} ${encTierName}·${enc.name}</div>` : ''}
+            <div class="v7-inv-meta">
+              <div class="v7-inv-name" style="color:${tm.color}">${def.name}</div>
+              <div class="v7-inv-dmg">${t('伤', 'DMG ')}${getWeaponTierDamage(def, w.tier, w.enchant)}</div>
+              ${enc && encTm ? `<div class="enchant-pill" style="color:${encTm.color};border-color:${encTm.color}66;" title="${encTierName} ${enc.name}: ${enc.desc}">${enc.icon} ${enc.name}</div>` : ''}
             </div>
             <div class="inv-slot-btns">
-              ${partner ? `<button class="btn btn-sm btn-gold" data-merge-wpn="${w.uid}" style="padding:3px 6px;font-size:10.5px;">⚡ ${t(`合成 T${w.tier + 1}`, `Merge T${w.tier + 1}`)}</button>` : ''}
-              <button class="btn btn-sm btn-soul" data-open-forge="${w.uid}" style="padding:3px 6px;font-size:10.5px;" title="${t('打开铁匠附魔炉：可随机附魔或高价锁定指定属性，品质随波次与幸运概率波动', 'Open Blacksmith Forge: Random or Premium Stat-Locked Enchant with wave-gated tier odds')}">🔨 ${enc ? t('重锻附魔', 'Forge') : t('铁匠附魔', 'Enchant')} (${enchCost}g+)</button>
-              <button class="btn btn-sm btn-danger" data-sell-wpn="${w.uid}" ${state.weapons.length <= 1 ? 'disabled' : ''} style="padding:3px 6px;font-size:10.5px;">${t('出售', 'Sell')} +${sellVal}</button>
+              ${partner ? `<button class="btn btn-sm btn-gold" data-merge-wpn="${w.uid}" style="padding:3px 6px;font-size:10.5px;">⚡ ${t(`升 T${w.tier + 1}`, `T${w.tier + 1}`)}</button>` : ''}
+              <div class="v7-inv-row-btns">
+                <button class="btn btn-sm btn-soul" data-open-forge="${w.uid}" title="${t('铁匠附魔炉', 'Blacksmith Forge')}">🔨 ${t('附魔', 'Forge')}</button>
+                <button class="btn btn-sm btn-danger" data-sell-wpn="${w.uid}" ${state.weapons.length <= 1 ? 'disabled' : ''} title="${t(`出售 +${sellVal}g`, `Sell +${sellVal}g`)}">+${sellVal}</button>
+              </div>
             </div>
           </div>
         `;
       })
       .join('');
 
-    const relicChips = Object.entries(state.relics)
-      .filter(([, qty]) => qty > 0)
+    const relicEntries = Object.entries(state.relics).filter(([, qty]) => qty > 0);
+    const totalRelicCount = relicEntries.reduce((acc, [, q]) => acc + q, 0);
+    const relicChips = relicEntries
       .map(([id, qty]) => {
         const r = locRelic(getRelicById(id));
         const tm = TIER_META[r.tier];
@@ -2007,98 +2038,135 @@ export class GameUI {
       })
       .join('');
 
-    const statRowsHtml = (Object.keys(STAT_LABELS) as Array<keyof PlayerStats>)
+    const coreStatKeys: Array<keyof PlayerStats> = [
+      'maxHp',
+      'damagePct',
+      'attackSpeedPct',
+      'critChance',
+      'armor',
+      'moveSpeed',
+      'lifesteal',
+      'luck'
+    ];
+    const coreStatsGridHtml = coreStatKeys
       .map((k) => {
         const meta = getStatLabel(k, STAT_LABELS[k]);
-        const val = eff[k];
-        return `<div class="stat-row"><span>${meta.name}</span><span>${val}${meta.suffix}</span></div>`;
+        return `<div class="v7-stat-cell"><span>${meta.name}</span><strong>${eff[k]}${meta.suffix}</strong></div>`;
+      })
+      .join('');
+
+    const allStatRowsHtml = (Object.keys(STAT_LABELS) as Array<keyof PlayerStats>)
+      .map((k) => {
+        const meta = getStatLabel(k, STAT_LABELS[k]);
+        return `<div class="stat-row"><span>${meta.name}</span><span>${eff[k]}${meta.suffix}</span></div>`;
       })
       .join('');
 
     const rep = state.lastWaveReport;
-    const ledgerMiniStrip = rep
-      ? `<div class="shop-ledger-strip">
-          <span>📊 ${t(`上波战报`, `Last Wave`)}: <strong class="gold-text">+${rep.goldCollected}🪙</strong></span>
-          <span>${t('未捡损失', 'Lost')}: <strong style="color:${rep.goldLost > 0 ? '#ff6b7d' : '#6bffab'}">-${rep.goldLost}🪙 / -${rep.xpLost}XP</strong></span>
-          <span>${t('回收率', 'Pickup')}: <strong style="color:${rep.pickupRatePct >= 85 ? '#6bffab' : '#ffd54a'}">${rep.pickupRatePct}%</strong></span>
-          ${state.bankedScavengerGold > 0 ? `<span style="color:#63f5ff;">🎒 ${t('魔囊下波赏金', 'Next Wave Bag')}: <strong>+${state.bankedScavengerGold}🪙</strong></span>` : ''}
+    const ledgerSummaryHtml = rep
+      ? `<div class="v7-mini-ledger">
+          <div class="v7-ledger-item"><span>${t('上波实收', 'Earned')}</span><strong class="gold-text">+${rep.goldCollected}🪙</strong></div>
+          <div class="v7-ledger-item"><span>${t('未捡损失', 'Lost')}</span><strong style="color:${rep.goldLost > 0 ? '#ff6b7d' : '#6bffab'}">-${rep.goldLost}🪙</strong></div>
+          <div class="v7-ledger-item"><span>${t('回收率', 'Pickup')}</span><strong style="color:${rep.pickupRatePct >= 85 ? '#6bffab' : '#ffd54a'}">${rep.pickupRatePct}%</strong></div>
         </div>`
       : '';
 
     this.root.innerHTML = `
       <div class="screen-overlay transparent-dim">
-        <div class="shop-shell">
-          <div class="shop-topbar">
-            <div>
-              <div class="modal-title" style="font-size:19px;">🏛️ ${t(`深渊行商 · 第 ${state.wave} 波休整`, `Abyss Merchant · Wave ${state.wave} Shop`)} <span style="font-size:13px;color:${diff.color}">(${diff.name}${state.isEndless ? ` · ♾️${t('无尽', 'Endless')}` : ''})</span></div>
-              <div class="card-sub">
-                ${t('地图：', 'Map: ')}${map.name} · HP: <strong style="color:#ff6e82">❤️ ${Math.ceil(state.hp)} / ${eff.maxHp}</strong> (${t('开战回 35% 损血', '+35% missing HP next wave')})
-                ${isNextBoss ? ` · <strong style="color:#ff6978">👑 ${t('下一波为 BOSS 战！', 'BOSS Wave next!')}</strong>` : isNextElite ? ` · <strong style="color:#ffd44d">⚠️ ${t('下一波精英怪压境！', 'Elite incoming next!')}</strong>` : ''}
+        <div class="shop-shell v7-shop-shell">
+          <div class="shop-topbar v7-shop-topbar">
+            <div class="v7-shop-title-group">
+              <div class="modal-title v7-shop-heading">${t(`第 ${state.wave} 波 · 战间商店`, `Wave ${state.wave} · Shop`)}</div>
+              <div class="v7-shop-sub">
+                <span>${map.name}</span>
+                <span>·</span>
+                <span style="color:${diff.color}">${diff.name}</span>
+                <span>·</span>
+                <span>❤️ <strong style="color:#ff7b8d">${Math.ceil(state.hp)}/${eff.maxHp}</strong></span>
+                ${isNextBoss ? `<span class="v7-next-alert boss">👑 ${t('下波 BOSS', 'BOSS NEXT')}</span>` : isNextElite ? `<span class="v7-next-alert elite">⚠️ ${t('下波精英', 'ELITE NEXT')}</span>` : ''}
               </div>
             </div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-sm" id="btn-shop-lang">🌐 ${isEn() ? '中文' : 'EN'}</button>
-              <div style="font-size:17px;font-weight:900;" class="gold-text">🪙 ${state.gold}</div>
+            <div class="v7-shop-controls">
+              <div class="v7-gold-badge">🪙 <strong>${state.gold}</strong></div>
               ${
                 adGoldAvail
-                  ? `<button class="btn btn-sm btn-ad" id="btn-ad-shop-gold" title="${t('观看激励广告领取本波战备金币补给（每波限 1 次）', 'Watch a Rewarded Ad for bonus Gold (1/wave)')}">🎬 +${adGoldBonus}🪙</button>`
+                  ? `<button class="btn btn-sm btn-ad" id="btn-ad-shop-gold" title="${t('观看广告领战备金币（每波 1 次）', 'Watch Ad for bonus Gold (1/wave)')}">🎬 +${adGoldBonus}🪙</button>`
                   : ''
               }
               ${
                 state.gold < state.shopRerollCost && adRerollAvail
-                  ? `<button class="btn btn-sm btn-ad" id="btn-ad-reroll-shop">🎬 ${t('看广告免费刷新', 'Free Ad Reroll')}</button>`
-                  : `<button class="btn btn-sm btn-gold" id="btn-reroll-shop" ${state.gold < state.shopRerollCost ? 'disabled' : ''}>🎲 ${t('刷新', 'Reroll')} (-${state.shopRerollCost})</button>`
+                  ? `<button class="btn btn-sm btn-ad" id="btn-ad-reroll-shop">🎬 ${t('免费刷新', 'Ad Reroll')}</button>`
+                  : `<button class="btn btn-sm btn-gold" id="btn-reroll-shop" ${state.gold < state.shopRerollCost ? 'disabled' : ''}>🎲 ${t('刷新', 'Reroll')} (${state.shopRerollCost})</button>`
               }
-              <button class="btn btn-primary" id="btn-next-wave" style="padding:9px 20px;font-size:14.5px;">⚔️ ${t(`开始第 ${nextWave} 波`, `Start Wave ${nextWave}`)}</button>
+              <button class="v7-icon-btn v7-lang-btn" id="btn-shop-lang">${isEn() ? '中' : 'EN'}</button>
+              <button class="btn btn-primary" id="btn-next-wave" style="padding:9px 22px;font-size:14.5px;">${t(`第 ${nextWave} 波`, `Wave ${nextWave}`)} →</button>
             </div>
           </div>
 
-          <div class="shop-status-strip">
-            ${renderTierOddsBar(state.wave, eff.luck)}
-            ${ledgerMiniStrip}
-          </div>
-
-          <div class="shop-body">
-            <div class="shop-main">
+          <div class="shop-body v7-shop-body">
+            <div class="shop-main v7-shop-main">
               <div>
-                <div class="section-label">${t('商店货架', 'Shop Offers')} <span class="badge">${t('30 把神兵与 24 件遗物 · 阶段品质门控 · 🔒 锁定保留', '30 Weapons & 24 Relics · Stage-Gated Odds · 🔒 Lock')}</span></div>
-                <div class="offers-grid">${offersHtml}</div>
-                <div class="shop-toast">${toastMsg}</div>
+                <div class="offers-grid v7-offers-grid">${offersHtml}</div>
+                ${toastMsg ? `<div class="shop-toast v7-shop-toast">${toastMsg}</div>` : ''}
               </div>
 
-              <div>
-                <div class="section-label">${t('武器羁绊套装', 'Weapon Synergies')} <span class="badge">${t('8 大流派（含召唤构造）· 自动激活', '8 Synergies (incl. Summon) · Auto-active')}</span></div>
-                <div class="synergy-strip">${synergyHtml}</div>
-              </div>
-
-              <div>
-                <div class="section-label" style="justify-content:space-between;">
-                  <div style="display:flex;align-items:center;gap:8px;">
-                    <span>${t(`已装配武器 (${state.weapons.length} / ${MAX_WEAPONS})`, `Equipped Weapons (${state.weapons.length} / ${MAX_WEAPONS})`)}</span>
-                    <span class="badge">${t('同名同阶合成 · 铁匠随机附魔词条', 'Merge identicals · Blacksmith Enchant')}</span>
+              <div class="v7-arsenal-section">
+                <div class="v7-arsenal-head">
+                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <span class="v7-pane-label" style="margin:0;">${t(`已装配武器`, `WEAPONS`)} (${state.weapons.length}/${MAX_WEAPONS})</span>
+                    ${synergyHtml ? `<div class="v7-inline-synergies">${synergyHtml}</div>` : ''}
                   </div>
-                  ${hasAnyMergeable ? `<button class="btn btn-sm btn-gold" id="btn-auto-merge-all">⚡ ${t('一键全部合成', 'Merge All')}</button>` : ''}
+                  ${hasAnyMergeable ? `<button class="btn btn-sm btn-gold" id="btn-auto-merge-all">⚡ ${t('一键合成', 'Merge All')}</button>` : ''}
                 </div>
-                <div class="inventory-grid">${invHtml}</div>
-              </div>
-
-              <div>
-                <div class="section-label">${t('已收集遗物', 'Relics')}</div>
-                <div class="relic-strip">${relicChips || `<span class="card-sub">${t('尚未购买遗物', 'No relics yet')}</span>`}</div>
+                <div class="inventory-grid v7-inventory-grid">${invHtml}</div>
               </div>
             </div>
 
-            <div class="shop-sidebar">
-              <div class="stats-panel">
-                <div class="section-label" style="margin-bottom:4px;">${t('角色实时属性', 'Live Stats')}</div>
-                ${statRowsHtml}
+            <div class="shop-sidebar v7-shop-sidebar">
+              <div class="v7-tab-bar">
+                <button class="v7-tab-btn ${this.shopSidebarTab === 'stats' ? 'active' : ''}" data-shop-tab="stats">${t('角色属性', 'Stats')}</button>
+                <button class="v7-tab-btn ${this.shopSidebarTab === 'relics' ? 'active' : ''}" data-shop-tab="relics">${t('遗物 & 战报', 'Relics & Log')} (${totalRelicCount})</button>
               </div>
-              ${renderDamageBreakdownHtml(state.waveDamageBySource, t('⚔️ 本波输出排行', '⚔️ Wave Damage Breakdown'))}
+
+              ${
+                this.shopSidebarTab === 'stats'
+                  ? `
+                    <div class="v7-sidebar-pane">
+                      <div class="v7-core-stats-grid">${coreStatsGridHtml}</div>
+                      <div style="margin-top:8px;">${renderTierOddsBar(state.wave, eff.luck)}</div>
+                      <button class="v7-expand-stats-btn" id="btn-toggle-all-stats">
+                        ${this.showAllStats ? `${t('收起详细属性', 'Hide Full Stats')} ▴` : `${t('查看全部 19 项属性', 'Show All 19 Stats')} ▾`}
+                      </button>
+                      ${this.showAllStats ? `<div class="stats-panel v7-full-stats-list">${allStatRowsHtml}</div>` : ''}
+                    </div>
+                  `
+                  : `
+                    <div class="v7-sidebar-pane">
+                      ${ledgerSummaryHtml}
+                      <div class="v7-pane-label" style="margin-top:4px;">${t('已收集遗物', 'COLLECTED RELICS')}</div>
+                      <div class="relic-strip">${relicChips || `<span class="card-sub">${t('尚未购入遗物', 'No relics yet')}</span>`}</div>
+                      <div style="margin-top:6px;">
+                        ${renderDamageBreakdownHtml(state.waveDamageBySource, t('本波输出构成', 'Wave Damage'))}
+                      </div>
+                    </div>
+                  `
+              }
             </div>
           </div>
         </div>
       </div>
     `;
+
+    this.root.querySelectorAll<HTMLElement>('[data-shop-tab]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.shopSidebarTab = el.dataset.shopTab as 'stats' | 'relics';
+        this.renderShop(state);
+      });
+    });
+    this.root.querySelector('#btn-toggle-all-stats')?.addEventListener('click', () => {
+      this.showAllStats = !this.showAllStats;
+      this.renderShop(state);
+    });
 
     this.root.querySelector('#btn-shop-lang')?.addEventListener('click', () => this.actions.onToggleLang());
     this.root.querySelector('#btn-ad-shop-gold')?.addEventListener('click', () => this.actions.onAdShopGold());
