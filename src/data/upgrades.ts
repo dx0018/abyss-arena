@@ -246,7 +246,7 @@ function isUpgradeStatUsefulForHero(statKey: keyof PlayerStats, hero?: HeroDef):
 
   if (hero.maxWeapons === 0) {
     if (statKey === 'attackSpeedPct' || statKey === 'rangedDamage') return false;
-    // Juggernaut scales off meleeDamage + maxHp + armor; Arcanist scales off magicDamage
+    // Juggernaut scales off meleeDamage + maxHp + armor; Arcanist scales off magicDamage; Handless scales off melee/magic/maxHp/armor/moveSpeed
     if (hero.specialTrait === 'bull_explosive' && statKey === 'magicDamage') return false;
     if (hero.specialTrait === 'arcanist_spellonly' && statKey === 'meleeDamage') return false;
     return true;
@@ -259,9 +259,17 @@ function isUpgradeStatUsefulForHero(statKey: keyof PlayerStats, hero?: HeroDef):
   return true;
 }
 
-export function generateUpgradeCards(wave: number, luck: number, count = 3, heroId?: string): UpgradeCard[] {
+export function generateUpgradeCards(
+  wave: number,
+  luck: number,
+  count = 3,
+  heroId?: string,
+  unarmedChallenge = false
+): UpgradeCard[] {
   const hero = heroId ? getHeroById(heroId) : undefined;
-  const filtered = BLUEPRINTS.filter((bp) => isUpgradeStatUsefulForHero(bp.statKey, hero));
+  const effectiveHero =
+    hero && unarmedChallenge ? { ...hero, maxWeapons: 0 } : hero;
+  const filtered = BLUEPRINTS.filter((bp) => isUpgradeStatUsefulForHero(bp.statKey, effectiveHero));
   const pool = filtered.length >= count ? [...filtered] : [...BLUEPRINTS];
   const cards: UpgradeCard[] = [];
   for (let i = 0; i < count && pool.length > 0; i++) {

@@ -348,6 +348,84 @@ export const HEROES_EN: Record<string, HeroEnText> = {
     skillDesc: 'Summon 2 rapid-pulsing Storm Totem pillars for 14s that blast hordes with emerald thunder!',
     ultName: 'Wrath of the Ancients',
     ultDesc: 'Overcharge all totems, drop 2 divine totems, heal & shield yourself, and strike 10 foes with golden thunder!'
+  },
+  handless: {
+    name: 'Armless Mystic · Cangxuan',
+    title: 'Formless Chi Sage',
+    description: 'A floating martial monk with no arms or weapons — purging hordes through radiating Chi waves & vacuum dodges!',
+    pros: ['Auto-unleashes Chi shockwaves every 1.15s (scales HP/Armor/Speed)', 'Dodge Roll triggers Vacuum Pulse & +14 MP · Dodge +18% · 55% CDR Cap'],
+    cons: ['🚫 CANNOT Equip Weapons (0 Slots · Pure Chi & Relics)', 'Base Crit Chance -6%'],
+    passiveName: 'Mind’s Eye Chi',
+    passiveDesc: 'Pulses golden Chi waves every 1.15s; every Dodge Roll triggers a vacuum blast and restores +14 MP!',
+    skillName: 'Soul-Quake Palm',
+    skillDesc: 'Erases nearby enemy bullets within 240px and unleashes 3 expanding golden Chi waves stunning foes 1.2s!',
+    ultName: 'Formless Lotus Array',
+    ultDesc: '4.8s Zen Avatar: +35% Dodge, heals 5% HP/s, and pulses giant lotus Chi blades across 245px!'
+  },
+  pacifist: {
+    name: 'Song of Peace · Celes',
+    title: 'Seraphic Harpist',
+    description: 'A serene harpist who deals minimal weapon damage but earns huge Peace Bounties for every monster left alive!',
+    pros: ['Wave-end Peace Bounty: +1.5g & +3 XP per surviving foe (cap +65g/+130XP)', 'Auto-repel aura · HP +32 · Armor +6 · Regen +3/s · +180% DMG vs Bosses'],
+    cons: ['Weapon Damage -60% · Crit locked to 0% (pure survival & kiting)', 'Hard to kill mobs early — survive the wave timer to profit!'],
+    passiveName: 'Hymn of Peace',
+    passiveDesc: 'Pulses serene knockback rings every 1.8s; surviving foes grant Peace Bounties; deals +180% self-defense DMG to Bosses!',
+    skillName: 'Repelling Nocturne',
+    skillDesc: 'Plays a 290px harp wave pushing foes back, erasing bullets, slowing 65%, and healing 14% HP + 15% Shield!',
+    ultName: 'Symphony of Stillness',
+    ultDesc: '5.0s Sanctuary: slow-immune, +40% Speed, pulsing bullet-erasing peace waves that repel mobs and blast Bosses!'
+  },
+  slime_king: {
+    name: 'Abyssal Slime · Gluum',
+    title: 'Royal Ooze Monarch',
+    description: 'A crowned abyssal slime king that splits into bouncy corrosive Mini-Slimes whenever hit or picking up loot!',
+    pros: ['Taking hits or every 6 loot pickups splits a bouncing Mini Battle Slime (max 8)', 'Max HP +42 · Armor +3 · HP Regen +1.8/s · High HP scales slime blasts'],
+    cons: ['🚫 Ranged Weapons Banned (Melee & Magic Ooze only)', 'Move Speed -14 · Dodge -4%'],
+    passiveName: 'Mitosis Feast',
+    passiveDesc: 'Taking damage or picking up 6 drops splits a bouncing toxic Mini-Slime; Max HP amplifies all slime abilities!',
+    skillName: 'Mega Bounce Slam',
+    skillDesc: 'Invincibly leap-slams twice, leaving corrosive slowing acid pools and splitting 3 Mini Battle Slimes!',
+    ultName: 'Royal Mitosis Tide',
+    ultDesc: 'Heals 25% HP, erupts a 300px corrosive wave, and spawns 8 hyper-bouncy Mini Battle Slimes!'
+  },
+  cyber_ninja: {
+    name: 'Cyber Unit-0 · Zero-X',
+    title: 'Overclocked Neon Ghost',
+    description: 'A futuristic augmented shinobi deploying an orbital laser drone and calling satellite ion cannons on crits!',
+    pros: ['Starts with 1 permanent Orbital Laser Drone · Every 8 Crits fires Ion Cannon', 'Atk Spd +24% · Crit +12% · Crit DMG +30% · Speed +18 · CDR +14%'],
+    cons: ['Natural HP Regen locked to 0', 'Max HP -16 · Armor -3 · 2.5s Overheat (pauses MP regen) after Ult'],
+    passiveName: 'Neural Overclock',
+    passiveDesc: 'Starts every wave with a permanent Laser Drone; every 8 Critical Hits triggers an Orbital Ion Cannon strike!',
+    skillName: 'Cyber Blink-Slash',
+    skillDesc: 'Neon high-speed blink slicing every foe in path for guaranteed crits + 1.8s EMP stun & deploys 1 Drone!',
+    ultName: 'Orbital Satellite Matrix',
+    ultDesc: '5.0s Overclock: +55% Atk Spd, deploys 3 Laser Drones, and blasts 10 enemies with orbital plasma beams!'
+  },
+  reaper: {
+    name: 'Void Reaper · Corvus',
+    title: 'Soulbound Executioner',
+    description: 'A death-pact phantom whose life slowly drains while executing weakened foes and stacking permanent kill power!',
+    pros: ['Executes non-Bosses below 28% HP (Bosses below 12% HP!)', '+1% permanent DMG per 10 kills (max +60%) · Lifesteal +10% · Crit DMG +40%'],
+    cons: ['Max HP -26 · Armor -4 (fragile reaper pact)', 'Soul Drain: loses 1 HP every 4s in combat (min 1 HP)'],
+    passiveName: 'Death Knell',
+    passiveDesc: 'Executes foes under 28% HP (Bosses <12%) and permanently gains +1% Damage per 10 kills (up to +60%)!',
+    skillName: 'Nether Scythe Waltz',
+    skillDesc: 'Unleashes a 245px violet soul-scythe storm pulling enemies inward and chaining low-HP executions!',
+    ultName: 'Domain of Death',
+    ultDesc: '4.5s Death Domain: marks all foes (+35% DMG taken), instantly executes mobs <36% HP, and heals 10% HP!'
+  },
+  golem_alchemist: {
+    name: 'Singularity Golem · Apex',
+    title: 'Seven-Core Construct',
+    description: 'An ancient arcane construct boasting the ONLY 7-weapon arsenal in the game plus turbo gold-magnetism!',
+    pros: ['👑 ONLY hero with 7 Weapon Slots for massive multi-synergies', 'Pickup +130 · +1 MP per coin · Auto Singularity Blast every 15 coins · Armor +7'],
+    cons: ['Move Speed -22 · Damage -20% · Atk Spd -15%', 'Sluggish early — relies on 7-weapon scaling & magnetic bursts'],
+    passiveName: 'Septagram Gravity Core',
+    passiveDesc: 'Wields 7 weapons simultaneously; turbo pickup pull; every coin restores +1 MP and charges radial star blasts!',
+    skillName: 'Singularity Pulse',
+    skillDesc: 'Pulls nearby enemies inward, magnetizes ALL pickups across the arena, and detonates a sapphire star burst!',
+    ultName: 'Seven-Star Overdrive',
+    ultDesc: '5.0s Overdrive: all 7 weapons fire +80% faster with +35% Range while pulsing gravity shockwaves every second!'
   }
 };
 
@@ -400,17 +478,17 @@ export const DIFFICULTIES_EN: Record<string, DifficultyEnText> = {
   normal: {
     name: 'Standard',
     badge: 'Base Quests',
-    desc: 'Balanced wave pacing, enraged elites & bosses at 50% HP, 35% missing HP healed between waves.'
+    desc: 'Balanced wave pacing, enraged elites & bosses at 50% HP, 40% missing HP healed between waves.'
   },
   nightmare: {
     name: 'Nightmare',
     badge: 'Quest Shards ↑',
-    desc: 'Enemy HP +35%, DMG +25%, faster speed and denser swarms. Unlocks high-value Nightmare quests!'
+    desc: 'Enemy HP +28%, DMG +20%, faster speed and denser swarms. Unlocks high-value Nightmare quests!'
   },
   hell: {
     name: 'Hellfire',
     badge: 'Top Shards ↑↑',
-    desc: 'Enemy HP +75%, DMG +45%, relentless hordes! Complete Hellfire milestones for huge Shard payouts!'
+    desc: 'Enemy HP +55%, DMG +35%, relentless hordes! Complete Hellfire milestones for huge Shard payouts!'
   }
 };
 
@@ -834,13 +912,24 @@ export const QUESTS_EN: Record<string, QuestEnText> = {
   ms_w20_nightmare: { name: 'Nightmare · Expedition Wave 20', desc: 'Complete Wave 20 on Nightmare difficulty or higher.' },
   ms_w20_hell: { name: 'Hellfire · Expedition Wave 20', desc: 'Complete Wave 20 on Hellfire difficulty.' },
 
-  ach_perfect_pickup: { name: 'Clean Harvester', desc: 'Finish any wave with ≥ 95% loot pickup efficiency.' },
-  ach_first_t4: { name: 'Legendary Forgemaster', desc: 'Merge and forge a Tier-4 Legendary weapon in the Shop.' },
-  ach_combo_60: { name: 'Unstoppable Reaper', desc: 'Reach a 60x Kill Combo in a single run.' },
-  ach_combo_120: { name: 'Abyssal God of War', desc: 'Reach a 120x Kill Combo in a single run.' },
-  ach_barrels_20: { name: 'Demolition Virtuoso', desc: 'Detonate 20 arena elemental barrels / pods / cores across runs.' },
-  ach_seals_5: { name: 'Seal Breaker', desc: 'Complete 5 Cursed Seal arena challenges across runs.' },
+  ach_unarmed_clear: { name: 'Bare-Handed Mastery', desc: 'Clear Wave 10 without equipping any weapons (0-weapon hero or Unarmed Vow).' },
+  ach_slime_titan: { name: 'Royal Ooze Feast', desc: 'Reach ≥ 190 Max HP in a single run and clear Wave 10.' },
+  ach_golem_expedition: { name: 'Flawless Expeditioner', desc: 'Achieve ≥ 95% pickup rate in 3 waves and clear Wave 10 on Nightmare or Hellfire.' },
+  ach_perfect_pickup: { name: 'Clean Harvester', desc: 'Finish 3 waves total with ≥ 95% loot pickup efficiency.' },
+  ach_first_t4: { name: 'Legendary Forgemaster', desc: 'Merge and forge 2 Tier-4 Legendary weapons total in the Shop.' },
+  ach_combo_60: { name: 'Centurion Reaper', desc: 'Reach a 100x Kill Combo in a single run.' },
+  ach_combo_120: { name: 'Abyssal God of War', desc: 'Reach a 200x Kill Combo in a single run.' },
+  ach_barrels_20: { name: 'Demolition Virtuoso', desc: 'Detonate 45 arena elemental barrels / pods / cores across runs.' },
+  ach_seals_5: { name: 'Seal Breaker', desc: 'Complete 10 Cursed Seal arena challenges across runs.' },
   ach_endless_25: { name: 'Endless Walker', desc: 'Survive and clear Wave 25 in Endless Mode.' },
+
+  ach_secret_pacifist: { name: 'Hymn of Non-Violence', desc: 'Survive 5+ waves with < 35% enemy kill rate (80+ spawned) and 0 revives.' },
+  ach_secret_cyber: { name: 'Cyber Ascension · Unit-0', desc: 'Forge ≥ 3 weapon enchants, reach ≥ +75% Atk Spd, and clear Wave 10.' },
+  ach_secret_reaper: { name: 'Deal with Death', desc: 'Accept ≥ 2 Abyssal Pacts in a single run and clear Wave 10.' },
+  ach_secret_untouched: { name: 'Untouched Phantom', desc: 'Complete any non-boss wave (Wave 3+) without taking a single point of damage.' },
+  ach_secret_hoarder: { name: 'Dragon’s Hoard', desc: 'Hold ≥ 400 Gold simultaneously during a run.' },
+  ach_secret_bare_survival: { name: 'Edge of Extinction', desc: 'Defeat a Wave 10+ Major Boss while below 15% HP.' },
+  ach_secret_hell_expedition: { name: 'Hellfire Sovereign', desc: 'Complete a full 20-Wave Expedition on Hellfire difficulty.' },
   ach_hero_paladin: { name: 'Templar Glory', desc: 'Clear Wave 10 playing as Paladin.' },
   ach_hero_archmage: { name: 'Arcane Sovereign', desc: 'Clear Wave 10 playing as Archmage.' },
   ach_hero_ranger: { name: 'Legend of the Gale', desc: 'Clear Wave 10 playing as Ranger.' },
@@ -859,14 +948,20 @@ export const QUESTS_EN: Record<string, QuestEnText> = {
   ach_hero_gunslinger: { name: 'High Noon Reaper', desc: 'Clear Wave 10 playing as Gunslinger.' },
   ach_hero_mirage: { name: 'Myriad Blademaster', desc: 'Clear Wave 10 playing as Mirage Blademaster.' },
   ach_hero_shaman: { name: 'Ancient Stormcaller', desc: 'Clear Wave 10 playing as Storm Shaman.' },
+  ach_hero_handless: { name: 'Formless Grandmaster', desc: 'Clear Wave 10 playing as Armless Mystic.' },
+  ach_hero_pacifist: { name: 'Herald of Peace', desc: 'Clear Wave 10 playing as Song of Peace.' },
+  ach_hero_slime_king: { name: 'Royal Slime Sovereign', desc: 'Clear Wave 10 playing as Abyssal Slime.' },
+  ach_hero_cyber_ninja: { name: 'Protocol Zero Legend', desc: 'Clear Wave 10 playing as Cyber Unit-0.' },
+  ach_hero_reaper: { name: 'Grand Soul Reaper', desc: 'Clear Wave 10 playing as Void Reaper.' },
+  ach_hero_golem_alchemist: { name: 'Seven-Star Singularity', desc: 'Clear Wave 10 playing as Singularity Golem.' },
 
-  bty_kills_180: { name: 'Monster Cull Bounty', desc: 'Slay 180 enemies across runs.' },
-  bty_kills_400: { name: 'Great Purge Bounty', desc: 'Slay 400 enemies across runs.' },
-  bty_elites_3: { name: 'Elite Hunter Bounty', desc: 'Defeat 3 Elite or Boss enemies across runs.' },
-  bty_shrines_3: { name: 'Shrine Pilgrim Bounty', desc: 'Charge and activate 3 Abyssal Shrines across runs.' },
-  bty_barrels_6: { name: 'Blast Specialist Bounty', desc: 'Detonate 6 arena explosive barrels / pods / cores.' },
-  bty_goblins_2: { name: 'Goblin Tracker Bounty', desc: 'Slay 2 Golden Treasure Goblins across runs.' },
-  bty_seals_1: { name: 'Cursed Seal Bounty', desc: 'Trigger and survive 1 Cursed Seal challenge.' }
+  bty_kills_180: { name: 'Monster Cull Bounty', desc: 'Slay 450 enemies across runs.' },
+  bty_kills_400: { name: 'Great Purge Bounty', desc: 'Slay 900 enemies across runs.' },
+  bty_elites_3: { name: 'Elite Hunter Bounty', desc: 'Defeat 7 Elite or Boss enemies across runs.' },
+  bty_shrines_3: { name: 'Shrine Pilgrim Bounty', desc: 'Charge and activate 6 Abyssal Shrines across runs.' },
+  bty_barrels_6: { name: 'Blast Specialist Bounty', desc: 'Detonate 14 arena explosive barrels / pods / cores.' },
+  bty_goblins_2: { name: 'Goblin Tracker Bounty', desc: 'Slay 4 Golden Treasure Goblins across runs.' },
+  bty_seals_1: { name: 'Cursed Seal Bounty', desc: 'Trigger and survive 3 Cursed Seal challenges.' }
 };
 
 export const PACTS_EN: Record<string, (wave: number) => PactEnText> = {

@@ -70,7 +70,7 @@ import { HudSnapshot } from '../game/ArenaScene';
 export interface UIActions {
   onEnterLobby: () => void;
   onGoHome: () => void;
-  onStartRun: (heroId: string, mapId: string, difficultyId: DifficultyId, runMode: RunModeId) => void;
+  onStartRun: (heroId: string, mapId: string, difficultyId: DifficultyId, runMode: RunModeId, unarmedChallenge?: boolean) => void;
   onUpgradeTalent: (talentId: string) => void;
   onAdUpgradeTalent: (talentId: string) => void;
   onAdGrantTalentShards: () => void;
@@ -225,11 +225,12 @@ export class GameUI {
   private selectedMapId = MAPS[0].id;
   private selectedDifficultyId: DifficultyId = 'normal';
   private selectedRunMode: RunModeId = 'standard_10';
+  private selectedUnarmedChallenge = false;
   private hudMounted = false;
   private lastBannerText = '';
   private activeSubModal: 'none' | 'talents' | 'codex' | 'quests' | 'settings' = 'none';
   private modalReturnTo: 'home' | 'menu' = 'home';
-  private activeQuestTab: 'bounties' | 'milestones' | 'achievements' = 'bounties';
+  private activeQuestTab: 'bounties' | 'milestones' | 'achievements' | 'secrets' = 'bounties';
   private activeCodexTab: 'weapons' | 'bosses' | 'monsters' = 'weapons';
   private activeForgeWeaponUid: string | null = null;
   private selectedLockEnchantId: EnchantId | null = null;
@@ -622,16 +623,17 @@ export class GameUI {
       const h = locHero(rawH);
       const isSel = h.id === this.selectedHeroId;
       const prog = getHeroUnlockProgress(metaSave, rawH);
-      const shortName = h.name.split('·')[0].split(' - ')[0].trim();
+      const isSecretLocked = !prog.unlocked && Boolean(rawH.unlockRule?.secret);
+      const shortName = isSecretLocked ? '？？？' : h.name.split('·')[0].split(' - ')[0].trim();
       return `
-        <button class="v7-hero-tile ${isSel ? 'selected' : ''} ${prog.unlocked ? '' : 'locked'}" data-hero-id="${h.id}" style="--accent:${h.accentColor}" title="${h.name}">
-          ${prog.unlocked ? '' : `<span class="v7-lock-badge">🔒</span>`}
+        <button class="v7-hero-tile ${isSel ? 'selected' : ''} ${prog.unlocked ? '' : 'locked'} ${isSecretLocked ? 'secret-locked' : ''}" data-hero-id="${h.id}" style="--accent:${isSecretLocked ? '#b875ff' : h.accentColor}" title="${isSecretLocked ? t('神秘隐藏英雄 · 探索深渊解锁', 'Secret Hero · Explore to Unlock') : h.name}">
+          ${prog.unlocked ? '' : `<span class="v7-lock-badge ${isSecretLocked ? 'secret' : ''}">${isSecretLocked ? '?' : '🔒'}</span>`}
           <div class="v7-hero-tile-art">
-            <img class="art-img" src="${getSpriteDataUrl(h.spriteKey)}" alt="${h.name}" />
+            <img class="art-img" src="${getSpriteDataUrl(h.spriteKey)}" alt="${shortName}" />
           </div>
           <span class="v7-hero-tile-name">${shortName}</span>
           ${
-            prog.unlocked
+            prog.unlocked || isSecretLocked
               ? ''
               : `<div class="v7-tile-prog"><div style="width:${prog.pct}%"></div></div>`
           }
@@ -639,6 +641,7 @@ export class GameUI {
       `;
     }).join('');
 
+    const isSelSecretLocked = !selHeroUnlock.unlocked && Boolean(selHeroRaw.unlockRule?.secret);
     const prosHtml = selHero.pros
       .map((line) => `<div class="v7-trait-line pro"><span>✓</span><span>${line}</span></div>`)
       .join('');
@@ -664,17 +667,32 @@ export class GameUI {
         ? selHeroRaw.unlockRule.labelEn
         : selHeroRaw.unlockRule.label
       : '';
+    const secretHintText = selHeroRaw.unlockRule
+      ? isEn()
+        ? selHeroRaw.unlockRule.hintEn || 'Explore hidden trials within the Abyss to awaken this hero...'
+        : selHeroRaw.unlockRule.hint || '在深渊试炼中探索未知之境，方能唤醒这位神秘英雄……'
+      : '';
     const unlockBannerHtml =
       !selHeroUnlock.unlocked && selHeroRaw.unlockRule
-        ? `
-          <div class="v7-unlock-banner">
-            <div class="v7-unlock-banner-head">
-              <span>🔒 ${t('任务解锁条件', 'Unlock Challenge')}: <strong>${unlockRuleText}</strong></span>
-              <span class="v7-unlock-count">${selHeroUnlock.current} / ${selHeroUnlock.target}</span>
+        ? isSelSecretLocked
+          ? `
+            <div class="v7-unlock-banner secret">
+              <div class="v7-unlock-banner-head">
+                <span>🔮 ${t('隐藏探索线索', 'Secret Exploration Clue')}</span>
+                <span class="v7-unlock-count" style="color:#d6a6ff;">${t('未发掘', 'Undiscovered')}</span>
+              </div>
+              <div class="v7-secret-clue-copy">“${secretHintText}”</div>
             </div>
-            <div class="v7-unlock-bar"><div style="width:${selHeroUnlock.pct}%"></div></div>
-          </div>
-        `
+          `
+          : `
+            <div class="v7-unlock-banner">
+              <div class="v7-unlock-banner-head">
+                <span>🔒 ${t('公开解锁条件', 'Unlock Challenge')}: <strong>${unlockRuleText}</strong></span>
+                <span class="v7-unlock-count">${selHeroUnlock.current} / ${selHeroUnlock.target}</span>
+              </div>
+              <div class="v7-unlock-bar"><div style="width:${selHeroUnlock.pct}%"></div></div>
+            </div>
+          `
         : '';
 
     const mapCards = MAPS.map((rawM) => {
@@ -753,52 +771,68 @@ export class GameUI {
             <div class="v7-lobby-col">
               <div class="v7-pane-label">${t('选择英雄', 'SELECT HERO')} <span class="v7-roster-count">${unlockedCount}/${HEROES.length}</span></div>
 
-              <div class="v7-hero-spotlight ${selHeroUnlock.unlocked ? '' : 'is-locked'}" style="--accent:${selHero.accentColor}">
+              <div class="v7-hero-spotlight ${selHeroUnlock.unlocked ? '' : 'is-locked'} ${isSelSecretLocked ? 'is-secret' : ''}" style="--accent:${isSelSecretLocked ? '#b875ff' : selHero.accentColor}">
                 <div class="v7-spotlight-top">
                   <div class="v7-spotlight-avatar">
-                    <img class="art-img" src="${getSpriteDataUrl(selHero.spriteKey)}" alt="${selHero.name}" />
+                    <img class="art-img" src="${getSpriteDataUrl(selHero.spriteKey)}" alt="${isSelSecretLocked ? '???' : selHero.name}" />
                   </div>
                   <div class="v7-spotlight-info">
                     <div class="v7-spotlight-name-row">
-                      <h2 class="v7-spotlight-name">${selHeroUnlock.unlocked ? '' : '🔒 '}${selHero.name}</h2>
-                      <span class="v7-spotlight-role">${selHero.title}</span>
+                      <h2 class="v7-spotlight-name">${isSelSecretLocked ? `🔮 ${t('？？？ · 隐藏英雄', '??? · Secret Hero')}` : `${selHeroUnlock.unlocked ? '' : '🔒 '}${selHero.name}`}</h2>
+                      <span class="v7-spotlight-role">${isSelSecretLocked ? t('未知身份', 'Unknown') : selHero.title}</span>
                     </div>
-                    ${startWpnBadgeHtml}
-                    <div class="v7-pros-cons">
-                      ${prosHtml}
-                      ${consHtml}
-                    </div>
+                    ${
+                      isSelSecretLocked
+                        ? `<div class="v7-secret-mystery-desc">${t('该英雄隐藏于深渊的秘密试炼之中。完成隐藏探索后，其专属立绘、规则特性与全套技能将被永久揭示！', 'Hidden behind a secret Abyss trial. Discover and complete the hidden feat to reveal this hero’s art, rules, and full kit!')}</div>`
+                        : `${startWpnBadgeHtml}
+                           <div class="v7-pros-cons">
+                             ${prosHtml}
+                             ${consHtml}
+                           </div>`
+                    }
                   </div>
                 </div>
 
                 ${unlockBannerHtml}
 
-                <div class="v7-skill-strip">
-                  <div class="v7-skill-chip" title="${selHero.passiveDesc}">
-                    <span class="v7-skill-key">${t('被动', 'PAS')}</span>
-                    <div class="v7-skill-copy">
-                      <strong>${selHero.passiveName}</strong>
-                      <span>${selHero.passiveDesc}</span>
-                    </div>
-                  </div>
-                  <div class="v7-skill-chip" title="${selHero.skillDesc}">
-                    <span class="v7-skill-key gold">Space</span>
-                    <div class="v7-skill-copy">
-                      <strong>${selHero.skillName} <small>${selHero.skillManaCost}MP${selHeroRaw.skillHpCostPct ? ` +${Math.round(selHeroRaw.skillHpCostPct * 100)}%HP` : ''}</small></strong>
-                      <span>${selHero.skillDesc}</span>
-                    </div>
-                  </div>
-                  <div class="v7-skill-chip" title="${selHero.ultDesc}">
-                    <span class="v7-skill-key soul">Q</span>
-                    <div class="v7-skill-copy">
-                      <strong>${selHero.ultName} <small>${selHero.ultManaCost}MP${selHeroRaw.ultHpCostPct ? ` +${Math.round(selHeroRaw.ultHpCostPct * 100)}%HP` : ''}</small></strong>
-                      <span>${selHero.ultDesc}</span>
-                    </div>
-                  </div>
-                </div>
+                ${
+                  isSelSecretLocked
+                    ? `
+                      <div class="v7-skill-strip">
+                        <div class="v7-skill-chip secret-locked-chip"><span class="v7-skill-key">${t('被动', 'PAS')}</span><div class="v7-skill-copy"><strong>？？？</strong><span>${t('解锁后揭示专属被动机制', 'Passive revealed on unlock')}</span></div></div>
+                        <div class="v7-skill-chip secret-locked-chip"><span class="v7-skill-key gold">Space</span><div class="v7-skill-copy"><strong>？？？</strong><span>${t('解锁后揭示主动技能', 'Active skill revealed on unlock')}</span></div></div>
+                        <div class="v7-skill-chip secret-locked-chip"><span class="v7-skill-key soul">Q</span><div class="v7-skill-copy"><strong>？？？</strong><span>${t('解锁后揭示终极大招', 'Ultimate revealed on unlock')}</span></div></div>
+                      </div>
+                    `
+                    : `
+                      <div class="v7-skill-strip">
+                        <div class="v7-skill-chip" title="${selHero.passiveDesc}">
+                          <span class="v7-skill-key">${t('被动', 'PAS')}</span>
+                          <div class="v7-skill-copy">
+                            <strong>${selHero.passiveName}</strong>
+                            <span>${selHero.passiveDesc}</span>
+                          </div>
+                        </div>
+                        <div class="v7-skill-chip" title="${selHero.skillDesc}">
+                          <span class="v7-skill-key gold">Space</span>
+                          <div class="v7-skill-copy">
+                            <strong>${selHero.skillName} <small>${selHero.skillManaCost}MP${selHeroRaw.skillHpCostPct ? ` +${Math.round(selHeroRaw.skillHpCostPct * 100)}%HP` : ''}</small></strong>
+                            <span>${selHero.skillDesc}</span>
+                          </div>
+                        </div>
+                        <div class="v7-skill-chip" title="${selHero.ultDesc}">
+                          <span class="v7-skill-key soul">Q</span>
+                          <div class="v7-skill-copy">
+                            <strong>${selHero.ultName} <small>${selHero.ultManaCost}MP${selHeroRaw.ultHpCostPct ? ` +${Math.round(selHeroRaw.ultHpCostPct * 100)}%HP` : ''}</small></strong>
+                            <span>${selHero.ultDesc}</span>
+                          </div>
+                        </div>
+                      </div>
+                    `
+                }
               </div>
 
-              <div class="v7-hero-roster v7-roster-18">${heroTiles}</div>
+              <div class="v7-hero-roster v7-roster-24">${heroTiles}</div>
             </div>
 
             <div class="v7-lobby-col v7-battle-col">
@@ -819,8 +853,15 @@ export class GameUI {
                     <button class="v7-seg-btn ${this.selectedRunMode === 'expedition_20' ? 'active' : ''}" data-run-mode="expedition_20" style="--seg-color:#f6c963">${t('远征 20 波', '20 Waves')}</button>
                   </div>
                 </div>
+                <div class="v7-setup-row">
+                  <span class="v7-setup-lbl">${t('誓约', 'Vow')}</span>
+                  <div class="v7-seg-bar">
+                    <button class="v7-seg-btn ${!this.selectedUnarmedChallenge && selHeroRaw.maxWeapons !== 0 ? 'active' : ''}" data-unarmed-vow="off" ${selHeroRaw.maxWeapons === 0 ? 'disabled' : ''} style="--seg-color:#58e894">${t('常规武装', 'Armed')}</button>
+                    <button class="v7-seg-btn ${this.selectedUnarmedChallenge || selHeroRaw.maxWeapons === 0 ? 'active' : ''}" data-unarmed-vow="on" style="--seg-color:#ff944d" title="${t('开局 0 武器且商店禁刷武器；以此通关第 10 波可解锁【无手行者】', 'Start with 0 weapons & relics-only shop; clear Wave 10 to unlock Armless Mystic!')}">🚫 ${t('空手誓约 (0武器)', 'Unarmed (0 Wpn)')}</button>
+                  </div>
+                </div>
                 <div class="v7-setup-summary">
-                  <strong style="color:${selDiff.color}">${selDiff.name}</strong> · ${modeDesc}
+                  <strong style="color:${selDiff.color}">${selDiff.name}</strong> · ${modeDesc}${this.selectedUnarmedChallenge || selHeroRaw.maxWeapons === 0 ? ` · <strong style="color:#ffaa66;">🚫 ${t('0武器誓约生效', 'Unarmed Active')}</strong>` : ''}
                 </div>
               </div>
 
@@ -829,6 +870,8 @@ export class GameUI {
                   ${
                     selHeroUnlock.unlocked
                       ? `⚔️ ${t('踏入深渊 · 开始战斗', 'ENTER THE ABYSS')}`
+                      : isSelSecretLocked
+                      ? `🔮 ${t('完成隐藏探索解锁此神秘英雄', 'Complete Secret Trial to Unlock')}`
                       : `🔒 ${t(`完成任务解锁「${selHero.name.split('·')[0].trim()}」`, `Complete Quest to Unlock`)}`
                   }
                 </button>
@@ -873,6 +916,13 @@ export class GameUI {
       });
     });
 
+    this.root.querySelectorAll<HTMLElement>('[data-unarmed-vow]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.selectedUnarmedChallenge = el.dataset.unarmedVow === 'on';
+        this.renderMenu(metaSave);
+      });
+    });
+
     this.root.querySelector('#btn-back-home')?.addEventListener('click', () => this.actions.onGoHome());
     this.root.querySelector('#btn-open-settings')?.addEventListener('click', () => {
       this.activeSubModal = 'settings';
@@ -892,13 +942,22 @@ export class GameUI {
       this.renderMenu(metaSave);
     });
     this.root.querySelector('#btn-start-run')?.addEventListener('click', () => {
-      this.actions.onStartRun(this.selectedHeroId, this.selectedMapId, this.selectedDifficultyId, this.selectedRunMode);
+      this.actions.onStartRun(
+        this.selectedHeroId,
+        this.selectedMapId,
+        this.selectedDifficultyId,
+        this.selectedRunMode,
+        this.selectedUnarmedChallenge
+      );
     });
   }
 
   private renderQuestsModal(metaSave: MetaSaveData): void {
+    const publicAchievements = ACHIEVEMENT_QUESTS.filter((q) => !q.hidden);
+    const secretAchievements = ACHIEVEMENT_QUESTS.filter((q) => q.hidden);
     const msDone = MILESTONE_QUESTS.filter((q) => metaSave.completedQuests.includes(q.id)).length;
-    const achDone = ACHIEVEMENT_QUESTS.filter((q) => metaSave.completedQuests.includes(q.id)).length;
+    const achDone = publicAchievements.filter((q) => metaSave.completedQuests.includes(q.id)).length;
+    const secDone = secretAchievements.filter((q) => metaSave.completedQuests.includes(q.id)).length;
 
     let listHtml = '';
     if (this.activeQuestTab === 'bounties') {
@@ -926,21 +985,61 @@ export class GameUI {
           `;
         })
         .join('');
+    } else if (this.activeQuestTab === 'secrets') {
+      listHtml = secretAchievements
+        .map((rawQ) => {
+          const q = locQuest(rawQ);
+          const done = metaSave.completedQuests.includes(q.id);
+          const unlockHero = rawQ.unlocksHeroId ? locHero(getHeroById(rawQ.unlocksHeroId)) : null;
+          if (!done) {
+            const clue = isEn()
+              ? rawQ.hintEn || 'Explore uncharted conditions in the Abyss...'
+              : rawQ.hint || '在深渊试炼中探索未知条件，发掘隐藏秘密……';
+            return `
+              <div class="quest-card secret-mystery">
+                <div class="quest-icon">🔮</div>
+                <div style="flex:1;min-width:0;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <div class="card-title" style="color:#d6a6ff;">${t('隐藏探索 · ？？？', 'Secret Trial · ???')}</div>
+                    <span class="soul-reward-tag secret-tag">${unlockHero ? `🎭 ${t('隐藏英雄', 'Secret Hero')} + ` : ''}💎 +${q.rewardShards}</span>
+                  </div>
+                  <div class="card-desc secret-clue" style="margin-top:4px;">“${clue}”</div>
+                </div>
+              </div>
+            `;
+          }
+          return `
+            <div class="quest-card done secret-revealed">
+              <div class="quest-icon">${q.icon}</div>
+              <div style="flex:1;min-width:0;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <div class="card-title" style="color:#7dffcb;">✅ ${q.name}</div>
+                  <span class="soul-reward-tag claimed">${t('已发掘', 'Discovered')} · 💎 +${q.rewardShards}</span>
+                </div>
+                <div class="card-desc" style="margin-top:3px;">${q.desc}</div>
+                ${unlockHero ? `<div class="quest-hero-unlock-pill">🎭 ${t(`已解锁隐藏英雄：${unlockHero.name}`, `Unlocked Secret Hero: ${unlockHero.name}`)}</div>` : ''}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
     } else {
-      const src = this.activeQuestTab === 'milestones' ? MILESTONE_QUESTS : ACHIEVEMENT_QUESTS;
+      const src = this.activeQuestTab === 'milestones' ? MILESTONE_QUESTS : publicAchievements;
       listHtml = src
         .map((rawQ) => {
           const q = locQuest(rawQ);
           const done = metaSave.completedQuests.includes(q.id);
+          const unlockHero = rawQ.unlocksHeroId ? locHero(getHeroById(rawQ.unlocksHeroId)) : null;
           return `
-            <div class="quest-card ${done ? 'done' : ''}">
+            <div class="quest-card ${done ? 'done' : ''} ${unlockHero ? 'hero-unlock-quest' : ''}">
               <div class="quest-icon">${q.icon}</div>
               <div style="flex:1;min-width:0;">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                  <div class="card-title" style="color:${done ? '#6bffab' : 'var(--text)'}">${done ? '✅ ' : ''}${q.name}</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <div class="card-title" style="color:${done ? '#6bffab' : unlockHero ? '#ffe078' : 'var(--text)'}">${done ? '✅ ' : ''}${q.name}</div>
                   <span class="soul-reward-tag ${done ? 'claimed' : ''}">${done ? t('已领取', 'Claimed') : `💎 +${q.rewardShards}`}</span>
                 </div>
                 <div class="card-desc" style="margin-top:3px;">${q.desc}</div>
+                ${unlockHero ? `<div class="quest-hero-unlock-pill">${done ? '🔓' : '🎁'} ${t(`解锁英雄：${unlockHero.name}`, `Unlocks Hero: ${unlockHero.name}`)}</div>` : ''}
               </div>
             </div>
           `;
@@ -950,13 +1049,13 @@ export class GameUI {
 
     this.root.innerHTML = `
       <div class="screen-overlay">
-        <div class="modal-box" style="width:min(980px, 100%);">
+        <div class="modal-box" style="width:min(1020px, 100%);">
           <div class="modal-header">
             <div>
-              <div class="modal-title" style="color:#ffd54a;">📜 ${t('深渊任务与悬赏殿堂', 'Abyss Quests & Bounties')}</div>
+              <div class="modal-title" style="color:#ffd54a;">📜 ${t('深渊任务、试炼与隐藏探索', 'Abyss Quests, Trials & Secrets')}</div>
               <div class="card-sub">${t(
-                '魂晶仅通过完成阶段里程碑、成就与循环悬赏获得！每完成一项悬赏会自动刷新新委托（噩梦/地狱悬赏奖励最高 +35%）',
-                'Soul Shards are earned exclusively via Milestones, Achievements & Bounties! Completed Bounties auto-rotate (Nightmare/Hell +18%/+35%).'
+                '高难公开试炼与神秘隐藏任务均可解锁专属英雄与巨额魂晶！隐藏任务仅提供线索，静待探索发掘。',
+                'Conquer public trials & uncover hidden secret quests to unlock exclusive heroes & Soul Shards!'
               )}</div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
@@ -966,9 +1065,10 @@ export class GameUI {
           </div>
 
           <div class="quest-tabs">
-            <button class="btn btn-sm ${this.activeQuestTab === 'bounties' ? 'btn-gold' : ''}" data-qtab="bounties">🎯 ${t('轮换悬赏', 'Active Bounties')} (${metaSave.activeBounties.length})</button>
-            <button class="btn btn-sm ${this.activeQuestTab === 'milestones' ? 'btn-gold' : ''}" data-qtab="milestones">🏆 ${t('波次里程碑 (5/10/15/20波)', 'Wave Milestones')} (${msDone}/${MILESTONE_QUESTS.length})</button>
-            <button class="btn btn-sm ${this.activeQuestTab === 'achievements' ? 'btn-gold' : ''}" data-qtab="achievements">⭐ ${t('高光成就与职业通关', 'Achievements')} (${achDone}/${ACHIEVEMENT_QUESTS.length})</button>
+            <button class="btn btn-sm ${this.activeQuestTab === 'bounties' ? 'btn-gold' : ''}" data-qtab="bounties">🎯 ${t('轮换悬赏', 'Bounties')} (${metaSave.activeBounties.length})</button>
+            <button class="btn btn-sm ${this.activeQuestTab === 'milestones' ? 'btn-gold' : ''}" data-qtab="milestones">🏆 ${t('波次里程碑', 'Milestones')} (${msDone}/${MILESTONE_QUESTS.length})</button>
+            <button class="btn btn-sm ${this.activeQuestTab === 'achievements' ? 'btn-gold' : ''}" data-qtab="achievements">⭐ ${t('公开成就与试炼', 'Public Trials')} (${achDone}/${publicAchievements.length})</button>
+            <button class="btn btn-sm ${this.activeQuestTab === 'secrets' ? 'btn-soul' : ''}" data-qtab="secrets">🔮 ${t('隐藏探索', 'Secrets')} (${secDone}/${secretAchievements.length})</button>
           </div>
 
           <div class="quests-list">${listHtml}</div>
@@ -978,7 +1078,7 @@ export class GameUI {
 
     this.root.querySelectorAll<HTMLElement>('[data-qtab]').forEach((el) => {
       el.addEventListener('click', () => {
-        this.activeQuestTab = el.dataset.qtab as 'bounties' | 'milestones' | 'achievements';
+        this.activeQuestTab = el.dataset.qtab as 'bounties' | 'milestones' | 'achievements' | 'secrets';
         this.renderQuestsModal(metaSave);
       });
     });
@@ -1988,13 +2088,25 @@ export class GameUI {
     this.root.querySelector('#btn-chest-ok')?.addEventListener('click', () => this.actions.onCloseChest());
   }
 
-  private buildHeroRuleBadgesHtml(heroRaw: HeroDef, showAllClearBadge = false): string {
+  private buildHeroRuleBadgesHtml(heroRaw: HeroDef, showAllClearBadge = false, unarmedChallenge = false): string {
     const pills: Array<{ text: string; kind: 'ban' | 'info' | 'ok' }> = [];
-    if (heroRaw.maxWeapons === 0) {
-      pills.push({ text: t('🚫 禁装备武器 · 0 槽纯技能/体术', '🚫 No Weapons (0 Slots · Pure Skill/Body)'), kind: 'ban' });
+    if (heroRaw.maxWeapons === 0 || unarmedChallenge) {
+      pills.push({
+        text:
+          heroRaw.maxWeapons === 0
+            ? t('🚫 禁装备武器 · 0 槽纯技能/体术', '🚫 No Weapons (0 Slots · Pure Skill/Body)')
+            : t('🚫 空手誓约 · 0 武器通关试炼', '🚫 Unarmed Vow · 0 Weapons Challenge'),
+        kind: 'ban'
+      });
     } else {
       if (typeof heroRaw.maxWeapons === 'number') {
-        pills.push({ text: t(`⚡ 限 ${heroRaw.maxWeapons} 武器槽`, `⚡ Max ${heroRaw.maxWeapons} Slots`), kind: 'info' });
+        pills.push({
+          text:
+            heroRaw.maxWeapons > 6
+              ? t(`👑 ${heroRaw.maxWeapons} 格扩展武器槽`, `👑 ${heroRaw.maxWeapons} Weapon Slots`)
+              : t(`⚡ 限 ${heroRaw.maxWeapons} 武器槽`, `⚡ Max ${heroRaw.maxWeapons} Slots`),
+          kind: 'info'
+        });
       }
       const banned = heroRaw.bannedWeaponCategories ?? [];
       if (banned.includes('ranged') && banned.includes('magic')) {
@@ -2025,9 +2137,10 @@ export class GameUI {
       .join('');
   }
 
-  private getRelicConflictWarning(heroRaw: HeroDef, relic: RelicDef): string | null {
+  private getRelicConflictWarning(heroRaw: HeroDef, relic: RelicDef, unarmedChallenge = false): string | null {
     const warns: string[] = [];
     const mods = relic.statMods;
+    const isZeroWpn = heroRaw.maxWeapons === 0 || unarmedChallenge;
     if (heroRaw.disableCrit && ((mods.critChance ?? 0) > 0 || (mods.critDamage ?? 0) > 0)) {
       warns.push(t('暴击已锁 0%', 'Crit locked at 0%'));
     }
@@ -2040,14 +2153,14 @@ export class GameUI {
     if (heroRaw.disableDodge && (mods.dodge ?? 0) > 0) {
       warns.push(t('闪避锁 0%', 'Dodge locked at 0%'));
     }
-    if (heroRaw.maxWeapons === 0 && (mods.attackSpeedPct ?? 0) > 0) {
+    if (isZeroWpn && (mods.attackSpeedPct ?? 0) > 0) {
       warns.push(t('无武器不吃攻速', 'No weapons for Atk Spd'));
     }
     const banned = heroRaw.bannedWeaponCategories ?? [];
-    if (banned.includes('melee') && (mods.meleeDamage ?? 0) > 0 && heroRaw.specialTrait !== 'bull_explosive') {
+    if (banned.includes('melee') && (mods.meleeDamage ?? 0) > 0 && heroRaw.specialTrait !== 'bull_explosive' && heroRaw.specialTrait !== 'handless_chi') {
       warns.push(t('禁近战武器', 'Melee banned'));
     }
-    if ((banned.includes('ranged') || heroRaw.maxWeapons === 0) && (mods.rangedDamage ?? 0) > 0) {
+    if ((banned.includes('ranged') || isZeroWpn) && (mods.rangedDamage ?? 0) > 0) {
       warns.push(t('禁远程武器', 'Ranged banned'));
     }
     if (banned.includes('magic') && (mods.magicDamage ?? 0) > 0 && heroRaw.specialTrait !== 'plague_contagion') {
@@ -2060,7 +2173,7 @@ export class GameUI {
   private renderInRunHeroBanner(state: RunState, mode: 'shop' | 'levelup' | 'pause'): string {
     const heroRaw = getHeroById(state.heroId);
     const hero = locHero(heroRaw);
-    const rulesHtml = this.buildHeroRuleBadgesHtml(heroRaw, true);
+    const rulesHtml = this.buildHeroRuleBadgesHtml(heroRaw, true, state.unarmedChallenge);
     const expanded = mode === 'pause' || (mode === 'shop' && this.showShopHeroDetails);
     const prosHtml = hero.pros
       .map((line) => `<div class="v7-trait-line pro"><span>✓</span><span>${line}</span></div>`)
@@ -2288,7 +2401,7 @@ export class GameUI {
         } else {
           const relicRaw = getRelicById(o.itemId);
           const relic = locRelic(relicRaw);
-          const conflictWarn = this.getRelicConflictWarning(heroRaw, relicRaw);
+          const conflictWarn = this.getRelicConflictWarning(heroRaw, relicRaw, state.unarmedChallenge);
           const showAdClaim = !o.purchased && !canAfford && adClaimAvail;
           return `
             <div class="offer-card ${o.purchased ? 'sold' : ''}" style="border-color:${o.purchased ? 'var(--border)' : relic.cursed ? '#ff4d6d' : tm.color};box-shadow:${o.purchased ? 'none' : `0 4px 18px ${tm.glow}`}">
@@ -2486,7 +2599,7 @@ export class GameUI {
                         </div>
                         ${hasAnyMergeable ? `<button class="btn btn-sm btn-gold" id="btn-auto-merge-all">⚡ ${t('一键合成', 'Merge All')}</button>` : ''}
                       </div>
-                      <div class="inventory-grid v7-inventory-grid">${invHtml}</div>
+                      <div class="inventory-grid v7-inventory-grid ${maxSlots === 7 ? 'slots-7' : ''}">${invHtml}</div>
                     `
                 }
               </div>

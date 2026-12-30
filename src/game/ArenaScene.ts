@@ -185,7 +185,7 @@ interface EnemyEntity {
 
 interface AlliedUnit {
   alive: boolean;
-  kind: 'skeleton' | 'turret' | 'totem' | 'mirage';
+  kind: 'skeleton' | 'turret' | 'totem' | 'mirage' | 'mini_slime' | 'cyber_drone';
   x: number;
   y: number;
   damage: number;
@@ -493,6 +493,22 @@ export class ArenaScene extends Phaser.Scene {
   private standStillTimer = 0;
   private shrineFrenzyTimer = 0;
   private windBoostTimer = 0;
+  private handlessAutoTimer = 0;
+  private handlessLotusTimer = 0;
+  private handlessLotusAccum = 0;
+  private pacifistPulseTimer = 0;
+  private pacifistUltTimer = 0;
+  private pacifistUltAccum = 0;
+  private slimePickupCounter = 0;
+  private cyberCritCounter = 0;
+  private cyberOverclockTimer = 0;
+  private cyberOverclockAccum = 0;
+  private cyberOverheatTimer = 0;
+  private reaperDrainAccum = 0;
+  private reaperDomainTimer = 0;
+  private golemCoinCounter = 0;
+  private golemOverdriveTimer = 0;
+  private golemOverdriveAccum = 0;
 
   private regenAccum = 0;
   private playerSlowTimer = 0;
@@ -507,6 +523,7 @@ export class ArenaScene extends Phaser.Scene {
   private waveChestsCollected = 0;
   private waveBankedReturned = 0;
   private waveKills = 0;
+  private waveDamageTaken = 0;
   private finalFiveAlerted = false;
 
   // World layers
@@ -595,6 +612,15 @@ export class ArenaScene extends Phaser.Scene {
 
   private recordDamage(sourceKey: string, amount: number): void {
     if (!this.runState || amount <= 0) return;
+    if (
+      sourceKey !== 'skill' &&
+      sourceKey !== 'relic' &&
+      sourceKey !== 'barrel' &&
+      sourceKey !== 'shrine' &&
+      sourceKey !== 'poison'
+    ) {
+      this.runState.usedWeaponInRun = true;
+    }
     this.runState.damageDealt += amount;
     this.runState.damageBySource[sourceKey] = (this.runState.damageBySource[sourceKey] ?? 0) + amount;
     this.runState.waveDamageBySource[sourceKey] = (this.runState.waveDamageBySource[sourceKey] ?? 0) + amount;
@@ -915,20 +941,20 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private getWaveHpScale(wave: number): number {
-    if (wave <= 1) return 0.65;
-    const stageMult = 1 + Math.floor((wave - 1) / 5) * 0.22;
-    let base = 0.72 + (wave - 1) * 0.42 + Math.pow(wave - 1, 1.92) * 0.115;
-    if (wave > 20) base *= Math.pow(1.16, wave - 20);
+    if (wave <= 1) return 0.62;
+    const stageMult = 1 + Math.floor((wave - 1) / 5) * 0.14;
+    let base = 0.76 + (wave - 1) * 0.3 + Math.pow(wave - 1, 1.55) * 0.055;
+    if (wave > 20) base *= Math.pow(1.13, wave - 20);
     return base * stageMult;
   }
 
   private getWaveDmgScale(wave: number): number {
-    if (wave <= 1) return 0.72;
-    return 0.84 + (wave - 1) * 0.16 + Math.pow(Math.max(0, wave - 3), 1.38) * 0.045;
+    if (wave <= 1) return 0.7;
+    return 0.8 + (wave - 1) * 0.105 + Math.pow(Math.max(0, wave - 4), 1.28) * 0.024;
   }
 
   private getWaveSpeedScale(wave: number): number {
-    return 1 + Math.min(0.42, (wave - 1) * 0.022);
+    return 1 + Math.min(0.28, (wave - 1) * 0.015);
   }
 
   private isCurrentWaveBoss(state: RunState): boolean {
@@ -995,6 +1021,7 @@ export class ArenaScene extends Phaser.Scene {
     this.waveChestsCollected = 0;
     this.waveBankedReturned = 0;
     this.waveKills = 0;
+    this.waveDamageTaken = 0;
     this.finalFiveAlerted = false;
 
     const map = this.mapDef;
@@ -1053,6 +1080,22 @@ export class ArenaScene extends Phaser.Scene {
     this.standStillTimer = 0;
     this.shrineFrenzyTimer = 0;
     this.windBoostTimer = 0;
+    this.handlessAutoTimer = 0.7;
+    this.handlessLotusTimer = 0;
+    this.handlessLotusAccum = 0;
+    this.pacifistPulseTimer = 1.1;
+    this.pacifistUltTimer = 0;
+    this.pacifistUltAccum = 0;
+    this.slimePickupCounter = 0;
+    this.cyberCritCounter = 0;
+    this.cyberOverclockTimer = 0;
+    this.cyberOverclockAccum = 0;
+    this.cyberOverheatTimer = 0;
+    this.reaperDrainAccum = 0;
+    this.reaperDomainTimer = 0;
+    this.golemCoinCounter = 0;
+    this.golemOverdriveTimer = 0;
+    this.golemOverdriveAccum = 0;
     this.dodgeCooldownLeft = 0;
     this.skillCooldownLeft = 0;
     this.ultCooldownLeft = 0;
@@ -1076,9 +1119,9 @@ export class ArenaScene extends Phaser.Scene {
       state.shield = getHeroById(state.heroId).specialTrait === 'seraph_shield' ? Math.round(this.effStats.maxHp * 0.2) : 0;
     } else {
       const missingHp = Math.max(0, this.effStats.maxHp - state.hp);
-      state.hp = Math.min(this.effStats.maxHp, state.hp + Math.round(missingHp * 0.35));
+      state.hp = Math.min(this.effStats.maxHp, state.hp + Math.round(missingHp * 0.4));
       const missingMp = Math.max(0, this.effStats.maxMp - state.mp);
-      state.mp = Math.min(this.effStats.maxMp, state.mp + Math.round(missingMp * 0.35));
+      state.mp = Math.min(this.effStats.maxMp, state.mp + Math.round(missingMp * 0.4));
       if (getHeroById(state.heroId).specialTrait === 'seraph_shield') {
         state.shield = Math.max(state.shield, Math.round(this.effStats.maxHp * 0.18));
       } else {
@@ -1162,6 +1205,9 @@ export class ArenaScene extends Phaser.Scene {
     if (hero.specialTrait === 'shaman_totem') {
       const startTotemDmg = Math.round((28 + this.effStats.magicDamage * 2.2) * (1 + this.effStats.damagePct / 100));
       this.spawnAlly('totem', this.playerX + 64, this.playerY + 18, startTotemDmg, 14, 'skill');
+    } else if (hero.specialTrait === 'cyber_overclock') {
+      const droneDmg = Math.round((22 + this.effStats.rangedDamage * 1.6 + this.effStats.magicDamage * 1.4) * (1 + this.effStats.damagePct / 100));
+      this.spawnAlly('cyber_drone', this.playerX + 54, this.playerY - 28, droneDmg, 999, 'skill');
     }
 
     const initialBarrels = this.waveEvent === 'volatile_arena' ? 11 : 7;
@@ -1573,7 +1619,12 @@ export class ArenaScene extends Phaser.Scene {
       this.colossusAvatarTimer > 0 ||
       this.moltenFurnaceTimer > 0 ||
       this.starfallUltTimer > 0 ||
-      this.highNoonTimer > 0;
+      this.highNoonTimer > 0 ||
+      this.handlessLotusTimer > 0 ||
+      this.pacifistUltTimer > 0 ||
+      this.cyberOverclockTimer > 0 ||
+      this.reaperDomainTimer > 0 ||
+      this.golemOverdriveTimer > 0;
 
     if (this.playerInvuln > 0) this.playerInvuln -= dt;
     if (this.perfectDodgeWindow > 0) this.perfectDodgeWindow = Math.max(0, this.perfectDodgeWindow - dt);
@@ -1597,7 +1648,18 @@ export class ArenaScene extends Phaser.Scene {
     if (this.midasTouchTimer > 0) this.midasTouchTimer = Math.max(0, this.midasTouchTimer - dt);
     if (this.chronoRiftTimer > 0) this.chronoRiftTimer = Math.max(0, this.chronoRiftTimer - dt);
     if (this.colossusAvatarTimer > 0) this.colossusAvatarTimer = Math.max(0, this.colossusAvatarTimer - dt);
+    if (this.cyberOverheatTimer > 0) this.cyberOverheatTimer = Math.max(0, this.cyberOverheatTimer - dt);
+    if (this.reaperDomainTimer > 0) this.reaperDomainTimer = Math.max(0, this.reaperDomainTimer - dt);
     if (this.afterimageAccum > 0) this.afterimageAccum -= dt;
+
+    // Reaper passive: Soul Drain loses 1 HP every 4s (cannot kill, min 1 HP)
+    if (hero.specialTrait === 'reaper_execute' && state.hp > 1) {
+      this.reaperDrainAccum += dt;
+      if (this.reaperDrainAccum >= 4.0) {
+        this.reaperDrainAccum -= 4.0;
+        state.hp = Math.max(1, state.hp - 1);
+      }
+    }
 
     if (stats.hpRegen > 0) {
       this.regenAccum += stats.hpRegen * dt;
@@ -1608,9 +1670,10 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    const baseMpRegen = stats.mpRegen * (this.waveEvent === 'mana_drought' ? 0.6 : 1);
+    const baseMpRegen =
+      this.cyberOverheatTimer > 0 ? 0 : stats.mpRegen * (this.waveEvent === 'mana_drought' ? 0.6 : 1);
     const effMpRegen = baseMpRegen + (this.waveEvent === 'mana_storm' ? 1.8 : 0);
-    if (state.mp < stats.maxMp) {
+    if (state.mp < stats.maxMp && effMpRegen > 0) {
       state.mp = Math.min(stats.maxMp, state.mp + effMpRegen * dt);
     }
 
@@ -1633,6 +1696,59 @@ export class ArenaScene extends Phaser.Scene {
         if (tg) {
           const boltDmg = Math.round((42 + stats.magicDamage * 2.8) * (1 + stats.damagePct / 100));
           this.castChainLightning(this.playerX, this.playerY, tg, boltDmg, Math.random() * 100 < stats.critChance, 5, 0xb878ff, 'skill');
+        }
+      }
+    } else if (hero.specialTrait === 'handless_chi') {
+      // Armless Monk passive: auto-release Spirit Chi shockwave every 1.15s!
+      this.handlessAutoTimer -= dt;
+      if (this.handlessAutoTimer <= 0) {
+        this.handlessAutoTimer = this.handlessLotusTimer > 0 ? 0.65 : 1.15;
+        const rad = Math.round(188 * (1 + stats.rangePct / 100));
+        const chiDmg = Math.round(
+          (34 + stats.maxHp * 0.28 + stats.armor * 3.8 + stats.moveSpeed * 0.16 + stats.meleeDamage * 2.1 + stats.magicDamage * 1.8) *
+            (1 + stats.damagePct / 100)
+        );
+        const hasNear = this.enemies.some(
+          (e) => e.alive && Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius + 30
+        );
+        if (hasNear) {
+          this.spawnRingEffect(this.playerX, this.playerY, rad, 0xffd966, 0.26);
+          this.damageInteractablesInRadius(this.playerX, this.playerY, rad, chiDmg);
+          for (const e of [...this.enemies]) {
+            if (!e.alive) continue;
+            if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+              this.damageEnemy(e, chiDmg, Math.random() * 100 < stats.critChance, 220, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+            }
+          }
+        }
+      }
+    } else if (hero.specialTrait === 'pacifist_song') {
+      // Pacifist passive: gentle serene aura repels & slows nearby mobs every 1.8s!
+      this.pacifistPulseTimer -= dt;
+      if (this.pacifistPulseTimer <= 0) {
+        this.pacifistPulseTimer = 1.8;
+        const rad = Math.round(175 * (1 + stats.rangePct / 100));
+        const hasNear = this.enemies.some(
+          (e) => e.alive && Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius
+        );
+        if (hasNear) {
+          this.spawnRingEffect(this.playerX, this.playerY, rad, 0x7dffcb, 0.28);
+          for (const e of [...this.enemies]) {
+            if (!e.alive) continue;
+            if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+              const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
+              const isBossy = e.def.role === 'boss' || e.def.role === 'miniboss';
+              if (isBossy) {
+                const sonicDmg = Math.round((32 + stats.magicDamage * 2.2 + stats.armor * 2.5));
+                this.damageEnemy(e, sonicDmg, false, 90, ang, false, 'skill');
+              } else {
+                e.vx += Math.cos(ang) * 290;
+                e.vy += Math.sin(ang) * 290;
+                e.slowTimer = Math.max(e.slowTimer, 2.0);
+                e.slowFactor = Math.min(e.slowFactor || 1, 0.55);
+              }
+            }
+          }
         }
       }
     }
@@ -1680,7 +1796,8 @@ export class ArenaScene extends Phaser.Scene {
       if (this.midasTouchTimer > 0) speed *= 1.25;
       if (this.chronoRiftTimer > 0) speed *= 1.35;
       if (this.moltenFurnaceTimer > 0) speed *= 1.3;
-      if (this.playerSlowTimer > 0 && this.colossusAvatarTimer <= 0) speed *= 0.65;
+      if (this.pacifistUltTimer > 0) speed *= 1.4;
+      if (this.playerSlowTimer > 0 && this.colossusAvatarTimer <= 0 && this.pacifistUltTimer <= 0) speed *= 0.65;
       if (this.shadowDanceTimer > 0) speed *= 1.72;
       this.playerX += ix * speed * dt;
       this.playerY += iy * speed * dt;
@@ -1791,6 +1908,32 @@ export class ArenaScene extends Phaser.Scene {
       this.playerAuraGfx.lineStyle(3.2, 0xff7838, 0.9);
       this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 54 + Math.sin(this.time.now / 60) * 5);
     }
+    if (this.handlessLotusTimer > 0) {
+      this.playerAuraGfx.fillStyle(0xffd966, 0.13);
+      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, 56);
+      this.playerAuraGfx.lineStyle(3, 0xffe88c, 0.9);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 56 + Math.sin(this.time.now / 55) * 5);
+    }
+    if (this.pacifistUltTimer > 0) {
+      this.playerAuraGfx.fillStyle(0x7dffcb, 0.14);
+      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, 52);
+      this.playerAuraGfx.lineStyle(3, 0xa8ffe0, 0.88);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 52 + Math.cos(this.time.now / 70) * 4);
+    }
+    if (this.cyberOverclockTimer > 0) {
+      this.playerAuraGfx.lineStyle(3, 0x3df5ff, 0.9);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 46 + Math.sin(this.time.now / 50) * 4);
+    }
+    if (this.reaperDomainTimer > 0) {
+      this.playerAuraGfx.fillStyle(0xa838ff, 0.14);
+      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, 56);
+      this.playerAuraGfx.lineStyle(3, 0xd980ff, 0.88);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 56);
+    }
+    if (this.golemOverdriveTimer > 0) {
+      this.playerAuraGfx.lineStyle(3.2, 0x66b8ff, 0.9);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 48 + Math.sin(this.time.now / 65) * 4);
+    }
   }
 
   private triggerBullExplosion(scale = 1.0): void {
@@ -1869,6 +2012,23 @@ export class ArenaScene extends Phaser.Scene {
     } else if (rollHero.specialTrait === 'mirage_clone') {
       const cloneDmg = Math.round((26 + this.effStats.meleeDamage * 2.1 + this.effStats.magicDamage * 1.4) * (1 + this.effStats.damagePct / 100));
       this.spawnAlly('mirage', this.playerX, this.playerY, cloneDmg, 6.5, 'skill');
+    } else if (rollHero.specialTrait === 'handless_chi') {
+      // Armless Monk passive: Dodge triggers Void Vacuum Burst & refunds +14 MP!
+      this.runState.mp = Math.min(this.effStats.maxMp, this.runState.mp + 14);
+      const rad = Math.round(205 * (1 + this.effStats.rangePct / 100));
+      const dmg = Math.round(
+        (42 + this.effStats.maxHp * 0.34 + this.effStats.armor * 4.5 + this.effStats.moveSpeed * 0.18 + this.effStats.meleeDamage * 2.2) *
+          (1 + this.effStats.damagePct / 100)
+      );
+      this.spawnRingEffect(this.playerX, this.playerY, rad, 0xffd966, 0.3);
+      this.damageInteractablesInRadius(this.playerX, this.playerY, rad, dmg);
+      for (const e of [...this.enemies]) {
+        if (!e.alive) continue;
+        if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+          this.damageEnemy(e, dmg, true, 240, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+        }
+      }
+      this.spawnFloatingText(this.playerX, this.playerY - 34, t('🌀 真空震荡 +14MP', '🌀 Chi Pulse +14MP'), '#ffe27a', 14, true);
     }
   }
 
@@ -1885,6 +2045,10 @@ export class ArenaScene extends Phaser.Scene {
           : 4
         : kind === 'mirage'
         ? 5
+        : kind === 'mini_slime'
+        ? 8
+        : kind === 'cyber_drone'
+        ? 4
         : MAX_ALLIES;
     const sameKind = this.allies.filter((a) => a.alive && a.kind === kind);
     if (sameKind.length >= cap) {
@@ -1903,6 +2067,10 @@ export class ArenaScene extends Phaser.Scene {
         ? 'summon_turret'
         : kind === 'mirage'
         ? 'hero_mirage'
+        : kind === 'mini_slime'
+        ? 'summon_mini_slime'
+        : kind === 'cyber_drone'
+        ? 'summon_cyber_drone'
         : 'summon_totem';
     const shadow = this.add.ellipse(x, y + 18, 30, 11, 0x000000, 0.4).setDepth(15);
     const sprite = this.add
@@ -1962,6 +2130,10 @@ export class ArenaScene extends Phaser.Scene {
             ? 'summon_turret'
             : a.kind === 'mirage'
             ? 'hero_mirage'
+            : a.kind === 'mini_slime'
+            ? 'summon_mini_slime'
+            : a.kind === 'cyber_drone'
+            ? 'summon_cyber_drone'
             : 'summon_totem';
         a.sprite.setTexture(`${tex}_${frame}`);
       }
@@ -2087,6 +2259,65 @@ export class ArenaScene extends Phaser.Scene {
           const orbitA = nowSec * 2.2 + a.animOffset;
           a.x = Phaser.Math.Linear(a.x, this.playerX + Math.cos(orbitA) * 74, 4.2 * dt);
           a.y = Phaser.Math.Linear(a.y, this.playerY + Math.sin(orbitA) * 74, 4.2 * dt);
+        }
+      } else if (a.kind === 'mini_slime') {
+        const target = this.findNearestEnemy(a.x, a.y, 640);
+        if (target) {
+          const ang = Math.atan2(target.y - a.y, target.x - a.x);
+          a.x += Math.cos(ang) * 310 * dt;
+          a.y += Math.sin(ang) * 310 * dt;
+          a.sprite.setFlipX(target.x < a.x);
+          a.fireCd -= dt;
+          if (a.fireCd <= 0 && Phaser.Math.Distance.Between(a.x, a.y, target.x, target.y) <= target.def.radius + 26) {
+            a.fireCd = 0.52 * cdMult;
+            const hitDmg = Math.round(a.damage * dmgMult);
+            this.spawnRingEffect(a.x, a.y, 58, 0x54ff88, 0.2);
+            for (const e of [...this.enemies]) {
+              if (!e.alive) continue;
+              if (Phaser.Math.Distance.Between(a.x, a.y, e.x, e.y) <= 58 + e.def.radius) {
+                this.damageEnemy(e, hitDmg, Math.random() * 100 < this.effStats.critChance, 110, Math.atan2(e.y - a.y, e.x - a.x), false, a.sourceKey);
+                if (e.alive) {
+                  e.poisonTimer = Math.max(e.poisonTimer, 2.6);
+                  e.poisonDps = Math.max(e.poisonDps, Math.round(hitDmg * 0.45));
+                }
+              }
+            }
+          }
+        } else {
+          const orbitA = nowSec * 2.5 + a.animOffset;
+          a.x = Phaser.Math.Linear(a.x, this.playerX + Math.cos(orbitA) * 66, 4.8 * dt);
+          a.y = Phaser.Math.Linear(a.y, this.playerY + Math.sin(orbitA) * 66, 4.8 * dt);
+        }
+      } else if (a.kind === 'cyber_drone') {
+        const orbitA = nowSec * 2.6 + a.animOffset;
+        const desiredX = this.playerX + Math.cos(orbitA) * 76;
+        const desiredY = this.playerY + Math.sin(orbitA) * 68 - 14;
+        a.x = Phaser.Math.Linear(a.x, desiredX, 6.2 * dt);
+        a.y = Phaser.Math.Linear(a.y, desiredY, 6.2 * dt);
+        a.fireCd -= dt;
+        const oc = this.cyberOverclockTimer > 0;
+        if (a.fireCd <= 0) {
+          const target = this.findNearestEnemy(a.x, a.y, 520);
+          if (target) {
+            a.fireCd = (oc ? 0.22 : 0.44) * cdMult;
+            const ang = Math.atan2(target.y - a.y, target.x - a.x);
+            a.sprite.setFlipX(target.x < a.x);
+            sound.shoot();
+            this.spawnPlayerProjectile({
+              sourceKey: a.sourceKey,
+              x: a.x,
+              y: a.y,
+              angle: ang,
+              speed: 880,
+              radius: oc ? 6 : 5,
+              damage: Math.round(a.damage * dmgMult * (oc ? 1.3 : 1)),
+              crit: Math.random() * 100 < this.effStats.critChance + 14,
+              knockback: 50,
+              pierce: oc ? 2 : 1,
+              life: 0.72,
+              color: oc ? 0xff4dff : 0x3df5ff
+            });
+          }
         }
       }
 
@@ -2516,6 +2747,185 @@ export class ArenaScene extends Phaser.Scene {
         }
       }
       this.spawnFloatingText(this.playerX, this.playerY - 36, `⚡ ${locHero(hero).skillName}!`, '#6effc8', 17, true);
+    } else if (hero.specialTrait === 'handless_chi') {
+      // Erase enemy projectiles within 240px!
+      for (const p of [...this.projectiles]) {
+        if (!p.fromPlayer && Phaser.Math.Distance.Between(this.playerX, this.playerY, p.x, p.y) <= 240) {
+          this.removeProjectile(p);
+        }
+      }
+      const baseDmg = Math.round(
+        (52 + stats.maxHp * 0.36 + stats.armor * 4.5 + stats.moveSpeed * 0.22 + stats.meleeDamage * 2.4 + stats.magicDamage * 2.0) *
+          totalDmgMult
+      );
+      [
+        { delay: 0, r: 145, mult: 1.0 },
+        { delay: 130, r: 225, mult: 1.2 },
+        { delay: 260, r: 300, mult: 1.4 }
+      ].forEach((rg) => {
+        this.time.delayedCall(rg.delay, () => {
+          if (!this.active || this.endingWave) return;
+          const rad = rg.r * (1 + stats.rangePct / 100);
+          const dmg = Math.round(baseDmg * rg.mult);
+          sound.explosion();
+          this.spawnRingEffect(this.playerX, this.playerY, rad, 0xffd966, 0.32);
+          this.damageInteractablesInRadius(this.playerX, this.playerY, rad, dmg);
+          for (const e of [...this.enemies]) {
+            if (!e.alive) continue;
+            if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+              this.damageEnemy(e, dmg, true, 290, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+              if (e.alive) e.stunTimer = Math.max(e.stunTimer, e.def.role === 'boss' ? 0.35 : 1.2);
+            }
+          }
+        });
+      });
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `🧘 ${locHero(hero).skillName}!`, '#ffd966', 17, true);
+    } else if (hero.specialTrait === 'pacifist_song') {
+      const rad = Math.round(290 * (1 + stats.rangePct / 100));
+      for (const p of [...this.projectiles]) {
+        if (!p.fromPlayer && Phaser.Math.Distance.Between(this.playerX, this.playerY, p.x, p.y) <= rad) {
+          this.removeProjectile(p);
+        }
+      }
+      const healAmt = Math.round(stats.maxHp * 0.14);
+      this.healPlayer(healAmt, true);
+      state.shield = Math.max(state.shield, Math.round(stats.maxHp * 0.15));
+      this.spawnRingEffect(this.playerX, this.playerY, rad, 0x7dffcb, 0.42);
+      for (const e of [...this.enemies]) {
+        if (!e.alive) continue;
+        if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+          const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
+          const isBossy = e.def.role === 'boss' || e.def.role === 'miniboss' || e.def.role === 'elite';
+          if (isBossy) {
+            const sonicDmg = Math.round((68 + stats.magicDamage * 3.0 + stats.armor * 4.5));
+            this.damageEnemy(e, sonicDmg, false, 180, ang, false, 'skill');
+          } else {
+            e.vx += Math.cos(ang) * 440;
+            e.vy += Math.sin(ang) * 440;
+          }
+          if (e.alive && e.sprite.active) {
+            e.slowTimer = Math.max(e.slowTimer, 3.5);
+            e.slowFactor = Math.min(e.slowFactor || 1, e.def.role === 'boss' ? 0.6 : 0.35);
+            e.sprite.setTint(0x9effdb);
+          }
+        }
+      }
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `🕊️ ${locHero(hero).skillName}!`, '#7dffcb', 17, true);
+    } else if (hero.specialTrait === 'slime_split') {
+      this.playerDashTimer = 0.24;
+      this.playerInvuln = Math.max(this.playerInvuln, 0.5);
+      this.playerDashVx = this.lastMoveX * 720;
+      this.playerDashVy = this.lastMoveY * 720;
+      const slamDmg = Math.round((46 + stats.maxHp * 0.35 + stats.magicDamage * 2.2 + stats.meleeDamage * 2.0) * totalDmgMult);
+      const miniDmg = Math.round((24 + stats.maxHp * 0.16 + stats.magicDamage * 1.4) * totalDmgMult);
+      [120, 260].forEach((delay, idx) => {
+        this.time.delayedCall(delay, () => {
+          if (!this.active || this.endingWave) return;
+          const rad = (idx === 0 ? 140 : 185) * (1 + stats.rangePct / 100);
+          sound.explosion();
+          this.spawnRingEffect(this.playerX, this.playerY, rad, 0x54ff88, 0.3);
+          this.damageInteractablesInRadius(this.playerX, this.playerY, rad, slamDmg);
+          this.zones.push({
+            alive: true,
+            kind: 'player_acid',
+            x: this.playerX,
+            y: this.playerY,
+            radius: rad * 0.72,
+            warnLeft: 0,
+            warnTotal: 0.1,
+            activeLeft: 3.8,
+            tickAccum: 0,
+            damage: Math.round(slamDmg * 0.35),
+            sourceKey: 'skill',
+            triggered: true,
+            gfx: this.add.graphics().setDepth(13)
+          });
+          for (const e of [...this.enemies]) {
+            if (!e.alive) continue;
+            if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+              this.damageEnemy(e, slamDmg, false, 190, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+              if (e.alive) {
+                e.slowTimer = Math.max(e.slowTimer, 2.5);
+                e.slowFactor = Math.min(e.slowFactor || 1, 0.45);
+              }
+            }
+          }
+          if (idx === 1) {
+            for (let k = 0; k < 3; k++) {
+              const a = (k / 3) * Math.PI * 2;
+              this.spawnAlly('mini_slime', this.playerX + Math.cos(a) * 44, this.playerY + Math.sin(a) * 44, miniDmg, 11, 'skill');
+            }
+          }
+        });
+      });
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `🟢 ${locHero(hero).skillName}!`, '#54ff88', 17, true);
+    } else if (hero.specialTrait === 'cyber_overclock') {
+      const startX = this.playerX;
+      const startY = this.playerY;
+      this.playerDashTimer = 0.2;
+      this.playerInvuln = Math.max(this.playerInvuln, 0.48);
+      this.playerDashVx = this.lastMoveX * 920;
+      this.playerDashVy = this.lastMoveY * 920;
+      const slashDmg = Math.round((66 + stats.meleeDamage * 2.6 + stats.rangedDamage * 2.2) * totalDmgMult * (stats.critDamage / 100));
+      const droneDmg = Math.round((24 + stats.rangedDamage * 1.6 + stats.magicDamage * 1.4) * totalDmgMult);
+      this.spawnAlly('cyber_drone', this.playerX, this.playerY, droneDmg, 12, 'skill');
+      this.time.delayedCall(190, () => {
+        if (!this.active || this.endingWave) return;
+        const ang = Math.atan2(this.playerY - startY, this.playerX - startX);
+        const len = Math.max(140, Phaser.Math.Distance.Between(startX, startY, this.playerX, this.playerY));
+        this.spawnLineSlash(startX, startY, ang, len, 0x3df5ff, 22);
+        this.spawnRingEffect(this.playerX, this.playerY, 130, 0xff4dff, 0.28);
+        for (const e of [...this.enemies]) {
+          if (!e.alive) continue;
+          if (this.pointToSegmentDistance(e.x, e.y, startX, startY, this.playerX, this.playerY) <= 72 + e.def.radius) {
+            this.damageEnemy(e, slashDmg, true, 160, ang, false, 'skill');
+            if (e.alive) e.stunTimer = Math.max(e.stunTimer, e.def.role === 'boss' ? 0.35 : 1.8);
+          }
+        }
+      });
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `⚡ ${locHero(hero).skillName}!`, '#3df5ff', 17, true);
+    } else if (hero.specialTrait === 'reaper_execute') {
+      const rad = Math.round(245 * (1 + stats.rangePct / 100));
+      const dmg = Math.round((68 + stats.meleeDamage * 2.9 + stats.magicDamage * 2.0) * totalDmgMult);
+      this.spawnRingEffect(this.playerX, this.playerY, rad, 0xd075ff, 0.38);
+      this.shakeCamera(160, 0.009);
+      this.damageInteractablesInRadius(this.playerX, this.playerY, rad, dmg);
+      for (const e of [...this.enemies]) {
+        if (!e.alive) continue;
+        const dist = Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y);
+        if (dist <= rad + e.def.radius) {
+          if (e.def.role !== 'boss') {
+            const pullA = Math.atan2(this.playerY - e.y, this.playerX - e.x);
+            e.x += Math.cos(pullA) * Math.min(dist * 0.45, 78);
+            e.y += Math.sin(pullA) * Math.min(dist * 0.45, 78);
+          }
+          this.damageEnemy(e, dmg, true, 50, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+        }
+      }
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `☠️ ${locHero(hero).skillName}!`, '#d075ff', 17, true);
+    } else if (hero.specialTrait === 'golem_singularity') {
+      const rad = Math.round(320 * (1 + stats.rangePct / 100));
+      const dmg = Math.round((58 + stats.armor * 4.2 + stats.magicDamage * 2.6 + stats.maxHp * 0.24) * totalDmgMult);
+      // Magnetize EVERY pickup on the entire arena!
+      for (const pk of this.pickups) {
+        if (pk.alive) pk.magnetized = true;
+      }
+      this.spawnRingEffect(this.playerX, this.playerY, rad, 0x66b8ff, 0.42);
+      this.shakeCamera(170, 0.009);
+      this.damageInteractablesInRadius(this.playerX, this.playerY, rad, dmg);
+      for (const e of [...this.enemies]) {
+        if (!e.alive) continue;
+        const dist = Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y);
+        if (dist <= rad + e.def.radius) {
+          if (e.def.role !== 'boss') {
+            const pullA = Math.atan2(this.playerY - e.y, this.playerX - e.x);
+            e.x += Math.cos(pullA) * Math.min(dist * 0.55, 110);
+            e.y += Math.sin(pullA) * Math.min(dist * 0.55, 110);
+          }
+          this.damageEnemy(e, dmg, true, 120, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+        }
+      }
+      this.spawnFloatingText(this.playerX, this.playerY - 36, `💠 ${locHero(hero).skillName}!`, '#66b8ff', 17, true);
     }
   }
 
@@ -2771,6 +3181,71 @@ export class ArenaScene extends Phaser.Scene {
       }
       this.spawnRingEffect(this.playerX, this.playerY, 260, 0x6effc8, 0.42);
       this.spawnFloatingText(this.playerX, this.playerY - 42, `⚡ ${locHero(hero).ultName}!`, '#6effc8', 20, true);
+    } else if (hero.specialTrait === 'handless_chi') {
+      this.handlessLotusTimer = 4.8;
+      this.handlessLotusAccum = 0;
+      this.spawnRingEffect(this.playerX, this.playerY, 260, 0xffd966, 0.42);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `🧘 ${locHero(hero).ultName}!`, '#ffd966', 20, true);
+    } else if (hero.specialTrait === 'pacifist_song') {
+      this.pacifistUltTimer = 5.0;
+      this.pacifistUltAccum = 0;
+      this.playerSlowTimer = 0;
+      state.shield = Math.max(state.shield, Math.round(stats.maxHp * 0.25));
+      this.spawnRingEffect(this.playerX, this.playerY, 310, 0x7dffcb, 0.45);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `🕊️ ${locHero(hero).ultName}!`, '#7dffcb', 20, true);
+    } else if (hero.specialTrait === 'slime_split') {
+      const healAmt = Math.round(stats.maxHp * 0.25);
+      this.healPlayer(healAmt, true);
+      const waveRad = Math.round(300 * (1 + stats.rangePct / 100));
+      const waveDmg = Math.round((68 + stats.maxHp * 0.42 + stats.magicDamage * 2.6) * totalDmgMult);
+      const miniDmg = Math.round((30 + stats.maxHp * 0.2 + stats.magicDamage * 1.6) * totalDmgMult);
+      this.spawnRingEffect(this.playerX, this.playerY, waveRad, 0x54ff88, 0.44);
+      this.damageInteractablesInRadius(this.playerX, this.playerY, waveRad, waveDmg);
+      for (const e of [...this.enemies]) {
+        if (!e.alive) continue;
+        if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= waveRad + e.def.radius) {
+          this.damageEnemy(e, waveDmg, false, 210, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+          if (e.alive) {
+            e.poisonTimer = Math.max(e.poisonTimer, 4.0);
+            e.poisonDps = Math.max(e.poisonDps, Math.round(waveDmg * 0.35));
+          }
+        }
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        this.spawnAlly('mini_slime', this.playerX + Math.cos(a) * 62, this.playerY + Math.sin(a) * 62, miniDmg, 13, 'skill');
+      }
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `🟢 ${locHero(hero).ultName}!`, '#54ff88', 20, true);
+    } else if (hero.specialTrait === 'cyber_overclock') {
+      this.cyberOverclockTimer = 5.0;
+      this.cyberOverclockAccum = 0;
+      const droneDmg = Math.round((28 + stats.rangedDamage * 1.9 + stats.magicDamage * 1.6) * totalDmgMult);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        this.spawnAlly('cyber_drone', this.playerX + Math.cos(a) * 66, this.playerY + Math.sin(a) * 66, droneDmg, 11, 'skill');
+      }
+      this.spawnRingEffect(this.playerX, this.playerY, 260, 0x3df5ff, 0.42);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `🤖 ${locHero(hero).ultName}!`, '#3df5ff', 20, true);
+    } else if (hero.specialTrait === 'reaper_execute') {
+      this.reaperDomainTimer = 4.5;
+      this.healPlayer(Math.round(stats.maxHp * 0.1), true);
+      const dmg = Math.round((78 + stats.meleeDamage * 3.2 + stats.magicDamage * 2.4) * totalDmgMult);
+      this.spawnRingEffect(this.playerX, this.playerY, 400, 0xd075ff, 0.48);
+      for (const e of [...this.enemies]) {
+        if (!e.alive) continue;
+        if (e.def.role !== 'boss' && e.def.role !== 'miniboss' && e.hp / e.maxHp <= 0.36) {
+          this.spawnRingEffect(e.x, e.y, 92, 0xd075ff, 0.25);
+          this.damageEnemy(e, e.hp + 10, true, 0, 0, false, 'skill');
+        } else if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= 360 + e.def.radius) {
+          this.damageEnemy(e, dmg, true, 120, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+        }
+      }
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `☠️ ${locHero(hero).ultName}!`, '#d075ff', 20, true);
+    } else if (hero.specialTrait === 'golem_singularity') {
+      this.golemOverdriveTimer = 5.0;
+      this.golemOverdriveAccum = 0;
+      this.spawnRingEffect(this.playerX, this.playerY, 270, 0x66b8ff, 0.44);
+      this.spawnFloatingText(this.playerX, this.playerY - 42, `💠 ${locHero(hero).ultName}!`, '#66b8ff', 20, true);
     }
   }
 
@@ -2969,6 +3444,104 @@ export class ArenaScene extends Phaser.Scene {
         }
       }
     }
+
+    if (this.handlessLotusTimer > 0) {
+      this.handlessLotusTimer -= dt;
+      this.handlessLotusAccum -= dt;
+      if (this.handlessLotusAccum <= 0) {
+        this.handlessLotusAccum = 0.48;
+        this.healPlayer(Math.max(2, Math.round(stats.maxHp * 0.024)), false);
+        const rad = Math.round(245 * (1 + stats.rangePct / 100));
+        const dmg = Math.round(
+          (48 + stats.maxHp * 0.36 + stats.armor * 4.2 + stats.moveSpeed * 0.2 + stats.meleeDamage * 2.2) *
+            (1 + stats.damagePct / 100)
+        );
+        sound.swing();
+        this.spawnRingEffect(this.playerX, this.playerY, rad, 0xffd966, 0.26);
+        this.damageInteractablesInRadius(this.playerX, this.playerY, rad, dmg);
+        for (const e of [...this.enemies]) {
+          if (!e.alive) continue;
+          if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+            this.damageEnemy(e, dmg, true, 210, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+          }
+        }
+      }
+    }
+
+    if (this.pacifistUltTimer > 0) {
+      this.pacifistUltTimer -= dt;
+      this.pacifistUltAccum -= dt;
+      if (this.pacifistUltAccum <= 0) {
+        this.pacifistUltAccum = 0.72;
+        this.healPlayer(Math.max(2, Math.round(stats.maxHp * 0.03)), false);
+        const rad = Math.round(280 * (1 + stats.rangePct / 100));
+        this.spawnRingEffect(this.playerX, this.playerY, rad, 0x7dffcb, 0.3);
+        for (const p of [...this.projectiles]) {
+          if (!p.fromPlayer && Phaser.Math.Distance.Between(this.playerX, this.playerY, p.x, p.y) <= rad) {
+            this.removeProjectile(p);
+          }
+        }
+        for (const e of [...this.enemies]) {
+          if (!e.alive) continue;
+          if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+            const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
+            if (e.def.role === 'boss' || e.def.role === 'miniboss' || e.def.role === 'elite') {
+              const sonicDmg = Math.round(74 + stats.magicDamage * 3.0 + stats.armor * 4.2);
+              this.damageEnemy(e, sonicDmg, false, 150, ang, false, 'skill');
+            } else {
+              e.vx += Math.cos(ang) * 420;
+              e.vy += Math.sin(ang) * 420;
+              e.slowTimer = Math.max(e.slowTimer, 2.2);
+              e.slowFactor = Math.min(e.slowFactor || 1, 0.4);
+            }
+          }
+        }
+      }
+    }
+
+    if (this.cyberOverclockTimer > 0) {
+      this.cyberOverclockTimer -= dt;
+      this.cyberOverclockAccum -= dt;
+      if (this.cyberOverclockAccum <= 0) {
+        this.cyberOverclockAccum = 0.48;
+        const target = this.enemies
+          .filter((e) => e.alive)
+          .sort((a, b) => b.hp - a.hp)[0];
+        if (target) {
+          const beamDmg = Math.round((76 + stats.rangedDamage * 3.2 + stats.magicDamage * 2.4) * (1 + stats.damagePct / 100));
+          sound.explosion();
+          this.spawnLineSlash(target.x, target.y - 260, Math.PI / 2, 260, 0x3df5ff, 14);
+          this.spawnRingEffect(target.x, target.y, 96, 0xff4dff, 0.25);
+          for (const e of [...this.enemies]) {
+            if (!e.alive) continue;
+            if (Phaser.Math.Distance.Between(target.x, target.y, e.x, e.y) <= 96 + e.def.radius) {
+              this.damageEnemy(e, beamDmg, true, 120, Math.atan2(e.y - target.y, e.x - target.x), false, 'skill');
+            }
+          }
+        }
+      }
+      if (this.cyberOverclockTimer <= 0) {
+        this.cyberOverheatTimer = 2.5;
+        this.spawnFloatingText(this.playerX, this.playerY - 36, t('🔥 核心散热 2.5s', '🔥 Overheat 2.5s'), '#ff8a5c', 14, true);
+      }
+    }
+
+    if (this.golemOverdriveTimer > 0) {
+      this.golemOverdriveTimer -= dt;
+      this.golemOverdriveAccum -= dt;
+      if (this.golemOverdriveAccum <= 0) {
+        this.golemOverdriveAccum = 0.95;
+        const rad = Math.round(235 * (1 + stats.rangePct / 100));
+        const dmg = Math.round((46 + stats.armor * 3.8 + stats.magicDamage * 2.0) * (1 + stats.damagePct / 100));
+        this.spawnRingEffect(this.playerX, this.playerY, rad, 0x66b8ff, 0.28);
+        for (const e of [...this.enemies]) {
+          if (!e.alive) continue;
+          if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+            this.damageEnemy(e, dmg, false, 150, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+          }
+        }
+      }
+    }
   }
 
   private updateChakrams(dt: number): void {
@@ -3048,10 +3621,12 @@ export class ArenaScene extends Phaser.Scene {
       (this.undyingTimer > 0 ? 45 : 0) +
       (this.midasTouchTimer > 0 ? 45 : 0) +
       (this.chronoRiftTimer > 0 ? 65 : 0) +
+      (this.cyberOverclockTimer > 0 ? 55 : 0) +
+      (this.golemOverdriveTimer > 0 ? 80 : 0) +
       (hawkeyeActive ? 35 : 0) +
       rage.aspdPct;
     const atkSpeedMult = Math.max(0.35, 1 + (stats.attackSpeedPct + frenzyAspd) / 100);
-    const baseRangeMult = Math.max(0.5, 1 + stats.rangePct / 100);
+    const baseRangeMult = Math.max(0.5, 1 + (stats.rangePct + (this.golemOverdriveTimer > 0 ? 35 : 0)) / 100);
     const nowSec = this.time.now / 1000;
 
     for (const w of this.weapons) {
@@ -4682,17 +5257,20 @@ export class ArenaScene extends Phaser.Scene {
     const bossScale =
       def.role === 'boss'
         ? state.wave >= 20
-          ? 6.4 * Math.pow(1.65, Math.max(0, (state.wave - 20) / 10))
+          ? 4.1 * Math.pow(1.48, Math.max(0, (state.wave - 20) / 10))
           : state.runMode === 'expedition_20' && state.wave === 10
-          ? 2.15
-          : 2.55
+          ? 1.55
+          : 1.75
         : def.role === 'miniboss'
         ? state.wave >= 15
-          ? 5.4 * Math.pow(1.55, Math.max(0, (state.wave - 15) / 10))
-          : 1.65
+          ? 3.4 * Math.pow(1.42, Math.max(0, (state.wave - 15) / 10))
+          : 1.25
         : def.role === 'elite'
-        ? Math.max(1.0, waveScaleHp * 0.55)
+        ? Math.max(0.85, waveScaleHp * 0.45)
         : waveScaleHp;
+    if (!isClone && def.role !== 'totem_ward' && def.role !== 'goblin_loot') {
+      state.enemiesSpawned += 1;
+    }
     const baseMaxHp = Math.round(def.hp * bossScale * diff.enemyHpMult * wave1DiffRelief);
     const maxHp = isClone
       ? Math.max(70, opts?.cloneHp ?? Math.round(baseMaxHp * 0.17))
@@ -4850,7 +5428,7 @@ export class ArenaScene extends Phaser.Scene {
     const wave1DmgRelief = state.wave === 1 ? 0.86 : 1.0;
     const waveDmgScale = this.getWaveDmgScale(state.wave) * diff.enemyDmgMult * wave1DmgRelief * (1 + state.pactEnemyDmgBonus);
     const waveSpeedMult = this.getWaveSpeedScale(state.wave);
-    const projSpeedMult = diff.enemySpeedMult * (1 + Math.min(0.3, (state.wave - 1) * 0.016));
+    const projSpeedMult = diff.enemySpeedMult * (1 + Math.min(0.2, (state.wave - 1) * 0.011));
     const speedPactMult = 1 + state.pactEnemySpeedBonus;
     const nowSec = this.time.now / 1000;
     const snapshot = [...this.enemies];
@@ -5430,6 +6008,12 @@ export class ArenaScene extends Phaser.Scene {
     const crit = activeHero.disableCrit ? false : rawCrit;
 
     let dmg = rawDamage;
+    if (activeHero.specialTrait === 'pacifist_song' && (e.def.role === 'boss' || e.def.role === 'miniboss')) {
+      dmg = Math.round(dmg * 2.8);
+    }
+    if (this.reaperDomainTimer > 0) {
+      dmg = Math.round(dmg * 1.35);
+    }
     if (e.def.role === 'elite' || e.def.role === 'miniboss' || e.def.role === 'boss') {
       const slayerStacks = hasRelicSpecial(this.runState, 'boss_slayer');
       if (slayerStacks > 0) dmg = Math.round(dmg * (1 + 0.45 * slayerStacks));
@@ -5453,7 +6037,15 @@ export class ArenaScene extends Phaser.Scene {
 
     const executeStacks = hasRelicSpecial(this.runState, 'execute_low_hp');
     let executed = false;
-    if (!isDot && executeStacks > 0 && e.def.role !== 'boss' && e.def.role !== 'miniboss' && e.hp / e.maxHp <= 0.2) {
+    if (!isDot && activeHero.specialTrait === 'reaper_execute') {
+      const isBossLike = e.def.role === 'boss' || e.def.role === 'miniboss';
+      const execThreshold = isBossLike ? 0.12 : this.reaperDomainTimer > 0 ? 0.36 : 0.28;
+      if (e.hp / e.maxHp <= execThreshold) {
+        dmg = e.hp;
+        executed = true;
+      }
+    }
+    if (!executed && !isDot && executeStacks > 0 && e.def.role !== 'boss' && e.def.role !== 'miniboss' && e.hp / e.maxHp <= 0.2) {
       dmg = e.hp;
       executed = true;
     }
@@ -5473,6 +6065,29 @@ export class ArenaScene extends Phaser.Scene {
         const hero = getHeroById(this.runState.heroId);
         const mpGain = hero.specialTrait === 'assassin_crit' ? 1.8 : 0.6;
         this.runState.mp = Math.min(this.effStats.maxMp, this.runState.mp + mpGain);
+      }
+
+      // Cyber Ninja passive: every 8 critical hits calls an Orbital Ion Laser strike!
+      if (crit && this.reactionDepth < 1 && activeHero.specialTrait === 'cyber_overclock') {
+        this.cyberCritCounter += 1;
+        if (this.cyberCritCounter >= 8) {
+          this.cyberCritCounter = 0;
+          const beamTarget = this.enemies.filter((o) => o.alive).sort((a, b) => b.hp - a.hp)[0] ?? e;
+          if (beamTarget && beamTarget.alive) {
+            this.reactionDepth += 1;
+            const ionDmg = Math.round((64 + this.effStats.rangedDamage * 2.8 + this.effStats.magicDamage * 2.2) * (1 + this.effStats.damagePct / 100));
+            this.spawnLineSlash(beamTarget.x, beamTarget.y - 240, Math.PI / 2, 240, 0x3df5ff, 12);
+            this.spawnRingEffect(beamTarget.x, beamTarget.y, 88, 0xff4dff, 0.24);
+            sound.explosion();
+            for (const o of [...this.enemies]) {
+              if (!o.alive) continue;
+              if (Phaser.Math.Distance.Between(beamTarget.x, beamTarget.y, o.x, o.y) <= 88 + o.def.radius) {
+                this.damageEnemy(o, ionDmg, false, 110, Math.atan2(o.y - beamTarget.y, o.x - beamTarget.x), false, 'skill');
+              }
+            }
+            this.reactionDepth -= 1;
+          }
+        }
       }
 
       // Ranged (4+) Synergy Proc: Crits ricochet a bonus emerald splinter arrow!
@@ -5619,13 +6234,19 @@ export class ArenaScene extends Phaser.Scene {
 
     if (def.role === 'elite' || def.role === 'miniboss' || def.role === 'boss') {
       this.runState.elitesKilled += 1;
+      if (def.role === 'boss' && this.runState.wave >= 10 && this.runState.hp / Math.max(1, this.effStats.maxHp) <= 0.15) {
+        this.runState.killedBossUnder15PctHp = true;
+      }
       this.hitstopTimer = 0.024;
       this.shakeCamera(240, 0.012);
       sound.explosion();
     }
 
-    // Necromancer passive: 26% chance to raise explosive spectral skeleton!
+    // Necromancer passive & Reaper kill-scaling live refresh
     const killHero = getHeroById(this.runState.heroId);
+    if (killHero.specialTrait === 'reaper_execute' && this.runState.kills % 10 === 0) {
+      this.effStats = computeEffectiveStats(this.runState);
+    }
     if (killHero.specialTrait === 'necro_summon' && Math.random() < 0.26) {
       const skelDmg = Math.round((36 + this.effStats.magicDamage * 2.2) * (1 + this.effStats.damagePct / 100));
       this.spawnAlly('skeleton', x, y, skelDmg, 8.5, 'skill');
@@ -5681,21 +6302,21 @@ export class ArenaScene extends Phaser.Scene {
     } else {
       const isMajorTarget = def.role === 'elite' || def.role === 'miniboss' || def.role === 'boss';
       const w = this.runState.wave;
-      // Smooth kill-volume economy throttling: prevents 300+ late-wave kills from flooding 2000g/3000xp per wave!
+      // Balanced kill-volume economy throttling: keeps waves rewarding without 2000g/3000xp floods!
       let goldDropProb = 1.0;
       let xpDropProb = 1.0;
       if (!isMajorTarget) {
-        const soft1 = 30 + w * 5;
-        const soft2 = 75 + w * 9;
+        const soft1 = 36 + w * 6;
+        const soft2 = 85 + w * 10;
         if (this.waveKills <= soft1) {
-          goldDropProb = 0.72;
-          xpDropProb = 0.8;
+          goldDropProb = 0.82;
+          xpDropProb = 0.88;
         } else if (this.waveKills <= soft2) {
-          goldDropProb = 0.3;
-          xpDropProb = 0.36;
+          goldDropProb = 0.38;
+          xpDropProb = 0.44;
         } else {
-          goldDropProb = 0.11;
-          xpDropProb = 0.15;
+          goldDropProb = 0.15;
+          xpDropProb = 0.2;
         }
       }
 
@@ -5703,7 +6324,7 @@ export class ArenaScene extends Phaser.Scene {
         this.waveEvent === 'blood_moon' ? 1.3 : this.waveEvent === 'bounty' ? 1.28 : 1.0;
       let goldVal = Math.max(
         1,
-        Math.round(def.goldValue * (isMajorTarget ? 0.65 : 0.58) * eventGoldMult)
+        Math.round(def.goldValue * (isMajorTarget ? 0.78 : 0.72) * eventGoldMult)
       );
       if (killHero.goldDropMult && killHero.goldDropMult !== 1) {
         goldVal = Math.max(1, Math.round(goldVal * killHero.goldDropMult));
@@ -5714,7 +6335,7 @@ export class ArenaScene extends Phaser.Scene {
           this.spawnPickup('heart', x + (Math.random() - 0.5) * 20, y + (Math.random() - 0.5) * 20, 8);
         }
       }
-      const xpVal = Math.max(1, Math.round(def.xpValue * (isMajorTarget ? 0.75 : 0.62)));
+      const xpVal = Math.max(1, Math.round(def.xpValue * (isMajorTarget ? 0.82 : 0.74)));
 
       if (Math.random() < xpDropProb) {
         this.spawnPickup('xp', x + (Math.random() - 0.5) * 14, y + (Math.random() - 0.5) * 14, xpVal);
@@ -5799,7 +6420,8 @@ export class ArenaScene extends Phaser.Scene {
 
     if (this.playerInvuln > 0) return;
 
-    if (Math.random() * 100 < this.effStats.dodge) {
+    const effDodge = Math.min(82, this.effStats.dodge + (this.handlessLotusTimer > 0 ? 35 : 0));
+    if (Math.random() * 100 < effDodge) {
       this.playerInvuln = 0.25;
       this.spawnFloatingText(this.playerX, this.playerY - 28, t('闪避!', 'DODGE!'), '#80f0ff', 15, true);
       if (getHeroById(this.runState.heroId).specialTrait === 'bull_explosive') {
@@ -5833,6 +6455,7 @@ export class ArenaScene extends Phaser.Scene {
     } else {
       this.runState.hp = Math.max(0, this.runState.hp - dmg);
     }
+    this.waveDamageTaken += dmg;
 
     this.playerInvuln = 0.52;
     sound.playerHurt();
@@ -5842,6 +6465,9 @@ export class ArenaScene extends Phaser.Scene {
     const hero = getHeroById(this.runState.heroId);
     if (hero.specialTrait === 'bull_explosive') {
       this.triggerBullExplosion(1.1);
+    } else if (hero.specialTrait === 'slime_split') {
+      const miniDmg = Math.round((24 + this.effStats.maxHp * 0.16 + this.effStats.magicDamage * 1.4) * (1 + this.effStats.damagePct / 100));
+      this.spawnAlly('mini_slime', this.playerX + (Math.random() - 0.5) * 44, this.playerY + (Math.random() - 0.5) * 44, miniDmg, 11, 'skill');
     }
     const thornStacks = hasRelicSpecial(this.runState, 'thorns');
     if (hero.specialTrait === 'paladin_thorns' || thornStacks > 0) {
@@ -6403,8 +7029,9 @@ export class ArenaScene extends Phaser.Scene {
 
       if (p.magnetized) {
         const a = Math.atan2(this.playerY - p.y, this.playerX - p.x);
-        p.x += Math.cos(a) * 560 * dt;
-        p.y += Math.sin(a) * 560 * dt;
+        const pullSpd = getHeroById(state.heroId).specialTrait === 'golem_singularity' ? 960 : 560;
+        p.x += Math.cos(a) * pullSpd * dt;
+        p.y += Math.sin(a) * pullSpd * dt;
       }
 
       p.sprite.setPosition(p.x, p.y + Math.sin(now + p.bobOffset) * 2.8);
@@ -6416,6 +7043,7 @@ export class ArenaScene extends Phaser.Scene {
       }
 
       if (dist <= 28) {
+        const pickHero = getHeroById(state.heroId);
         if (p.kind === 'xp') {
           sound.pickupXp();
           this.waveXpCollected += p.value;
@@ -6433,9 +7061,26 @@ export class ArenaScene extends Phaser.Scene {
           const total = p.value + luckBonus + comboBonus;
           state.gold += total;
           state.totalGoldEarned += total;
+          state.peakGoldInRun = Math.max(state.peakGoldInRun, state.gold);
           this.waveGoldCollected += total;
-          if (getHeroById(state.heroId).specialTrait === 'gambler_gold') {
+          if (pickHero.specialTrait === 'gambler_gold') {
             this.effStats = computeEffectiveStats(state);
+          } else if (pickHero.specialTrait === 'golem_singularity') {
+            state.mp = Math.min(stats.maxMp, state.mp + 1);
+            this.golemCoinCounter += 1;
+            if (this.golemCoinCounter >= 15) {
+              this.golemCoinCounter = 0;
+              const rad = Math.round(220 * (1 + stats.rangePct / 100));
+              const pulseDmg = Math.round((44 + stats.armor * 3.8 + stats.magicDamage * 2.0) * (1 + stats.damagePct / 100));
+              sound.magic();
+              this.spawnRingEffect(this.playerX, this.playerY, rad, 0x66b8ff, 0.3);
+              for (const e of [...this.enemies]) {
+                if (!e.alive) continue;
+                if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+                  this.damageEnemy(e, pulseDmg, false, 140, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+                }
+              }
+            }
           }
         } else if (p.kind === 'mana') {
           sound.pickupMana();
@@ -6450,6 +7095,15 @@ export class ArenaScene extends Phaser.Scene {
           state.pendingChestBonuses += 1;
           this.waveChestsCollected += 1;
           this.spawnFloatingText(this.playerX, this.playerY - 36, t('🎁 获得黄金秘宝箱！', '🎁 Golden Chest!'), '#ffd54a', 18, true);
+        }
+
+        if (pickHero.specialTrait === 'slime_split' && (p.kind === 'gold' || p.kind === 'xp')) {
+          this.slimePickupCounter += 1;
+          if (this.slimePickupCounter >= 6) {
+            this.slimePickupCounter = 0;
+            const miniDmg = Math.round((24 + stats.maxHp * 0.16 + stats.magicDamage * 1.4) * (1 + stats.damagePct / 100));
+            this.spawnAlly('mini_slime', this.playerX + (Math.random() - 0.5) * 40, this.playerY + (Math.random() - 0.5) * 40, miniDmg, 11, 'skill');
+          }
         }
 
         p.alive = false;
@@ -6470,6 +7124,34 @@ export class ArenaScene extends Phaser.Scene {
     this.endWaveDelay = 0.95;
     this.input.keyboard?.resetKeys();
     sound.waveClear();
+
+    // Pacifist passive: count surviving real enemies BEFORE dissipating them for Peace Bounty!
+    const survivingRealEnemies = this.enemies.filter(
+      (e) => e.alive && !e.isClone && e.def.role !== 'totem_ward' && e.def.role !== 'goblin_loot'
+    ).length;
+    if (
+      this.runState &&
+      getHeroById(this.runState.heroId).specialTrait === 'pacifist_song' &&
+      survivingRealEnemies > 0
+    ) {
+      const peaceGold = Math.min(65, Math.round(survivingRealEnemies * 1.5));
+      const peaceXp = Math.min(130, survivingRealEnemies * 3);
+      this.runState.gold += peaceGold;
+      this.runState.totalGoldEarned += peaceGold;
+      this.runState.peakGoldInRun = Math.max(this.runState.peakGoldInRun, this.runState.gold);
+      this.waveGoldCollected += peaceGold;
+      this.waveXpCollected += peaceXp;
+      this.runState.totalXpCollected += peaceXp;
+      grantXp(this.runState, peaceXp);
+      this.spawnFloatingText(
+        this.playerX,
+        this.playerY - 46,
+        t(`🕊️ 和平赏金 +${peaceGold}🪙 / +${peaceXp} XP`, `🕊️ Peace Bounty +${peaceGold}g / +${peaceXp} XP`),
+        '#7dffcb',
+        16,
+        true
+      );
+    }
 
     for (const e of [...this.enemies]) {
       this.spawnDeathBurst(e.x, e.y, e.def.color, 4);
@@ -6574,7 +7256,12 @@ export class ArenaScene extends Phaser.Scene {
       const pickupRatePct = totalAll > 0 ? Math.round((totalGot / totalAll) * 100) : 100;
       if (pickupRatePct >= 95 && totalGot > 0) {
         this.runState.hadPerfectPickupWave = true;
+        this.runState.perfectPickupWavesInRun += 1;
       }
+      if (!victory && !this.isCurrentWaveBoss(this.runState) && this.runState.wave >= 3 && this.waveDamageTaken === 0) {
+        this.runState.hadFlawlessWave = true;
+      }
+      this.runState.peakGoldInRun = Math.max(this.runState.peakGoldInRun, this.runState.gold);
 
       this.runState.lastWaveReport = {
         wave: this.runState.wave,
@@ -6589,8 +7276,8 @@ export class ArenaScene extends Phaser.Scene {
         pickupRatePct
       };
 
-      // Every 5 waves (before shop), offer an Abyss Black Market Pact!
-      if (!victory && this.runState.wave % 5 === 0) {
+      // Every 4 waves (W4 & W8 in 10-wave run; W4/8/12/16 in 20-wave), offer an Abyss Black Market Pact!
+      if (!victory && this.runState.wave % 4 === 0) {
         this.runState.pendingPactEvent = true;
       }
     }
@@ -6918,7 +7605,12 @@ export class ArenaScene extends Phaser.Scene {
       this.colossusAvatarTimer,
       this.moltenFurnaceTimer,
       this.starfallUltTimer,
-      this.highNoonTimer
+      this.highNoonTimer,
+      this.handlessLotusTimer,
+      this.pacifistUltTimer,
+      this.cyberOverclockTimer,
+      this.reaperDomainTimer,
+      this.golemOverdriveTimer
     );
 
     const waveEventNames: Record<WaveEventId, string | undefined> = {

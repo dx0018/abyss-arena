@@ -113,7 +113,8 @@ class GameApp {
     this.ui = new GameUI(uiRoot, {
       onEnterLobby: () => this.openLobby(),
       onGoHome: () => this.returnToHome(),
-      onStartRun: (heroId, mapId, diffId, runMode) => this.startNewRun(heroId, mapId, diffId, runMode),
+      onStartRun: (heroId, mapId, diffId, runMode, unarmedChallenge) =>
+        this.startNewRun(heroId, mapId, diffId, runMode, unarmedChallenge),
       onUpgradeTalent: (talentId) => this.handleUpgradeTalent(talentId),
       onAdUpgradeTalent: (talentId) => void this.handleAdUpgradeTalent(talentId),
       onAdGrantTalentShards: () => void this.handleAdGrantTalentShards(),
@@ -156,7 +157,8 @@ class GameApp {
           this.runState.heroId,
           this.runState.mapId,
           this.runState.difficultyId,
-          this.runState.runMode
+          this.runState.runMode,
+          this.runState.unarmedChallenge
         );
       }
     });
@@ -382,13 +384,22 @@ class GameApp {
     heroId: string,
     mapId: string,
     difficultyId: DifficultyId,
-    runMode: RunModeId
+    runMode: RunModeId,
+    unarmedChallenge = false
   ): void {
     const safeHeroId = isHeroUnlocked(this.metaSave, heroId) ? heroId : 'paladin';
     this.isPaused = false;
     this.lastRunSummary = null;
     this.waveReportPending = false;
-    this.runState = createInitialRunState(safeHeroId, mapId, difficultyId, runMode, this.metaSave, sound.muted);
+    this.runState = createInitialRunState(
+      safeHeroId,
+      mapId,
+      difficultyId,
+      runMode,
+      this.metaSave,
+      sound.muted,
+      unarmedChallenge
+    );
     this.launchCurrentWave();
   }
 
@@ -454,7 +465,13 @@ class GameApp {
     if (this.runState.pendingLevelUps > 0) {
       const eff = computeEffectiveStats(this.runState);
       this.upgradeRerollCost = 5 + this.runState.wave;
-      this.currentUpgradeCards = generateUpgradeCards(this.runState.wave, eff.luck, 3, this.runState.heroId);
+      this.currentUpgradeCards = generateUpgradeCards(
+        this.runState.wave,
+        eff.luck,
+        3,
+        this.runState.heroId,
+        this.runState.unarmedChallenge
+      );
       this.screenMode = 'levelup';
       this.ui.renderLevelUp(this.runState, this.currentUpgradeCards, this.upgradeRerollCost);
       return;
@@ -479,7 +496,13 @@ class GameApp {
     this.runState.gold -= this.upgradeRerollCost;
     this.upgradeRerollCost += 3;
     const eff = computeEffectiveStats(this.runState);
-    this.currentUpgradeCards = generateUpgradeCards(this.runState.wave, eff.luck, 3, this.runState.heroId);
+    this.currentUpgradeCards = generateUpgradeCards(
+      this.runState.wave,
+      eff.luck,
+      3,
+      this.runState.heroId,
+      this.runState.unarmedChallenge
+    );
     sound.pickupGold();
     this.ui.renderLevelUp(this.runState, this.currentUpgradeCards, this.upgradeRerollCost);
   }

@@ -9,10 +9,10 @@ const DIFF_LABELS: Record<DifficultyId, string> = {
 function makeWaveMilestones(): QuestDef[] {
   const list: QuestDef[] = [];
   const tiers: Array<{ wave: number; rewards: Record<DifficultyId, number>; icon: string }> = [
-    { wave: 5, rewards: { normal: 18, nightmare: 30, hell: 48 }, icon: '🛡️' },
-    { wave: 10, rewards: { normal: 40, nightmare: 70, hell: 115 }, icon: '⚔️' },
-    { wave: 15, rewards: { normal: 60, nightmare: 100, hell: 160 }, icon: '🔥' },
-    { wave: 20, rewards: { normal: 110, nightmare: 185, hell: 290 }, icon: '👑' }
+    { wave: 5, rewards: { normal: 20, nightmare: 34, hell: 55 }, icon: '🛡️' },
+    { wave: 10, rewards: { normal: 45, nightmare: 80, hell: 130 }, icon: '⚔️' },
+    { wave: 15, rewards: { normal: 70, nightmare: 115, hell: 185 }, icon: '🔥' },
+    { wave: 20, rewards: { normal: 125, nightmare: 210, hell: 320 }, icon: '👑' }
   ];
 
   for (const t of tiers) {
@@ -36,14 +36,48 @@ function makeWaveMilestones(): QuestDef[] {
 export const MILESTONE_QUESTS: QuestDef[] = makeWaveMilestones();
 
 export const ACHIEVEMENT_QUESTS: QuestDef[] = [
+  // === 公开高难成就与英雄解锁试炼 ===
+  {
+    id: 'ach_unarmed_clear',
+    category: 'achievement',
+    icon: '🧘',
+    name: '赤手空拳',
+    desc: '全程不装备任何武器（0 武器开局或使用无兵英雄）成功通关第 10 波',
+    rewardShards: 100,
+    target: 1,
+    unlocksHeroId: 'handless',
+    metric: 'unarmed_clear'
+  },
+  {
+    id: 'ach_slime_titan',
+    category: 'achievement',
+    icon: '🟢',
+    name: '软泥大吞噬',
+    desc: '单局将最大生命上限堆叠至 ≥ 190，并成功通关第 10 波',
+    rewardShards: 85,
+    target: 1,
+    unlocksHeroId: 'slime_king',
+    metric: 'slime_titan_clear'
+  },
+  {
+    id: 'ach_golem_expedition',
+    category: 'achievement',
+    icon: '💠',
+    name: '完美远征者',
+    desc: '单局内达成 ≥ 3 波 95% 拾取回收率，且在「噩梦深渊」或「地狱狂潮」通关第 10 波',
+    rewardShards: 110,
+    target: 1,
+    unlocksHeroId: 'golem_alchemist',
+    metric: 'golem_expedition'
+  },
   {
     id: 'ach_perfect_pickup',
     category: 'achievement',
     icon: '🧲',
     name: '完美清道夫',
-    desc: '任意波次结束时保持拾取回收率 ≥ 95%（颗粒归仓！）',
-    rewardShards: 35,
-    target: 1,
+    desc: '累计达成 3 次波次拾取回收率 ≥ 95%（颗粒归仓！）',
+    rewardShards: 45,
+    target: 3,
     metric: 'perfect_pickup'
   },
   {
@@ -51,19 +85,19 @@ export const ACHIEVEMENT_QUESTS: QuestDef[] = [
     category: 'achievement',
     icon: '✨',
     name: '神兵锻造师',
-    desc: '在商店中成功合成出 1 把 T4 传说级武器',
-    rewardShards: 40,
-    target: 1,
+    desc: '累计在商店中成功合成出 2 把 T4 传说级武器',
+    rewardShards: 55,
+    target: 2,
     metric: 'tier4_merge'
   },
   {
     id: 'ach_combo_60',
     category: 'achievement',
     icon: '🔥',
-    name: '无双割草机',
-    desc: '单局达成 60 连杀（60 COMBO）',
-    rewardShards: 35,
-    target: 60,
+    name: '百斩无双',
+    desc: '单局达成 100 连杀（100 COMBO）',
+    rewardShards: 50,
+    target: 100,
     metric: 'max_combo'
   },
   {
@@ -71,9 +105,9 @@ export const ACHIEVEMENT_QUESTS: QuestDef[] = [
     category: 'achievement',
     icon: '💥',
     name: '深渊杀神',
-    desc: '单局达成 120 连杀（120 COMBO）',
-    rewardShards: 70,
-    target: 120,
+    desc: '单局达成 200 连杀（200 COMBO）',
+    rewardShards: 95,
+    target: 200,
     metric: 'max_combo'
   },
   {
@@ -81,9 +115,9 @@ export const ACHIEVEMENT_QUESTS: QuestDef[] = [
     category: 'achievement',
     icon: '💣',
     name: '爆破艺术大师',
-    desc: '累计引爆 20 次地图元素爆裂桶 / 孢囊 / 晶核',
-    rewardShards: 40,
-    target: 20,
+    desc: '累计引爆 45 次地图元素爆裂桶 / 孢囊 / 晶核',
+    rewardShards: 55,
+    target: 45,
     metric: 'barrels_exploded'
   },
   {
@@ -91,9 +125,9 @@ export const ACHIEVEMENT_QUESTS: QuestDef[] = [
     category: 'achievement',
     icon: '🗿',
     name: '封印破除者',
-    desc: '累计守住 5 次地图随机「封印魔碑」精英挑战',
-    rewardShards: 55,
-    target: 5,
+    desc: '累计守住 10 次地图随机「封印魔碑」精英挑战',
+    rewardShards: 75,
+    target: 10,
     metric: 'seals_run'
   },
   {
@@ -102,10 +136,108 @@ export const ACHIEVEMENT_QUESTS: QuestDef[] = [
     icon: '♾️',
     name: '无尽深渊行者',
     desc: '在无尽模式中存活突破至第 25 波',
-    rewardShards: 120,
+    rewardShards: 140,
     target: 25,
     metric: 'endless_wave'
   },
+
+  // === 隐藏探索成就（含 3 位神秘隐藏英雄解锁！）===
+  {
+    id: 'ach_secret_pacifist',
+    category: 'achievement',
+    icon: '🕊️',
+    name: '不杀圣咏',
+    desc: '单局存活至少 5 波，全场怪物击杀率低于 35%（经历 ≥ 80 只刷怪），且 0 次复活',
+    rewardShards: 110,
+    target: 1,
+    hidden: true,
+    hint: '有人说，在深渊里克制杀戮的欲望，坚持渡过前半程试炼且不借复活续命，便能听见和平圣咏……',
+    hintEn: 'Restrain your slaughter through the first half of a run without reviving, and a sacred song may awaken...',
+    unlocksHeroId: 'pacifist',
+    metric: 'pacifist_trial'
+  },
+  {
+    id: 'ach_secret_cyber',
+    category: 'achievement',
+    icon: '🤖',
+    name: '机械飞升 · 协议 0',
+    desc: '单局在铁匠炉累计附魔武器 ≥ 3 次、攻速加成达到 ≥ +75%，并成功通关第 10 波',
+    rewardShards: 120,
+    target: 1,
+    hidden: true,
+    hint: '反复在铁匠炉改造武装，并将攻速超频至超越血肉极限，方能唤醒沉睡的赛博零号机……',
+    hintEn: 'Repeatedly modify your weapons at the Forge and overclock Attack Speed past mortal limits to awaken Unit-0...',
+    unlocksHeroId: 'cyber_ninja',
+    metric: 'cyber_ascension'
+  },
+  {
+    id: 'ach_secret_reaper',
+    category: 'achievement',
+    icon: '☠️',
+    name: '死神的交易',
+    desc: '单局内签下至少 2 份「深渊魔契」，并带着诅咒成功通关第 10 波',
+    rewardShards: 115,
+    target: 1,
+    hidden: true,
+    hint: '唯有敢于在深渊黑市中屡次出卖灵魂与恶魔立契、却仍能走到终局之人，配执死神之镰……',
+    hintEn: 'Only a soul bold enough to sign multiple cursed Abyssal Pacts and still conquer the run may claim the Scythe...',
+    unlocksHeroId: 'reaper',
+    metric: 'reaper_pact_clear'
+  },
+  {
+    id: 'ach_secret_untouched',
+    category: 'achievement',
+    icon: '👻',
+    name: '无伤幽影',
+    desc: '在第 3 波及之后的任意非首领波次中，全程未受到任何伤害完成清波',
+    rewardShards: 85,
+    target: 1,
+    hidden: true,
+    hint: '当怪潮渐盛之时，若能如幽灵般毫发无伤地渡过一整波倒计时……',
+    hintEn: 'Once the horde intensifies, glide through an entire survival wave without taking a single scratch...',
+    metric: 'flawless_wave'
+  },
+  {
+    id: 'ach_secret_hoarder',
+    category: 'achievement',
+    icon: '🐉',
+    name: '守财巨龙',
+    desc: '单局内某刻同时持有 ≥ 400 枚可用金币而不挥霍',
+    rewardShards: 75,
+    target: 1,
+    hidden: true,
+    hint: '忍住商店消费的冲动，将随身金库堆叠到令贪婪恶魔都嫉妒的高度……',
+    hintEn: 'Resist the urge to spend in the Shop and amass a fortune large enough to make demons envious...',
+    metric: 'hoarder_run'
+  },
+  {
+    id: 'ach_secret_bare_survival',
+    category: 'achievement',
+    icon: '🩸',
+    name: '绝境生还',
+    desc: '在生命值低于 15% 的濒死状态下，正面斩杀第 10 波或更高波次的终极首领',
+    rewardShards: 95,
+    target: 1,
+    hidden: true,
+    hint: '在屏幕泛起致命红光的绝境边缘，于最后一丝生机中弑神夺胜……',
+    hintEn: 'Stand on the razor edge of crimson death and fell a Major Boss with almost no life remaining...',
+    metric: 'bare_survival'
+  },
+  {
+    id: 'ach_secret_hell_expedition',
+    category: 'achievement',
+    icon: '🔥',
+    name: '炼狱远征至尊',
+    desc: '在「地狱狂潮」难度下完整征服 20 波远征赛制',
+    rewardShards: 220,
+    target: 1,
+    hidden: true,
+    hint: '踏入最残酷的炼狱狂潮，亲手走完二十波漫长征途的尽头……',
+    hintEn: 'Step into the cruelest Hellfire and survive to the very end of the 20-wave expedition...',
+    metric: 'hell_expedition'
+  },
+
+  // === 24 职业第 10 波征服勋章 ===
   {
     id: 'ach_hero_paladin',
     category: 'achievement',
@@ -303,6 +435,72 @@ export const ACHIEVEMENT_QUESTS: QuestDef[] = [
     target: 10,
     heroId: 'shaman',
     metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_handless',
+    category: 'achievement',
+    icon: '🧘',
+    name: '无相宗师',
+    desc: '使用「无手行者」通关第 10 波',
+    rewardShards: 70,
+    target: 10,
+    heroId: 'handless',
+    metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_pacifist',
+    category: 'achievement',
+    icon: '🕊️',
+    name: '和平传颂者',
+    desc: '使用「和平之歌」通关第 10 波',
+    rewardShards: 75,
+    target: 10,
+    heroId: 'pacifist',
+    metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_slime_king',
+    category: 'achievement',
+    icon: '🟢',
+    name: '王族软泥霸主',
+    desc: '使用「深渊史莱姆」通关第 10 波',
+    rewardShards: 65,
+    target: 10,
+    heroId: 'slime_king',
+    metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_cyber_ninja',
+    category: 'achievement',
+    icon: '🤖',
+    name: '零号超频传说',
+    desc: '使用「赛博义体」通关第 10 波',
+    rewardShards: 75,
+    target: 10,
+    heroId: 'cyber_ninja',
+    metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_reaper',
+    category: 'achievement',
+    icon: '☠️',
+    name: '冥界大收割者',
+    desc: '使用「死神契约」通关第 10 波',
+    rewardShards: 75,
+    target: 10,
+    heroId: 'reaper',
+    metric: 'hero_wave10'
+  },
+  {
+    id: 'ach_hero_golem_alchemist',
+    category: 'achievement',
+    icon: '💠',
+    name: '七星奇点主宰',
+    desc: '使用「炼金魔偶」通关第 10 波',
+    rewardShards: 70,
+    target: 10,
+    heroId: 'golem_alchemist',
+    metric: 'hero_wave10'
   }
 ];
 
@@ -311,40 +509,40 @@ export const BOUNTY_POOL: QuestDef[] = [
     id: 'bty_kills_180',
     category: 'bounty',
     icon: '💀',
-    name: '清剿悬赏',
-    desc: '累计击杀 180 名深渊怪物（可跨局累计）',
-    rewardShards: 14,
-    target: 180,
+    name: '深渊清剿悬赏',
+    desc: '累计击杀 450 名深渊怪物（可跨局累计）',
+    rewardShards: 20,
+    target: 450,
     metric: 'kills_run'
   },
   {
     id: 'bty_kills_400',
     category: 'bounty',
     icon: '☠️',
-    name: '大清扫悬赏',
-    desc: '累计击杀 400 名深渊怪物（可跨局累计）',
-    rewardShards: 28,
-    target: 400,
+    name: '大规模净化悬赏',
+    desc: '累计击杀 900 名深渊怪物（可跨局累计）',
+    rewardShards: 38,
+    target: 900,
     metric: 'kills_run'
   },
   {
     id: 'bty_elites_3',
     category: 'bounty',
     icon: '⚠️',
-    name: '猎杀精英悬赏',
-    desc: '累计击败 3 名地图精英或 Boss',
-    rewardShards: 22,
-    target: 3,
+    name: '精英猎杀悬赏',
+    desc: '累计击败 7 名地图精英或首领',
+    rewardShards: 30,
+    target: 7,
     metric: 'elites_run'
   },
   {
     id: 'bty_shrines_3',
     category: 'bounty',
     icon: '⛩️',
-    name: '祭坛祈福悬赏',
-    desc: '累计充能激活 3 座深渊祭坛',
-    rewardShards: 18,
-    target: 3,
+    name: '祭坛朝圣悬赏',
+    desc: '累计充能激活 6 座深渊祭坛',
+    rewardShards: 26,
+    target: 6,
     metric: 'shrines_run'
   },
   {
@@ -352,9 +550,9 @@ export const BOUNTY_POOL: QuestDef[] = [
     category: 'bounty',
     icon: '💥',
     name: '爆裂引爆悬赏',
-    desc: '累计引爆 6 次地图元素爆裂桶 / 孢囊 / 晶核',
-    rewardShards: 16,
-    target: 6,
+    desc: '累计引爆 14 次地图元素爆裂桶 / 孢囊 / 晶核',
+    rewardShards: 24,
+    target: 14,
     metric: 'barrels_exploded'
   },
   {
@@ -362,9 +560,9 @@ export const BOUNTY_POOL: QuestDef[] = [
     category: 'bounty',
     icon: '💰',
     name: '追缉哥布林悬赏',
-    desc: '累计击杀 2 只黄金宝藏哥布林',
-    rewardShards: 20,
-    target: 2,
+    desc: '累计击杀 4 只黄金宝藏哥布林',
+    rewardShards: 28,
+    target: 4,
     metric: 'goblins_run'
   },
   {
@@ -372,9 +570,9 @@ export const BOUNTY_POOL: QuestDef[] = [
     category: 'bounty',
     icon: '🗿',
     name: '魔碑试炼悬赏',
-    desc: '累计开启并完成 1 次地图「封印魔碑」挑战',
-    rewardShards: 22,
-    target: 1,
+    desc: '累计开启并完成 3 次地图「封印魔碑」挑战',
+    rewardShards: 34,
+    target: 3,
     metric: 'seals_run'
   }
 ];

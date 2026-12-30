@@ -10,6 +10,7 @@ import {
 import { getTalentUpgradeCost, META_TALENTS } from '../data/talents';
 import { ACHIEVEMENT_QUESTS, BOUNTY_POOL, getQuestById, MILESTONE_QUESTS } from '../data/quests';
 import { HEROES } from '../data/heroes';
+import { computeEffectiveStats } from './RunStateManager';
 
 export const STARTER_HERO_IDS = ['paladin', 'archmage', 'ranger', 'assassin'];
 
@@ -52,7 +53,17 @@ function defaultSave(): MetaSaveData {
     lifetimeShrines: 0,
     lifetimeSeals: 0,
     totalRuns: 0,
-    totalKills: 0
+    totalKills: 0,
+    unarmedClears: 0,
+    pacifistTrials: 0,
+    slimeTitanClears: 0,
+    cyberAscensions: 0,
+    reaperPactClears: 0,
+    golemExpeditions: 0,
+    flawlessWaves: 0,
+    hoarderRuns: 0,
+    bareSurvivalClears: 0,
+    hellExpeditionClears: 0
   };
 }
 
@@ -79,7 +90,7 @@ export function getHeroUnlockProgress(
       current = save.clearedMaps.length;
       break;
     case 'perfect_pickup':
-      current = save.lifetimePerfectWaves + (save.completedQuests.includes('ach_perfect_pickup') ? 1 : 0);
+      current = save.lifetimePerfectWaves;
       break;
     case 'lifetime_shrines':
       current = save.lifetimeShrines;
@@ -88,13 +99,31 @@ export function getHeroUnlockProgress(
       current = save.lifetimeElites;
       break;
     case 'tier4_merge':
-      current = save.lifetimeTier4Merges + (save.completedQuests.includes('ach_first_t4') ? 1 : 0);
+      current = save.lifetimeTier4Merges;
       break;
     case 'lifetime_seals':
       current = save.lifetimeSeals;
       break;
     case 'completed_quests':
       current = save.completedQuests.length;
+      break;
+    case 'unarmed_clear':
+      current = save.unarmedClears;
+      break;
+    case 'pacifist_trial':
+      current = save.pacifistTrials;
+      break;
+    case 'slime_titan_clear':
+      current = save.slimeTitanClears;
+      break;
+    case 'cyber_ascension':
+      current = save.cyberAscensions;
+      break;
+    case 'reaper_pact_clear':
+      current = save.reaperPactClears;
+      break;
+    case 'golem_expedition':
+      current = save.golemExpeditions;
       break;
   }
   const unlocked = save.unlockedHeroes.includes(hero.id) || current >= target;
@@ -154,7 +183,17 @@ export function loadMetaSave(): MetaSaveData {
         lifetimeShrines: typeof p.lifetimeShrines === 'number' ? p.lifetimeShrines : 0,
         lifetimeSeals: typeof p.lifetimeSeals === 'number' ? p.lifetimeSeals : 0,
         totalRuns: typeof p.totalRuns === 'number' ? p.totalRuns : 0,
-        totalKills: typeof p.totalKills === 'number' ? p.totalKills : 0
+        totalKills: typeof p.totalKills === 'number' ? p.totalKills : 0,
+        unarmedClears: typeof p.unarmedClears === 'number' ? p.unarmedClears : 0,
+        pacifistTrials: typeof p.pacifistTrials === 'number' ? p.pacifistTrials : 0,
+        slimeTitanClears: typeof p.slimeTitanClears === 'number' ? p.slimeTitanClears : 0,
+        cyberAscensions: typeof p.cyberAscensions === 'number' ? p.cyberAscensions : 0,
+        reaperPactClears: typeof p.reaperPactClears === 'number' ? p.reaperPactClears : 0,
+        golemExpeditions: typeof p.golemExpeditions === 'number' ? p.golemExpeditions : 0,
+        flawlessWaves: typeof p.flawlessWaves === 'number' ? p.flawlessWaves : 0,
+        hoarderRuns: typeof p.hoarderRuns === 'number' ? p.hoarderRuns : 0,
+        bareSurvivalClears: typeof p.bareSurvivalClears === 'number' ? p.bareSurvivalClears : 0,
+        hellExpeditionClears: typeof p.hellExpeditionClears === 'number' ? p.hellExpeditionClears : 0
       };
       // Retroactively unlock heroes if existing save already earned them
       const retro = reconcileHeroUnlocks(save);
@@ -279,16 +318,47 @@ export function evaluateRunQuestsAndSave(
   const completedWaves = victory ? state.wave : Math.max(0, state.wave - 1);
   const runDiffRank = DIFF_RANK[state.difficultyId];
 
+  const effEnd = computeEffectiveStats(state);
+  const peakMaxHp = Math.max(state.peakMaxHpInRun, effEnd.maxHp);
+  const peakAspd = Math.max(state.peakAttackSpeedInRun, effEnd.attackSpeedPct);
+  const peakGold = Math.max(state.peakGoldInRun, state.gold);
+
   save.totalRuns += 1;
   save.totalKills += state.kills;
   save.bestCombo = Math.max(save.bestCombo, state.maxCombo);
   save.lifetimeElites += state.elitesKilled;
-  if (state.hadPerfectPickupWave) save.lifetimePerfectWaves += 1;
+  const perfectWavesDelta = Math.max(state.perfectPickupWavesInRun, state.hadPerfectPickupWave ? 1 : 0);
+  save.lifetimePerfectWaves += perfectWavesDelta;
   if (state.mergedTier4) save.lifetimeTier4Merges += 1;
   save.lifetimeBarrels += state.barrelsExploded;
   save.lifetimeShrines += state.shrinesActivated;
   save.lifetimeSeals += state.sealsCompleted;
   save.bestWaveByMap[state.mapId] = Math.max(save.bestWaveByMap[state.mapId] ?? 0, state.wave);
+
+  // V12 Challenge & Secret Exploration Counters
+  const didUnarmedClear = completedWaves >= 10 && !state.usedWeaponInRun && state.weapons.length === 0;
+  const killRatio = state.enemiesSpawned > 0 ? state.kills / state.enemiesSpawned : 1;
+  const didPacifistTrial =
+    completedWaves >= 5 && state.enemiesSpawned >= 80 && killRatio < 0.35 && state.revivesUsed === 0;
+  const didSlimeTitan = completedWaves >= 10 && peakMaxHp >= 190;
+  const didCyberAscension = completedWaves >= 10 && state.enchantsForgedInRun >= 3 && peakAspd >= 75;
+  const didReaperPact = completedWaves >= 10 && state.pactsAcceptedInRun >= 2;
+  const didGolemExpedition = completedWaves >= 10 && runDiffRank >= 1 && state.perfectPickupWavesInRun >= 3;
+  const didFlawless = state.hadFlawlessWave;
+  const didHoarder = peakGold >= 400;
+  const didBareSurvival = state.killedBossUnder15PctHp;
+  const didHellExpedition = state.difficultyId === 'hell' && completedWaves >= 20;
+
+  if (didUnarmedClear) save.unarmedClears += 1;
+  if (didPacifistTrial) save.pacifistTrials += 1;
+  if (didSlimeTitan) save.slimeTitanClears += 1;
+  if (didCyberAscension) save.cyberAscensions += 1;
+  if (didReaperPact) save.reaperPactClears += 1;
+  if (didGolemExpedition) save.golemExpeditions += 1;
+  if (didFlawless) save.flawlessWaves += 1;
+  if (didHoarder) save.hoarderRuns += 1;
+  if (didBareSurvival) save.bareSurvivalClears += 1;
+  if (didHellExpedition) save.hellExpeditionClears += 1;
 
   if (completedWaves >= 10 && !save.clearedMaps.includes(state.mapId)) {
     save.clearedMaps.push(state.mapId);
@@ -307,16 +377,16 @@ export function evaluateRunQuestsAndSave(
     }
   }
 
-  // 2. One-Time Achievements
+  // 2. One-Time Achievements (Public & Secret!)
   for (const q of ACHIEVEMENT_QUESTS) {
     if (save.completedQuests.includes(q.id)) continue;
     let met = false;
     switch (q.metric) {
       case 'perfect_pickup':
-        met = state.hadPerfectPickupWave;
+        met = save.lifetimePerfectWaves >= q.target;
         break;
       case 'tier4_merge':
-        met = state.mergedTier4;
+        met = save.lifetimeTier4Merges >= q.target;
         break;
       case 'max_combo':
         met = state.maxCombo >= q.target;
@@ -332,6 +402,36 @@ export function evaluateRunQuestsAndSave(
         break;
       case 'hero_wave10':
         met = state.heroId === q.heroId && completedWaves >= q.target;
+        break;
+      case 'unarmed_clear':
+        met = save.unarmedClears >= q.target;
+        break;
+      case 'pacifist_trial':
+        met = save.pacifistTrials >= q.target;
+        break;
+      case 'slime_titan_clear':
+        met = save.slimeTitanClears >= q.target;
+        break;
+      case 'cyber_ascension':
+        met = save.cyberAscensions >= q.target;
+        break;
+      case 'reaper_pact_clear':
+        met = save.reaperPactClears >= q.target;
+        break;
+      case 'golem_expedition':
+        met = save.golemExpeditions >= q.target;
+        break;
+      case 'flawless_wave':
+        met = save.flawlessWaves >= q.target;
+        break;
+      case 'hoarder_run':
+        met = save.hoarderRuns >= q.target;
+        break;
+      case 'bare_survival':
+        met = save.bareSurvivalClears >= q.target;
+        break;
+      case 'hell_expedition':
+        met = save.hellExpeditionClears >= q.target;
         break;
     }
     if (met) {

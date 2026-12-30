@@ -4778,3 +4778,156 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==========================================================================
+   V12 24-HERO ROSTER · SECRET SILHOUETTES · SECRET QUESTS · 7-SLOT INVENTORY
+   ========================================================================== */
+.v7-hero-roster.v7-roster-24 {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.v7-hero-roster.v7-roster-24 .v7-hero-tile {
+  position: relative;
+  padding: 5px 3px 5px;
+  gap: 2px;
+}
+
+.v7-hero-roster.v7-roster-24 .v7-hero-tile-art {
+  width: 38px;
+  height: 38px;
+}
+
+.v7-hero-roster.v7-roster-24 .v7-hero-tile-art img {
+  width: 36px;
+  height: 36px;
+}
+
+.v7-hero-roster.v7-roster-24 .v7-hero-tile-name {
+  font-size: 9.8px;
+}
+
+/* Secret Hero Silhouette Styling */
+.v7-hero-tile.secret-locked {
+  border-color: rgba(184, 117, 255, 0.34);
+  background: radial-gradient(circle at 50% 45%, rgba(120, 56, 200, 0.2), rgba(10, 8, 18, 0.94));
+}
+
+.v7-hero-tile.secret-locked .v7-hero-tile-art img {
+  filter: brightness(0) contrast(1.4) drop-shadow(0 0 6px rgba(196, 128, 255, 0.65));
+  opacity: 0.9;
+}
+
+.v7-hero-tile.secret-locked .v7-hero-tile-name {
+  color: #c89eff;
+  letter-spacing: 0.5px;
+}
+
+.v7-lock-badge.secret {
+  color: #f0d6ff;
+  background: rgba(114, 42, 204, 0.9);
+  border-color: rgba(214, 166, 255, 0.65);
+  font-weight: 900;
+  padding: 1px 5px;
+}
+
+.v7-hero-spotlight.is-secret {
+  border-color: rgba(190, 124, 255, 0.55);
+  background: linear-gradient(135deg, rgba(58, 22, 102, 0.35), rgba(11, 9, 20, 0.96));
+}
+
+.v7-hero-spotlight.is-secret .v7-spotlight-avatar img {
+  filter: brightness(0) contrast(1.45) drop-shadow(0 0 14px rgba(196, 128, 255, 0.72));
+}
+
+.v7-secret-mystery-desc {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #d6c5ed;
+}
+
+.v7-unlock-banner.secret {
+  background: linear-gradient(90deg, rgba(132, 58, 226, 0.24), rgba(52, 22, 98, 0.28));
+  border-color: rgba(196, 128, 255, 0.55);
+}
+
+.v7-secret-clue-copy {
+  font-size: 12.2px;
+  font-style: italic;
+  color: #ecd6ff;
+  line-height: 1.48;
+}
+
+.v7-skill-chip.secret-locked-chip {
+  opacity: 0.62;
+  border-style: dashed;
+  border-color: rgba(196, 128, 255, 0.35);
+}
+
+/* Secret Quests & Hero-Linked Quest Cards */
+.quest-card.secret-mystery {
+  border-color: rgba(188, 122, 255, 0.48);
+  border-style: dashed;
+  background: linear-gradient(135deg, rgba(64, 24, 114, 0.32), rgba(12, 10, 22, 0.96));
+}
+
+.quest-card.secret-revealed {
+  border-color: rgba(125, 255, 203, 0.56);
+  background: linear-gradient(135deg, rgba(28, 66, 58, 0.4), rgba(20, 14, 34, 0.96));
+}
+
+.quest-card.hero-unlock-quest:not(.done) {
+  border-color: rgba(246, 201, 99, 0.48);
+  background: linear-gradient(135deg, rgba(58, 42, 16, 0.34), rgba(13, 17, 29, 0.96));
+}
+
+.quest-card .secret-clue {
+  font-style: italic;
+  color: #dfcbff;
+}
+
+.soul-reward-tag.secret-tag {
+  color: #f0d6ff;
+  background: rgba(136, 54, 232, 0.3);
+  border-color: rgba(212, 156, 255, 0.6);
+}
+
+.quest-hero-unlock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffe694;
+  background: rgba(246, 201, 99, 0.16);
+  border: 1px solid rgba(246, 201, 99, 0.44);
+}
+
+/* 7-Slot Shop Inventory Grid (Singularity Golem) */
+.inventory-grid.slots-7 {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 1180px) {
+  .v7-hero-roster.v7-roster-24 {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .inventory-grid.slots-7 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .v7-hero-roster.v7-roster-24 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .inventory-grid.slots-7 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

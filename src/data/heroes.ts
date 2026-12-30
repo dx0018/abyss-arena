@@ -178,9 +178,9 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'necro_summon',
     unlockRule: {
       metric: 'total_kills',
-      target: 150,
-      label: '累计击杀 150 名深渊怪物',
-      labelEn: 'Defeat 150 enemies total'
+      target: 1000,
+      label: '累计击杀 1,000 名深渊怪物',
+      labelEn: 'Defeat 1,000 enemies total'
     }
   },
   {
@@ -216,9 +216,9 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'berserker_rage',
     unlockRule: {
       metric: 'best_combo',
-      target: 40,
-      label: '单局达成 40 连杀 (40 COMBO)',
-      labelEn: 'Reach a 40x Kill Combo in one run'
+      target: 120,
+      label: '单局达成 120 连杀 (120 COMBO)',
+      labelEn: 'Reach a 120x Kill Combo in one run'
     }
   },
   {
@@ -257,9 +257,9 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'artificer_turret',
     unlockRule: {
       metric: 'lifetime_barrels',
-      target: 8,
-      label: '累计引爆 8 次地图爆裂桶 / 晶核',
-      labelEn: 'Detonate 8 arena barrels / cores total'
+      target: 35,
+      label: '累计引爆 35 次地图爆裂桶 / 晶核',
+      labelEn: 'Detonate 35 arena barrels / cores total'
     }
   },
   {
@@ -297,9 +297,9 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'seraph_shield',
     unlockRule: {
       metric: 'cleared_maps',
-      target: 1,
-      label: '在任意地图成功通关第 10 波',
-      labelEn: 'Clear Wave 10 on any arena'
+      target: 2,
+      label: '在 2 张不同地图成功通关第 10 波',
+      labelEn: 'Clear Wave 10 on 2 different arenas'
     }
   },
   {
@@ -335,9 +335,9 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'gambler_gold',
     unlockRule: {
       metric: 'perfect_pickup',
-      target: 1,
-      label: '任意波次达成 ≥ 95% 拾取回收率',
-      labelEn: 'Achieve ≥ 95% pickup rate in any wave'
+      target: 5,
+      label: '累计 5 个波次达成 ≥ 95% 拾取回收率',
+      labelEn: 'Achieve ≥ 95% pickup rate in 5 waves total'
     }
   },
   {
@@ -373,9 +373,9 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'chrono_time',
     unlockRule: {
       metric: 'lifetime_shrines',
-      target: 3,
-      label: '累计充能激活 3 座深渊祭坛',
-      labelEn: 'Activate 3 Abyss Shrines total'
+      target: 15,
+      label: '累计充能激活 15 座深渊祭坛',
+      labelEn: 'Activate 15 Abyss Shrines total'
     }
   },
   {
@@ -412,9 +412,9 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'blood_pact',
     unlockRule: {
       metric: 'lifetime_elites',
-      target: 3,
-      label: '累计击败 3 名精英怪或 Boss',
-      labelEn: 'Defeat 3 Elites or Bosses total'
+      target: 18,
+      label: '累计击败 18 名精英怪或 Boss',
+      labelEn: 'Defeat 18 Elites or Bosses total'
     }
   },
   {
@@ -452,9 +452,9 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'colossus_titan',
     unlockRule: {
       metric: 'tier4_merge',
-      target: 1,
-      label: '在商店中成功合成 1 把 T4 传说武器',
-      labelEn: 'Merge a Tier-4 Legendary weapon in Shop'
+      target: 3,
+      label: '累计在商店中成功合成 3 把 T4 传说武器',
+      labelEn: 'Merge 3 Tier-4 Legendary weapons total'
     }
   },
 
@@ -495,9 +495,9 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'bull_explosive',
     unlockRule: {
       metric: 'lifetime_seals',
-      target: 2,
-      label: '累计完成 2 次地图「封印魔碑」挑战',
-      labelEn: 'Complete 2 Cursed Seal arena challenges'
+      target: 8,
+      label: '累计完成 8 次地图「封印魔碑」挑战',
+      labelEn: 'Complete 8 Cursed Seal arena challenges'
     }
   },
   {
@@ -535,9 +535,9 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'arcanist_spellonly',
     unlockRule: {
       metric: 'completed_quests',
-      target: 5,
-      label: '累计完成任意 5 个里程碑或成就任务',
-      labelEn: 'Complete any 5 Milestone or Achievement quests'
+      target: 12,
+      label: '累计完成任意 12 个里程碑或成就任务',
+      labelEn: 'Complete any 12 Milestone or Achievement quests'
     }
   },
   {
@@ -575,9 +575,9 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'plague_contagion',
     unlockRule: {
       metric: 'total_kills',
-      target: 400,
-      label: '累计击杀 400 名深渊怪物',
-      labelEn: 'Defeat 400 enemies total'
+      target: 2500,
+      label: '累计击杀 2,500 名深渊怪物',
+      labelEn: 'Defeat 2,500 enemies total'
     }
   },
   {
@@ -614,9 +614,9 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'gunslinger_stand',
     unlockRule: {
       metric: 'best_combo',
-      target: 80,
-      label: '单局达成 80 连杀 (80 COMBO)',
-      labelEn: 'Reach an 80x Kill Combo in one run'
+      target: 180,
+      label: '单局达成 180 连杀 (180 COMBO)',
+      labelEn: 'Reach a 180x Kill Combo in one run'
     }
   },
   {
@@ -653,9 +653,9 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'mirage_clone',
     unlockRule: {
       metric: 'lifetime_elites',
-      target: 12,
-      label: '累计击败 12 名精英或首领怪物',
-      labelEn: 'Defeat 12 Elite or Boss enemies across runs'
+      target: 35,
+      label: '累计击败 35 名精英或首领怪物',
+      labelEn: 'Defeat 35 Elite or Boss enemies across runs'
     }
   },
   {
@@ -694,9 +694,266 @@ export const HEROES: HeroDef[] = [
     specialTrait: 'shaman_totem',
     unlockRule: {
       metric: 'completed_quests',
-      target: 8,
-      label: '累计完成 8 项深渊任务或里程碑',
-      labelEn: 'Complete 8 Abyss Quests or Milestones'
+      target: 18,
+      label: '累计完成 18 项深渊任务或里程碑',
+      labelEn: 'Complete 18 Abyss Quests or Milestones'
+    }
+  },
+
+  // ==========================================
+  // 6 NEW CHALLENGE & SECRET HEROES (V12)
+  // ==========================================
+  {
+    id: 'handless',
+    name: '无手行者 · 苍玄',
+    title: '无相气宗',
+    spriteKey: 'hero_handless',
+    accentColor: '#ffd966',
+    description: '断臂悟道的漂浮东方气宗大师！无需任何兵器，以周身心眼气浪、真空翻滚与无相莲华荡平怪海！',
+    pros: ['每 1.15s 自动激发心眼气劲震飞敌人（吃生命/护甲/移速加成）', '闪避翻滚引爆真空震荡并回 +14 MP · 闪避 +18% · 冷却上限 55%'],
+    cons: ['🚫 禁止装备任何武器（0 武器槽 · 纯体术遗物流）', '基础暴击率 -6%（依赖走位、闪避与气劲爆发）'],
+    passiveName: '心眼空明',
+    passiveDesc: '每 1.15 秒自动激发环身金色气浪震退敌群；每次闪避翻滚引爆真空聚怪脉冲并回复 14 法力！',
+    skillName: '心眼震魂掌',
+    skillDesc: '抹除周围 240 码敌方弹幕，连续震出三圈递进金色气浪重创并晕眩敌群 1.2 秒！',
+    skillCooldown: 5.2,
+    skillManaCost: 18,
+    ultName: '无相莲华阵',
+    ultDesc: '4.8 秒无相化境：闪避 +35%、每秒回复 5% 生命，高频迸发巨型金色莲华气刃绞杀全场！',
+    ultCooldown: 18,
+    ultManaCost: 38,
+    startWeaponId: 'broadsword',
+    baseStatMods: {
+      maxHp: 28,
+      armor: 4,
+      hpRegen: 1.4,
+      maxMp: 24,
+      mpRegen: 1.6,
+      moveSpeed: 22,
+      dodge: 18,
+      pickupRange: 45,
+      cooldownReduction: 22,
+      meleeDamage: 6,
+      magicDamage: 6,
+      critChance: -6
+    },
+    maxWeapons: 0,
+    maxCdrCap: 55,
+    specialTrait: 'handless_chi',
+    unlockRule: {
+      metric: 'unarmed_clear',
+      target: 1,
+      label: '全程不装备任何武器（0 武器或开启「空手誓约」）通关第 10 波',
+      labelEn: 'Clear Wave 10 without equipping any weapons (0-weapon hero or Unarmed Mode)'
+    }
+  },
+  {
+    id: 'pacifist',
+    name: '和平之歌 · 塞蕾丝',
+    title: '圣咏竖琴手',
+    spriteKey: 'hero_pacifist',
+    accentColor: '#7dffcb',
+    description: '手抚圣咏竖琴的和平歌者——杀伤力极低，但场上活着的敌人越多，波次结束时的和平赏金越丰厚！',
+    pros: ['波末每存活 1 名敌人额外赏赐 +1.5🪙 与 +3 XP（上限+65🪙/+130XP）', '自带宁静推斥光环 · 生命 +32 · 护甲 +6 · 回血 +3/s · 对首领破戒 +180% 伤'],
+    cons: ['全武器伤害 -60% · 暴击率固定为 0%（靠推怪风筝活到倒计时结束）', '前期难以清怪，极度依赖生存、控场与拉扯走位'],
+    passiveName: '和平圣咏',
+    passiveDesc: '每 1.8 秒散发宁静光波推退减速小怪；每波结束按存活敌数发丰厚和平赏金；对大小首领破戒额外 +180% 净化伤害！',
+    skillName: '圣咏推斥曲',
+    skillDesc: '奏响大范围翡翠竖琴音波推飞全场近身敌人、抹除弹幕并减速 65%，同时回复 14% 生命与 15% 护盾！',
+    skillCooldown: 6.8,
+    skillManaCost: 18,
+    ultName: '万籁和平颂',
+    ultDesc: '5.0 秒圣域奏鸣：免疫减速、移速 +40%，高频脉冲金色和平波纹推开杂兵、消弹回血并重创首领！',
+    ultCooldown: 20,
+    ultManaCost: 42,
+    startWeaponId: 'aegis_shield',
+    baseStatMods: {
+      maxHp: 32,
+      armor: 6,
+      hpRegen: 3.0,
+      maxMp: 22,
+      mpRegen: 1.4,
+      moveSpeed: 24,
+      dodge: 16,
+      pickupRange: 55,
+      damagePct: -60
+    },
+    disableCrit: true,
+    specialTrait: 'pacifist_song',
+    unlockRule: {
+      metric: 'pacifist_trial',
+      target: 1,
+      secret: true,
+      hint: '有人说，在深渊里克制杀戮的欲望，坚持渡过前半程试炼且不借复活续命，便能听见和平圣咏……',
+      hintEn: 'Restrain your slaughter through the first half of a run without reviving, and a sacred song may awaken...',
+      label: '单局存活 ≥ 5 波、全场击杀率 < 35%（经历 ≥ 80 刷怪）且 0 次复活',
+      labelEn: 'Survive 5+ waves with < 35% kill rate (80+ spawned) and 0 revives'
+    }
+  },
+  {
+    id: 'slime_king',
+    name: '深渊史莱姆 · 咕噜姆',
+    title: '王族软泥怪',
+    spriteKey: 'hero_slime_king',
+    accentColor: '#54ff88',
+    description: '戴着破旧金冠的深渊变异史莱姆王！受击或捡取资源都会不断分裂出弹跳迷你史莱姆军团吞噬敌人！',
+    pros: ['受击或每拾取 6 个掉落物自动分裂「迷你战斗史莱姆」（最多 8 只）', '生命 +42 · 护甲 +3 · 回血 +1.8/s · 生命上限越高分裂体与震波越猛'],
+    cons: ['🚫 禁止装备远程武器（仅限近战与法术黏液流）', '移动速度 -14 · 闪避 -4%（憨厚重坦分裂流）'],
+    passiveName: '分裂吞噬',
+    passiveDesc: '受击或每拾取 6 个金币/经验自动分裂 1 只弹跳腐蚀迷你史莱姆扑杀敌人；高血量大幅增幅软泥伤害！',
+    skillName: '巨型弹跳压杀',
+    skillDesc: '无敌弹跃砸地两次，留下强酸减速黏液池并立刻从体内分裂出 3 只迷你战斗史莱姆！',
+    skillCooldown: 6.4,
+    skillManaCost: 18,
+    ultName: '王族大分裂潮',
+    skillHpCostPct: undefined,
+    ultDesc: '立刻回复 25% 生命，引爆 300 码腐蚀软泥巨浪，并一次性喷涌出 8 只狂暴迷你战斗史莱姆！',
+    ultCooldown: 21,
+    ultManaCost: 46,
+    startWeaponId: 'void_orb',
+    baseStatMods: {
+      maxHp: 42,
+      armor: 3,
+      hpRegen: 1.8,
+      maxMp: 16,
+      mpRegen: 0.9,
+      magicDamage: 6,
+      meleeDamage: 6,
+      moveSpeed: -14,
+      dodge: -4
+    },
+    bannedWeaponCategories: ['ranged'],
+    specialTrait: 'slime_split',
+    unlockRule: {
+      metric: 'slime_titan_clear',
+      target: 1,
+      label: '单局将最大生命堆叠至 ≥ 190，并成功通关第 10 波',
+      labelEn: 'Reach ≥ 190 Max HP in one run and clear Wave 10'
+    }
+  },
+  {
+    id: 'cyber_ninja',
+    name: '赛博义体 · 零号机',
+    title: '超频霓虹影',
+    spriteKey: 'hero_cyber_ninja',
+    accentColor: '#3df5ff',
+    description: '穿越裂隙的未来赛博义体忍者！开局自带浮游激光无人机，高速暴击充能轨道离子炮轰炸战场！',
+    pros: ['开局永久携带 1 架赛博激光无人机 · 每 8 次暴击召唤轨道离子激光炮', '攻速 +24% · 暴击 +12% · 暴伤 +30% · 移速 +18 · 冷却 +14%'],
+    cons: ['自然生命再生固定为 0（仅靠吸血与补给维持）', '最大生命 -16 · 护甲 -3 · 大招后进入 2.5s 过热散热（暂缓回蓝）'],
+    passiveName: '神经超频核心',
+    passiveDesc: '每波开局部署 1 架永久环绕的赛博激光无人机自动狙击；每累计 8 次暴击降下高能轨道离子激光炮！',
+    skillName: '赛博时停闪切',
+    skillDesc: '霓虹残影超高速贯穿突进，对路径敌人造成必暴击激光斩击 + 1.8s EMP 麻痹并追加 1 架无人机！',
+    skillCooldown: 6.2,
+    skillManaCost: 20,
+    ultName: '卫星轨道矩阵',
+    ultDesc: '5.0 秒超频协议：攻速 +55%、空投 3 架浮游激光无人机，并连续引爆 10 道霓虹卫星等离子光束！',
+    ultCooldown: 22,
+    ultManaCost: 48,
+    startWeaponId: 'thunder_katana',
+    baseStatMods: {
+      maxHp: -16,
+      armor: -3,
+      maxMp: 18,
+      mpRegen: 1.1,
+      attackSpeedPct: 24,
+      critChance: 12,
+      critDamage: 30,
+      moveSpeed: 18,
+      cooldownReduction: 14,
+      lifesteal: 6
+    },
+    disableHpRegen: true,
+    specialTrait: 'cyber_overclock',
+    unlockRule: {
+      metric: 'cyber_ascension',
+      target: 1,
+      secret: true,
+      hint: '反复在铁匠炉改造武装，并将攻速超频至超越血肉极限，方能唤醒沉睡的赛博零号机……',
+      hintEn: 'Repeatedly modify your weapons at the Forge and overclock Attack Speed past mortal limits to awaken Unit-0...',
+      label: '单局附魔武器 ≥ 3 次、攻速加成 ≥ +75% 并通关第 10 波',
+      labelEn: 'Forge ≥ 3 enchants, reach ≥ +75% Atk Spd, and clear Wave 10'
+    }
+  },
+  {
+    id: 'reaper',
+    name: '死神契约 · 鸦影',
+    title: '冥界收割者',
+    spriteKey: 'hero_reaper',
+    accentColor: '#d075ff',
+    description: '与死神签下永劫契约的冥鸦行者——生命持续流逝却手握极致斩杀线，击杀越多输出越恐怖！',
+    pros: ['直接处决 <28% 血非首领敌人（首领 <12% 亦可斩杀！）', '本局每杀 10 敌永久 +1% 全伤（最高 +60%）· 吸血 +10% · 暴伤 +40%'],
+    cons: ['最大生命 -26 · 护甲 -4（极脆死神契约体）', '灵魂持续透支：战斗中每 4 秒流失 1 点生命（最低 1 点，需不断吸血）'],
+    passiveName: '死兆收割',
+    passiveDesc: '大幅压低斩杀线（小怪 <28% / 首领 <12% 直接秒杀），且每杀 10 敌永久增伤 +1%（上限 +60%）！',
+    skillName: '冥界收割圆舞',
+    skillDesc: '挥出 245 码紫金死神巨镰风暴，将敌群拽向中心重创并连环引爆残血灵魂斩杀！',
+    skillCooldown: 7.2,
+    skillManaCost: 22,
+    ultName: '灵魂死兆领域',
+    ultDesc: '4.5 秒死兆领域：全屏敌人易伤 +35%，瞬间处决所有 36% 血以下非首领并引发紫炎尸爆且回 10% 血！',
+    ultCooldown: 23,
+    ultManaCost: 50,
+    startWeaponId: 'reaper_scythe',
+    baseStatMods: {
+      maxHp: -26,
+      armor: -4,
+      damagePct: 12,
+      critDamage: 40,
+      lifesteal: 10,
+      moveSpeed: 16,
+      meleeDamage: 6,
+      magicDamage: 4
+    },
+    specialTrait: 'reaper_execute',
+    unlockRule: {
+      metric: 'reaper_pact_clear',
+      target: 1,
+      secret: true,
+      hint: '唯有敢于在深渊黑市中屡次出卖灵魂与恶魔立契、却仍能走到终局之人，配执死神之镰……',
+      hintEn: 'Only a soul bold enough to sign multiple cursed Abyssal Pacts and still conquer the run may claim the Scythe...',
+      label: '单局签下 ≥ 2 份「深渊魔契」并通关第 10 波',
+      labelEn: 'Accept ≥ 2 Abyssal Pacts in one run and clear Wave 10'
+    }
+  },
+  {
+    id: 'golem_alchemist',
+    name: '炼金魔偶 · 奇点',
+    title: '七兵磁核构装',
+    spriteKey: 'hero_golem_alchemist',
+    accentColor: '#66b8ff',
+    description: '由失落炼金议会铸造的七核魔偶！全游戏唯一拥有 7 格武器槽与超广重力磁吸的移动要塞！',
+    pros: ['👑 全游戏唯一 7 格武器槽（轻松叠满顶级多重羁绊）', '拾取 +130 · 每捡 1 金币回 +1 MP · 每 15 金自动爆发星辉磁暴 · 护甲 +7'],
+    cons: ['移动速度 -22 · 全伤害 -20% · 攻速 -15%', '前期笨重输出慢，需靠 7 把武器羁绊海与磁暴压制全场'],
+    passiveName: '七星重力磁核',
+    passiveDesc: '携带 7 把武器协同作战；双倍速度磁吸大范围战利品，捡金币回蓝且每 15 枚自动爆发星辉磁暴！',
+    skillName: '奇点磁暴',
+    skillDesc: '展开重力奇点将周围 320 码敌人拽入中心，同时磁吸全地图所有掉落物，随即引爆高额蓝金星爆！',
+    skillCooldown: 8.0,
+    skillManaCost: 24,
+    ultName: '七星共鸣超载',
+    ultDesc: '5.0 秒奇点超载：全部 7 把武器攻速暴涨 +80%、范围 +35%，并每秒发射广域星辉磁暴冲击波！',
+    ultCooldown: 24,
+    ultManaCost: 52,
+    startWeaponId: 'soul_wand',
+    baseStatMods: {
+      maxHp: 26,
+      armor: 7,
+      maxMp: 20,
+      mpRegen: 0.8,
+      pickupRange: 130,
+      luck: 15,
+      moveSpeed: -22,
+      damagePct: -20,
+      attackSpeedPct: -15
+    },
+    maxWeapons: 7,
+    specialTrait: 'golem_singularity',
+    unlockRule: {
+      metric: 'golem_expedition',
+      target: 1,
+      label: '单局达成 ≥ 3 波 95% 拾取率，且在「噩梦/地狱」难度通关第 10 波',
+      labelEn: 'Achieve ≥ 95% pickup rate in 3 waves & clear Wave 10 on Nightmare/Hell'
     }
   }
 ];

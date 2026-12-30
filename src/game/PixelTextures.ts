@@ -39,11 +39,19 @@ const ANIMATED_SPECS: AnimatedSpriteSpec[] = [
   { key: 'hero_gunslinger', w: 124, h: 124, mode: 'walk', glowColor: 'rgba(255, 186, 73, 0.24)' },
   { key: 'hero_mirage', w: 126, h: 126, mode: 'walk', glowColor: 'rgba(84, 240, 255, 0.28)' },
   { key: 'hero_shaman', w: 126, h: 126, mode: 'walk', glowColor: 'rgba(110, 255, 200, 0.26)' },
+  { key: 'hero_handless', w: 126, h: 126, mode: 'float', glowColor: 'rgba(255, 217, 102, 0.3)' },
+  { key: 'hero_pacifist', w: 126, h: 126, mode: 'float', glowColor: 'rgba(125, 255, 203, 0.28)' },
+  { key: 'hero_slime_king', w: 126, h: 126, mode: 'heavy', glowColor: 'rgba(84, 255, 136, 0.3)' },
+  { key: 'hero_cyber_ninja', w: 126, h: 126, mode: 'walk', glowColor: 'rgba(61, 245, 255, 0.3)' },
+  { key: 'hero_reaper', w: 126, h: 126, mode: 'float', glowColor: 'rgba(208, 117, 255, 0.3)' },
+  { key: 'hero_golem_alchemist', w: 130, h: 130, mode: 'float', glowColor: 'rgba(102, 184, 255, 0.3)' },
 
-  // 3 Allied Summons & Constructs
+  // 5 Allied Summons & Constructs
   { key: 'summon_skeleton', w: 82, h: 82, mode: 'walk', glowColor: 'rgba(94, 255, 161, 0.28)' },
   { key: 'summon_turret', w: 84, h: 84, mode: 'turret', glowColor: 'rgba(92, 232, 255, 0.26)' },
   { key: 'summon_totem', w: 84, h: 84, mode: 'float', glowColor: 'rgba(99, 245, 208, 0.3)' },
+  { key: 'summon_mini_slime', w: 72, h: 72, mode: 'heavy', glowColor: 'rgba(84, 255, 136, 0.32)' },
+  { key: 'summon_cyber_drone', w: 74, h: 74, mode: 'float', glowColor: 'rgba(61, 245, 255, 0.34)' },
 
   // Special Event Goblin
   { key: 'enemy_treasure_goblin', w: 102, h: 102, mode: 'walk', glowColor: 'rgba(255, 215, 74, 0.42)' },

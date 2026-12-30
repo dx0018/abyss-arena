@@ -228,7 +228,13 @@ export type HeroTrait =
   | 'plague_contagion'
   | 'gunslinger_stand'
   | 'mirage_clone'
-  | 'shaman_totem';
+  | 'shaman_totem'
+  | 'handless_chi'
+  | 'pacifist_song'
+  | 'slime_split'
+  | 'cyber_overclock'
+  | 'reaper_execute'
+  | 'golem_singularity';
 
 export type HeroUnlockMetric =
   | 'total_kills'
@@ -240,13 +246,22 @@ export type HeroUnlockMetric =
   | 'lifetime_elites'
   | 'tier4_merge'
   | 'lifetime_seals'
-  | 'completed_quests';
+  | 'completed_quests'
+  | 'unarmed_clear'
+  | 'pacifist_trial'
+  | 'slime_titan_clear'
+  | 'cyber_ascension'
+  | 'reaper_pact_clear'
+  | 'golem_expedition';
 
 export interface HeroUnlockRule {
   metric: HeroUnlockMetric;
   target: number;
   label: string;
   labelEn: string;
+  secret?: boolean;
+  hint?: string;
+  hintEn?: string;
 }
 
 export interface HeroDef {
@@ -379,6 +394,10 @@ export interface QuestDef {
   desc: string;
   rewardShards: number;
   target: number;
+  hidden?: boolean;
+  hint?: string;
+  hintEn?: string;
+  unlocksHeroId?: string;
   mapId?: string;
   difficultyId?: DifficultyId;
   heroId?: string;
@@ -394,7 +413,17 @@ export interface QuestDef {
     | 'shrines_run'
     | 'goblins_run'
     | 'seals_run'
-    | 'endless_wave';
+    | 'endless_wave'
+    | 'unarmed_clear'
+    | 'pacifist_trial'
+    | 'slime_titan_clear'
+    | 'cyber_ascension'
+    | 'reaper_pact_clear'
+    | 'golem_expedition'
+    | 'flawless_wave'
+    | 'hoarder_run'
+    | 'bare_survival'
+    | 'hell_expedition';
 }
 
 export interface BountySlot {
@@ -428,6 +457,16 @@ export interface MetaSaveData {
   lifetimeSeals: number;
   totalRuns: number;
   totalKills: number;
+  unarmedClears: number;
+  pacifistTrials: number;
+  slimeTitanClears: number;
+  cyberAscensions: number;
+  reaperPactClears: number;
+  golemExpeditions: number;
+  flawlessWaves: number;
+  hoarderRuns: number;
+  bareSurvivalClears: number;
+  hellExpeditionClears: number;
 }
 
 export interface MapPalette {
@@ -558,6 +597,8 @@ export interface RunState {
   mapId: string;
   difficultyId: DifficultyId;
   runMode: RunModeId;
+  unarmedChallenge: boolean;
+  usedWeaponInRun: boolean;
   isEndless: boolean;
   wave: number;
   totalWaves: number;
@@ -584,6 +625,7 @@ export interface RunState {
   weapons: WeaponInstance[];
   relics: Record<string, number>;
   kills: number;
+  enemiesSpawned: number;
   elitesKilled: number;
   barrelsExploded: number;
   shrinesActivated: number;
@@ -591,6 +633,14 @@ export interface RunState {
   sealsCompleted: number;
   mergedTier4: boolean;
   hadPerfectPickupWave: boolean;
+  perfectPickupWavesInRun: number;
+  enchantsForgedInRun: number;
+  pactsAcceptedInRun: number;
+  peakMaxHpInRun: number;
+  peakAttackSpeedInRun: number;
+  peakGoldInRun: number;
+  hadFlawlessWave: boolean;
+  killedBossUnder15PctHp: boolean;
   damageDealt: number;
   damageBySource: Record<string, number>;
   waveDamageBySource: Record<string, number>;
@@ -613,7 +663,7 @@ export const DIFFICULTIES: DifficultyDef[] = [
     name: '标准试炼',
     badge: '基准赏金',
     color: '#58e894',
-    desc: '经典肉鸽成长节奏，精英与 Boss 半血狂暴，波次间回复 35% 已损生命。',
+    desc: '经典肉鸽成长节奏，精英与 Boss 半血狂暴，波次间回复 40% 已损生命。',
     enemyHpMult: 1.0,
     enemyDmgMult: 1.0,
     enemySpeedMult: 1.0,
@@ -625,11 +675,11 @@ export const DIFFICULTIES: DifficultyDef[] = [
     name: '噩梦深渊',
     badge: '任务魂晶 ↑',
     color: '#c875ff',
-    desc: '怪物血量+35%、伤害+25%、移速与刷怪密度提升，解锁高额噩梦阶段任务！',
-    enemyHpMult: 1.35,
-    enemyDmgMult: 1.25,
-    enemySpeedMult: 1.1,
-    spawnRateMult: 1.22,
+    desc: '怪物血量+28%、伤害+20%、移速与刷怪密度提升，解锁高额噩梦阶段任务！',
+    enemyHpMult: 1.28,
+    enemyDmgMult: 1.2,
+    enemySpeedMult: 1.07,
+    spawnRateMult: 1.18,
     soulRewardMult: 1.5
   },
   {
@@ -637,11 +687,11 @@ export const DIFFICULTIES: DifficultyDef[] = [
     name: '地狱狂潮',
     badge: '终极赏金 ↑↑',
     color: '#ff5268',
-    desc: '怪物血量+75%、伤害+45%、狂暴怪海压境！完成地狱任务可赢取巨额魂晶！',
-    enemyHpMult: 1.75,
-    enemyDmgMult: 1.45,
-    enemySpeedMult: 1.18,
-    spawnRateMult: 1.4,
+    desc: '怪物血量+55%、伤害+35%、狂暴怪海压境！完成地狱任务可赢取巨额魂晶！',
+    enemyHpMult: 1.55,
+    enemyDmgMult: 1.35,
+    enemySpeedMult: 1.12,
+    spawnRateMult: 1.3,
     soulRewardMult: 2.0
   }
 ];
