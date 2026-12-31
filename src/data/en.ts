@@ -488,7 +488,12 @@ export const DIFFICULTIES_EN: Record<string, DifficultyEnText> = {
   hell: {
     name: 'Hellfire',
     badge: 'Top Shards ↑↑',
-    desc: 'Enemy HP +55%, DMG +35%, relentless hordes! Complete Hellfire milestones for huge Shard payouts!'
+    desc: 'Enemy HP +55%, DMG +35%, relentless hordes! Clear Wave 10 to unlock Solar Scepter & Hellfire Core!'
+  },
+  unarmed: {
+    name: '🚫 Unarmed',
+    badge: '0-Weapon Trial',
+    desc: 'No weapons allowed (Relics-only shop), +20% CDR & +1.2 MP/s Chi Aura. Clear W10 to unlock Armless Mystic & Exotic Gear!'
   }
 };
 
@@ -642,6 +647,36 @@ export const WEAPONS_EN: Record<string, WeaponEnText> = {
     name: 'Storm Rune Totem',
     description: 'Deploys an automatic pulse totem on the arena that blasts lightning novas every 1.1s!',
     tags: ['Magic', 'Summon', 'Totem']
+  },
+  astral_blade: {
+    name: 'Astral Judgment Blade',
+    description: 'Expedition Exotic! Wide starlight crescent that calls 2 falling Astral Pillars (3 at T4) onto hit foes!',
+    tags: ['Melee', 'Exotic', 'Star Pillars']
+  },
+  plasma_twins: {
+    name: 'Twin Plasma Pistols',
+    description: 'Expedition Exotic! Rapid cyan-magenta piercing plasma pair (3 at T4) that ricochets between foes!',
+    tags: ['Ranged', 'Exotic', 'Plasma Arc']
+  },
+  crimson_harp: {
+    name: 'Bloodmoon Crimson Harp',
+    description: 'Nightmare Exotic! Pulses 360° crimson shockwaves that damage, slow, and drain enemy life!',
+    tags: ['Magic', 'Exotic', '360° Wave']
+  },
+  solar_scepter: {
+    name: 'Solar Apocalypse Scepter',
+    description: 'Hellfire Exotic! Drops blazing miniature suns onto top enemies, leaving scorching solar flares!',
+    tags: ['Magic', 'Exotic', 'Solar Flare']
+  },
+  void_prism: {
+    name: 'Void Echo Chakram',
+    description: 'Unarmed Exotic! Giant spinning void saw-boomerang that explodes in a lightning nova at turnaround!',
+    tags: ['Melee', 'Exotic', 'Void Boom']
+  },
+  rift_cannon: {
+    name: 'Dimensional Rift Cannon',
+    description: 'Ultimate Exotic! Fires a colossal screen-cleaving void laser beam that stuns & vaporizes lines!',
+    tags: ['Ranged', 'Ultimate', 'Rift Beam']
   }
 };
 
@@ -813,6 +848,36 @@ export const RELICS_EN: Record<string, RelicEnText> = {
   phoenix_feather: {
     name: 'Phoenix Feather',
     description: 'Ember of rebirth combining massive regen, lifesteal, CDR, and speed.'
+  },
+  expedition_astrolabe: {
+    name: 'Expedition Astrolabe',
+    description: 'Celestial navigation relic forged from 20-Wave Expedition mastery.',
+    specialDesc: 'Every 10s calls 3 tracking astral meteors down onto nearby foes!'
+  },
+  hourglass_reset: {
+    name: 'Bloodglass Hourglass',
+    description: 'Reaping foes turns back time for relentless skill combos.',
+    specialDesc: 'Every 12 kills immediately shaves 1.2s off active Skill & Ult cooldowns!'
+  },
+  hellfire_core: {
+    name: 'Hellfire Ring Core',
+    description: 'Molten relic tempered in Hellfire that scorches everything around you.',
+    specialDesc: 'Every 3.2s automatically erupts a 175px Ring of Fire burning & pushing foes!'
+  },
+  chi_band: {
+    name: 'Formless Chi Band',
+    description: 'Mystic monk band turning every dodge into an explosive heal counter.',
+    specialDesc: 'Every Dodge Roll blasts a 175px golden Chi wave and restores 6% Max HP!'
+  },
+  storm_dodge_charm: {
+    name: 'Storm Dodge Talisman',
+    description: 'Thunder amulet earned by conquering 3 distinct Abyss arenas.',
+    specialDesc: 'Every Dodge Roll strikes 3 nearby foes with tracking chain lightning!'
+  },
+  omni_chalice: {
+    name: 'Omni Sovereign Chalice',
+    description: 'Supreme artifact of the Six-Realm Conqueror granting unmatched shop control.',
+    specialDesc: 'Your first Shop reroll every wave is completely FREE (0 Gold, no price bump)!'
   }
 };
 
@@ -911,10 +976,12 @@ export const QUESTS_EN: Record<string, QuestEnText> = {
   ms_w20_normal: { name: 'Standard · Expedition Wave 20', desc: 'Complete Wave 20 on Standard difficulty or higher.' },
   ms_w20_nightmare: { name: 'Nightmare · Expedition Wave 20', desc: 'Complete Wave 20 on Nightmare difficulty or higher.' },
   ms_w20_hell: { name: 'Hellfire · Expedition Wave 20', desc: 'Complete Wave 20 on Hellfire difficulty.' },
+  ms_w5_unarmed: { name: 'Unarmed · Survive Wave 5', desc: 'Complete Wave 5 on Unarmed Difficulty (0 Weapons).' },
+  ms_w10_unarmed: { name: 'Unarmed · Conquer Wave 10', desc: 'Clear Wave 10 on Unarmed Difficulty (Unlocks Armless Mystic & Exotic Gear!).' },
 
-  ach_unarmed_clear: { name: 'Bare-Handed Mastery', desc: 'Clear Wave 10 without equipping any weapons (0-weapon hero or Unarmed Vow).' },
+  ach_unarmed_clear: { name: 'Bare-Handed Mastery', desc: 'Clear Wave 10 on Unarmed Difficulty or with a 0-weapon hero (Unlocks Void Prism & Chi Band).' },
   ach_slime_titan: { name: 'Royal Ooze Feast', desc: 'Reach ≥ 190 Max HP in a single run and clear Wave 10.' },
-  ach_golem_expedition: { name: 'Flawless Expeditioner', desc: 'Achieve ≥ 95% pickup rate in 3 waves and clear Wave 10 on Nightmare or Hellfire.' },
+  ach_golem_expedition: { name: 'Expedition Conqueror', desc: 'Complete a 20-Wave Expedition on any arena (Unlocks Singularity Golem, Astral Blade & Astrolabe!).' },
   ach_perfect_pickup: { name: 'Clean Harvester', desc: 'Finish 3 waves total with ≥ 95% loot pickup efficiency.' },
   ach_first_t4: { name: 'Legendary Forgemaster', desc: 'Merge and forge 2 Tier-4 Legendary weapons total in the Shop.' },
   ach_combo_60: { name: 'Centurion Reaper', desc: 'Reach a 100x Kill Combo in a single run.' },

@@ -27,7 +27,7 @@ import {
   getWeaponTierDamage,
   WEAPONS
 } from '../data/weapons';
-import { getRelicById } from '../data/relics';
+import { getRelicById, RELICS } from '../data/relics';
 import { evaluateSynergies } from '../data/synergies';
 import { getTalentUpgradeCost, META_TALENTS } from '../data/talents';
 import { getTierOdds } from '../data/upgrades';
@@ -38,9 +38,18 @@ import {
   findMergePartner,
   getEnchantCost,
   getMaxWeapons,
-  getReviveCosts
+  getReviveCosts,
+  hasFreeRelicRerollThisWave
 } from '../game/RunStateManager';
-import { getHeroUnlockProgress, getTalentRank } from '../game/MetaProgression';
+import {
+  getContentUnlockProgress,
+  getHeroUnlockProgress,
+  getTalentRank,
+  isBlessingUnlocked,
+  isRelicUnlocked,
+  isWeaponUnlocked,
+  MASTERY_BLESSINGS
+} from '../game/MetaProgression';
 import { getSpriteDataUrl } from '../game/PixelTextures';
 import { sound } from '../game/SoundEngine';
 import { getSettings, JoystickMode, updateSettings } from '../game/SettingsManager';
@@ -70,7 +79,7 @@ import { HudSnapshot } from '../game/ArenaScene';
 export interface UIActions {
   onEnterLobby: () => void;
   onGoHome: () => void;
-  onStartRun: (heroId: string, mapId: string, difficultyId: DifficultyId, runMode: RunModeId, unarmedChallenge?: boolean) => void;
+  onStartRun: (heroId: string, mapId: string, difficultyId: DifficultyId, runMode: RunModeId) => void;
   onUpgradeTalent: (talentId: string) => void;
   onAdUpgradeTalent: (talentId: string) => void;
   onAdGrantTalentShards: () => void;
@@ -225,13 +234,12 @@ export class GameUI {
   private selectedMapId = MAPS[0].id;
   private selectedDifficultyId: DifficultyId = 'normal';
   private selectedRunMode: RunModeId = 'standard_10';
-  private selectedUnarmedChallenge = false;
   private hudMounted = false;
   private lastBannerText = '';
   private activeSubModal: 'none' | 'talents' | 'codex' | 'quests' | 'settings' = 'none';
   private modalReturnTo: 'home' | 'menu' = 'home';
   private activeQuestTab: 'bounties' | 'milestones' | 'achievements' | 'secrets' = 'bounties';
-  private activeCodexTab: 'weapons' | 'bosses' | 'monsters' = 'weapons';
+  private activeCodexTab: 'weapons' | 'relics' | 'bosses' | 'monsters' = 'weapons';
   private activeForgeWeaponUid: string | null = null;
   private selectedLockEnchantId: EnchantId | null = null;
   private talentsToastMsg = '';
@@ -746,8 +754,17 @@ export class GameUI {
     const totalStaticQuests = MILESTONE_QUESTS.length + ACHIEVEMENT_QUESTS.length;
     const modeDesc =
       this.selectedRunMode === 'expedition_20'
-        ? t('20 波远征（W5/W15 双小首领 · W10/W20 双大首领）', '20-Wave Expedition (W5/15 Mini-Bosses · W10/20 Major Bosses)')
+        ? t('20 波远征（W5/15 小首领 · W10/20 大首领 · 首通解锁魔偶+星穹刃+星盘+赐福！）', '20-Wave Expedition (Unlocks Singularity Golem, Astral Blade, Astrolabe & Blessing!)')
         : t('10 波快节奏爽局（W5 小首领 · W10 终极首领）', 'Fast 10-Wave Run (W5 Mini-Boss · W10 Major Boss)');
+    const activeBlessingCount = MASTERY_BLESSINGS.filter((b) => isBlessingUnlocked(metaSave, b.id)).length;
+    const diffUnlockHint =
+      this.selectedDifficultyId === 'unarmed'
+        ? t(' · 0 武器+空明气韵(CD+20%/回蓝+1.2) · 通关解锁【无手行者+虚空法轮+气劲指环】', ' · 0 Weapons + Chi Aura · Unlocks Armless Mystic, Void Prism & Chi Band')
+        : this.selectedDifficultyId === 'nightmare'
+        ? t(' · 通关解锁【血月魔琴+重置沙漏】', ' · Unlocks Crimson Harp & Reset Hourglass')
+        : this.selectedDifficultyId === 'hell'
+        ? t(' · 通关解锁【太阳神杖+地狱火环+炼狱加冕】', ' · Unlocks Solar Scepter, Hellfire Core & Crown Blessing')
+        : '';
 
     this.root.innerHTML = `
       <div class="screen-overlay v7-lobby-screen">
@@ -844,7 +861,7 @@ export class GameUI {
               <div class="v7-setup-box">
                 <div class="v7-setup-row">
                   <span class="v7-setup-lbl">${t('难度', 'Difficulty')}</span>
-                  <div class="v7-seg-bar">${diffPills}</div>
+                  <div class="v7-seg-bar v7-diff-4">${diffPills}</div>
                 </div>
                 <div class="v7-setup-row">
                   <span class="v7-setup-lbl">${t('赛制', 'Mode')}</span>
@@ -853,15 +870,8 @@ export class GameUI {
                     <button class="v7-seg-btn ${this.selectedRunMode === 'expedition_20' ? 'active' : ''}" data-run-mode="expedition_20" style="--seg-color:#f6c963">${t('远征 20 波', '20 Waves')}</button>
                   </div>
                 </div>
-                <div class="v7-setup-row">
-                  <span class="v7-setup-lbl">${t('誓约', 'Vow')}</span>
-                  <div class="v7-seg-bar">
-                    <button class="v7-seg-btn ${!this.selectedUnarmedChallenge && selHeroRaw.maxWeapons !== 0 ? 'active' : ''}" data-unarmed-vow="off" ${selHeroRaw.maxWeapons === 0 ? 'disabled' : ''} style="--seg-color:#58e894">${t('常规武装', 'Armed')}</button>
-                    <button class="v7-seg-btn ${this.selectedUnarmedChallenge || selHeroRaw.maxWeapons === 0 ? 'active' : ''}" data-unarmed-vow="on" style="--seg-color:#ff944d" title="${t('开局 0 武器且商店禁刷武器；以此通关第 10 波可解锁【无手行者】', 'Start with 0 weapons & relics-only shop; clear Wave 10 to unlock Armless Mystic!')}">🚫 ${t('空手誓约 (0武器)', 'Unarmed (0 Wpn)')}</button>
-                  </div>
-                </div>
                 <div class="v7-setup-summary">
-                  <strong style="color:${selDiff.color}">${selDiff.name}</strong> · ${modeDesc}${this.selectedUnarmedChallenge || selHeroRaw.maxWeapons === 0 ? ` · <strong style="color:#ffaa66;">🚫 ${t('0武器誓约生效', 'Unarmed Active')}</strong>` : ''}
+                  <strong style="color:${selDiff.color}">${selDiff.name}</strong> · ${modeDesc}${diffUnlockHint}${activeBlessingCount > 0 ? ` · <span style="color:#ffe285;">✨ ${t(`已激活 ${activeBlessingCount}/${MASTERY_BLESSINGS.length} 征服共鸣`, `${activeBlessingCount}/${MASTERY_BLESSINGS.length} Mastery Blessings`)}</span>` : ''}
                 </div>
               </div>
 
@@ -916,13 +926,6 @@ export class GameUI {
       });
     });
 
-    this.root.querySelectorAll<HTMLElement>('[data-unarmed-vow]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.selectedUnarmedChallenge = el.dataset.unarmedVow === 'on';
-        this.renderMenu(metaSave);
-      });
-    });
-
     this.root.querySelector('#btn-back-home')?.addEventListener('click', () => this.actions.onGoHome());
     this.root.querySelector('#btn-open-settings')?.addEventListener('click', () => {
       this.activeSubModal = 'settings';
@@ -946,8 +949,7 @@ export class GameUI {
         this.selectedHeroId,
         this.selectedMapId,
         this.selectedDifficultyId,
-        this.selectedRunMode,
-        this.selectedUnarmedChallenge
+        this.selectedRunMode
       );
     });
   }
@@ -1109,27 +1111,95 @@ export class GameUI {
     const bossesAndMinis = allEnemies.filter((e) => e.role === 'boss' || e.role === 'miniboss');
     const regularAndElites = allEnemies.filter((e) => e.role !== 'boss' && e.role !== 'miniboss');
 
+    const unlockedWeaponsCount = WEAPONS.filter((w) => isWeaponUnlocked(metaSave, w)).length;
+    const unlockedRelicsCount = RELICS.filter((r) => isRelicUnlocked(metaSave, r)).length;
+
     let bodyHtml = '';
     if (this.activeCodexTab === 'weapons') {
       const cards = WEAPONS.map((rawW) => {
         const w = locWeapon(rawW);
+        const unlocked = isWeaponUnlocked(metaSave, rawW);
+        const prog = getContentUnlockProgress(metaSave, rawW.unlockRule);
+        const unlockTxt = rawW.unlockRule ? (isEn() ? rawW.unlockRule.labelEn : rawW.unlockRule.label) : '';
         return `
-        <div class="codex-card" style="border-color:rgba(255,255,255,0.16)">
+        <div class="codex-card ${unlocked ? '' : 'codex-locked'} ${rawW.unlockRule ? 'codex-exotic' : ''}" style="border-color:${unlocked ? (rawW.unlockRule ? 'rgba(255,215,87,0.52)' : 'rgba(255,255,255,0.16)') : 'rgba(184,117,255,0.35)'}">
           <div style="display:flex;align-items:center;gap:10px;">
             <div class="offer-icon" style="border:1px solid ${w.color}">
               <img class="art-img" src="${getSpriteDataUrl(w.spriteKey)}" alt="${w.name}" />
             </div>
-            <div>
-              <div class="card-title" style="color:${w.color};font-size:13.5px;">${w.name}</div>
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <div class="card-title" style="color:${w.color};font-size:13.5px;">${unlocked ? '' : '🔒 '}${w.name}</div>
+                ${rawW.unlockRule ? `<span class="codex-exotic-tag ${unlocked ? 'ok' : ''}">${unlocked ? t('秘宝已解锁', 'Unlocked') : `${prog.current}/${prog.target}`}</span>` : ''}
+              </div>
               <div class="card-sub">${w.tags.join(' · ')}</div>
             </div>
           </div>
           <div class="card-desc">${w.description}</div>
           <div class="offer-stats">${t(`基础伤 ${w.baseDamage} · 冷却 ${w.attackCooldown}s · 射程 ${w.range}`, `DMG ${w.baseDamage} · CD ${w.attackCooldown}s · Range ${w.range}`)}</div>
+          ${rawW.unlockRule && !unlocked ? `<div class="codex-unlock-req">🔓 ${unlockTxt}</div>` : ''}
         </div>
       `;
       }).join('');
       bodyHtml = `<div class="codex-grid">${cards}</div>`;
+    } else if (this.activeCodexTab === 'relics') {
+      const blessingCards = MASTERY_BLESSINGS.map((b) => {
+        const active = isBlessingUnlocked(metaSave, b.id);
+        const prog = getContentUnlockProgress(metaSave, b.unlockRule);
+        const bName = isEn() ? b.nameEn : b.name;
+        const bDesc = isEn() ? b.descEn : b.desc;
+        const bReq = isEn() ? b.unlockRule.labelEn : b.unlockRule.label;
+        return `
+          <div class="codex-blessing-card ${active ? 'active' : 'locked'}">
+            <div class="codex-blessing-ico">${b.icon}</div>
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <strong style="color:${active ? '#ffe484' : '#b8b0cc'};font-size:13px;">${active ? '✅ ' : '🔒 '}${bName}</strong>
+                <span class="codex-exotic-tag ${active ? 'ok' : ''}">${active ? t('全局生效中', 'Active') : `${prog.current}/${prog.target}`}</span>
+              </div>
+              <div class="card-desc" style="margin-top:3px;">${bDesc}</div>
+              ${active ? '' : `<div class="codex-unlock-req" style="margin-top:4px;">🎯 ${bReq}</div>`}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const relicCards = RELICS.map((rawR) => {
+        const r = locRelic(rawR);
+        const tm = TIER_META[r.tier];
+        const unlocked = isRelicUnlocked(metaSave, rawR);
+        const prog = getContentUnlockProgress(metaSave, rawR.unlockRule);
+        const unlockTxt = rawR.unlockRule ? (isEn() ? rawR.unlockRule.labelEn : rawR.unlockRule.label) : '';
+        return `
+          <div class="codex-card ${unlocked ? '' : 'codex-locked'} ${rawR.unlockRule ? 'codex-exotic' : ''}" style="border-color:${unlocked ? tm.color + '66' : 'rgba(184,117,255,0.35)'}">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div class="offer-icon" style="border:1px solid ${tm.color};background:${tm.bg}">
+                <img class="art-img" src="${getSpriteDataUrl(r.spriteKey)}" alt="${r.name}" />
+              </div>
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <div class="card-title" style="color:${tm.color};font-size:13px;">${unlocked ? '' : '🔒 '}${r.name}</div>
+                  ${rawR.unlockRule ? `<span class="codex-exotic-tag ${unlocked ? 'ok' : ''}">${unlocked ? t('传世已解锁', 'Unlocked') : `${prog.current}/${prog.target}`}</span>` : ''}
+                </div>
+                <div class="card-sub">${getTierName(r.tier, tm.name)} · 🪙${r.price}</div>
+              </div>
+            </div>
+            <div class="card-desc">${r.description}</div>
+            <div class="offer-stats">${formatRelicMods(r.statMods)}</div>
+            ${r.specialDesc ? `<div class="hazard-box" style="margin-top:4px;font-size:10.8px;">✨ ${r.specialDesc}</div>` : ''}
+            ${rawR.unlockRule && !unlocked ? `<div class="codex-unlock-req">🔓 ${unlockTxt}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      bodyHtml = `
+        <div class="codex-scroll-wrap">
+          <div class="codex-section-title">🌟 ${t('深渊征服共鸣（解锁后永久自动生效，无需手动装配）', 'Mastery Blessings (Always Active Automatically Once Unlocked)')}</div>
+          <div class="codex-blessings-grid">${blessingCards}</div>
+          <div class="codex-section-title" style="margin-top:14px;">🔮 ${t('全遗物与传世秘宝图鉴', 'Relics & Unlockable Mythic Artifacts')} (${unlockedRelicsCount}/${RELICS.length})</div>
+          <div class="codex-grid codex-grid-inner">${relicCards}</div>
+        </div>
+      `;
     } else if (this.activeCodexTab === 'bosses') {
       const sorted = [...bossesAndMinis].sort((a, b) => (a.role === b.role ? a.hp - b.hp : a.role === 'boss' ? -1 : 1));
       const cards = sorted
@@ -1235,7 +1305,8 @@ export class GameUI {
           </div>
 
           <div class="quest-tabs" style="margin-bottom:12px;">
-            <button class="btn btn-sm ${this.activeCodexTab === 'weapons' ? 'btn-gold' : ''}" data-ctab="weapons">🗡️ ${t('神兵军械', 'Weapons')} (${WEAPONS.length})</button>
+            <button class="btn btn-sm ${this.activeCodexTab === 'weapons' ? 'btn-gold' : ''}" data-ctab="weapons">🗡️ ${t('神兵与远征秘宝', 'Weapons')} (${unlockedWeaponsCount}/${WEAPONS.length})</button>
+            <button class="btn btn-sm ${this.activeCodexTab === 'relics' ? 'btn-gold' : ''}" data-ctab="relics">✨ ${t('遗物与征服共鸣', 'Relics & Blessings')} (${unlockedRelicsCount}/${RELICS.length})</button>
             <button class="btn btn-sm ${this.activeCodexTab === 'bosses' ? 'btn-gold' : ''}" data-ctab="bosses">👑 ${t('大小首领与专属技能', 'Bosses & Mini-Bosses')} (${bossesAndMinis.length})</button>
             <button class="btn btn-sm ${this.activeCodexTab === 'monsters' ? 'btn-gold' : ''}" data-ctab="monsters">👹 ${t('秘境魔物生态', 'Monsters & Elites')} (${regularAndElites.length})</button>
           </div>
@@ -1247,7 +1318,7 @@ export class GameUI {
 
     this.root.querySelectorAll<HTMLElement>('[data-ctab]').forEach((el) => {
       el.addEventListener('click', () => {
-        this.activeCodexTab = el.dataset.ctab as 'weapons' | 'bosses' | 'monsters';
+        this.activeCodexTab = el.dataset.ctab as 'weapons' | 'relics' | 'bosses' | 'monsters';
         this.renderWeaponCodexModal(metaSave);
       });
     });
@@ -2567,7 +2638,9 @@ export class GameUI {
                   : ''
               }
               ${
-                state.gold < state.shopRerollCost && adRerollAvail
+                hasFreeRelicRerollThisWave(state)
+                  ? `<button class="btn btn-sm btn-gold" id="btn-reroll-shop">✨ ${t('圣杯免费刷新', 'Free Reroll')} (0)</button>`
+                  : state.gold < state.shopRerollCost && adRerollAvail
                   ? `<button class="btn btn-sm btn-ad" id="btn-ad-reroll-shop">🎬 ${t('免费刷新', 'Ad Reroll')}</button>`
                   : `<button class="btn btn-sm btn-gold" id="btn-reroll-shop" ${state.gold < state.shopRerollCost ? 'disabled' : ''}>🎲 ${t('刷新', 'Reroll')} (${state.shopRerollCost})</button>`
               }
@@ -2786,11 +2859,15 @@ export class GameUI {
         <div class="shop-toast" style="text-align:center;color:#ffe478;font-weight:800;margin:8px 0;">${toastMsg}</div>
 
         <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:6px;">
-          <button class="btn btn-gold" id="btn-forge-random" ${state.gold < randCost ? 'disabled' : ''}>
-            🎲 ${t('随机属性附魔', 'Random Enchant')} (-🪙${randCost})
+          <button class="btn btn-gold" id="btn-forge-random" ${!state.freeEnchantAvailable && state.gold < randCost ? 'disabled' : ''}>
+            ${
+              state.freeEnchantAvailable
+                ? `✨ ${t('深渊锻造师 · 首锻免费', 'Forgemaster · Free First Forge')} (0🪙)`
+                : `🎲 ${t('随机属性附魔', 'Random Enchant')} (-🪙${randCost})`
+            }
           </button>
           ${
-            state.gold < randCost && state.shopAdForgeUsedWave !== state.wave
+            !state.freeEnchantAvailable && state.gold < randCost && state.shopAdForgeUsedWave !== state.wave
               ? `<button class="btn btn-ad" id="btn-forge-ad-free">
                   🎬 ${t('没钱？看广告免费附魔（本波 1 次）', 'Short on Gold? Free Ad Enchant (1/wave)')}
                 </button>`
@@ -2996,27 +3073,64 @@ export class GameUI {
             .join('')
         : `<div class="card-sub" style="padding:4px 0;">${t('本局未达成新里程碑或悬赏（悬赏进度已跨局累计，可在大厅「📜 任务悬赏」查看）', 'No new quests completed this run (Bounty progress saved — check Quests in Lobby)')}</div>`;
 
+    const unlockCards: string[] = [];
+    for (const hid of summary.newlyUnlockedHeroIds ?? []) {
+      const h = locHero(getHeroById(hid));
+      unlockCards.push(`
+        <div class="v7-unlocked-hero-card" style="border-color:${h.accentColor}">
+          <img class="art-img" src="${getSpriteDataUrl(h.spriteKey)}" alt="${h.name}" />
+          <div>
+            <div class="v7-unlock-kind-tag">${t('新英雄', 'HERO')}</div>
+            <strong style="color:${h.accentColor}">${h.name}</strong>
+          </div>
+        </div>
+      `);
+    }
+    for (const wid of summary.newlyUnlockedWeaponIds ?? []) {
+      const w = locWeapon(getWeaponById(wid));
+      unlockCards.push(`
+        <div class="v7-unlocked-hero-card" style="border-color:${w.color}">
+          <img class="art-img" src="${getSpriteDataUrl(w.spriteKey)}" alt="${w.name}" />
+          <div>
+            <div class="v7-unlock-kind-tag">${t('专属神兵入池', 'EXOTIC WEAPON')}</div>
+            <strong style="color:${w.color}">${w.name}</strong>
+          </div>
+        </div>
+      `);
+    }
+    for (const rid of summary.newlyUnlockedRelicIds ?? []) {
+      const r = locRelic(getRelicById(rid));
+      const tm = TIER_META[r.tier];
+      unlockCards.push(`
+        <div class="v7-unlocked-hero-card" style="border-color:${tm.color}">
+          <img class="art-img" src="${getSpriteDataUrl(r.spriteKey)}" alt="${r.name}" />
+          <div>
+            <div class="v7-unlock-kind-tag">${t('传世遗物入池', 'MYTHIC RELIC')}</div>
+            <strong style="color:${tm.color}">${r.name}</strong>
+          </div>
+        </div>
+      `);
+    }
+    for (const bid of summary.newlyUnlockedBlessingIds ?? []) {
+      const b = MASTERY_BLESSINGS.find((x) => x.id === bid);
+      if (!b) continue;
+      unlockCards.push(`
+        <div class="v7-unlocked-hero-card" style="border-color:#ffd757">
+          <span style="font-size:28px;">${b.icon}</span>
+          <div>
+            <div class="v7-unlock-kind-tag">${t('永久征服共鸣', 'PERMANENT BLESSING')}</div>
+            <strong style="color:#ffe484">${isEn() ? b.nameEn : b.name}</strong>
+          </div>
+        </div>
+      `);
+    }
+
     const unlockedBannerHtml =
-      summary.newlyUnlockedHeroIds && summary.newlyUnlockedHeroIds.length > 0
+      unlockCards.length > 0
         ? `
           <div class="v7-gameover-unlocks">
-            <div class="v7-gameover-unlocks-title">🎉 ${t('达成里程碑 · 解锁新英雄！', 'MILESTONE REACHED · NEW HERO UNLOCKED!')}</div>
-            <div class="v7-gameover-unlocks-row">
-              ${summary.newlyUnlockedHeroIds
-                .map((hid) => {
-                  const h = locHero(getHeroById(hid));
-                  return `
-                    <div class="v7-unlocked-hero-card" style="border-color:${h.accentColor}">
-                      <img class="art-img" src="${getSpriteDataUrl(h.spriteKey)}" alt="${h.name}" />
-                      <div>
-                        <strong style="color:${h.accentColor}">${h.name}</strong>
-                        <div class="card-sub">${h.title}</div>
-                      </div>
-                    </div>
-                  `;
-                })
-                .join('')}
-            </div>
+            <div class="v7-gameover-unlocks-title">🎉 ${t('达成里程碑 · 解锁全新深渊内容！', 'MILESTONE REACHED · NEW CONTENT UNLOCKED!')}</div>
+            <div class="v7-gameover-unlocks-row">${unlockCards.join('')}</div>
           </div>
         `
         : '';

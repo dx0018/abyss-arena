@@ -509,6 +509,10 @@ export class ArenaScene extends Phaser.Scene {
   private golemCoinCounter = 0;
   private golemOverdriveTimer = 0;
   private golemOverdriveAccum = 0;
+  private starfallRelicTimer = 4.0;
+  private fireAuraRelicTimer = 1.6;
+  private killCdrCounter = 0;
+  private feverTimer = 0;
 
   private regenAccum = 0;
   private playerSlowTimer = 0;
@@ -1096,6 +1100,10 @@ export class ArenaScene extends Phaser.Scene {
     this.golemCoinCounter = 0;
     this.golemOverdriveTimer = 0;
     this.golemOverdriveAccum = 0;
+    this.starfallRelicTimer = 3.5;
+    this.fireAuraRelicTimer = 1.6;
+    this.killCdrCounter = 0;
+    this.feverTimer = 0;
     this.dodgeCooldownLeft = 0;
     this.skillCooldownLeft = 0;
     this.ultCooldownLeft = 0;
@@ -1118,10 +1126,11 @@ export class ArenaScene extends Phaser.Scene {
       state.mp = this.effStats.maxMp;
       state.shield = getHeroById(state.heroId).specialTrait === 'seraph_shield' ? Math.round(this.effStats.maxHp * 0.2) : 0;
     } else {
+      const recRatio = state.waveRecoveryRatio || 0.4;
       const missingHp = Math.max(0, this.effStats.maxHp - state.hp);
-      state.hp = Math.min(this.effStats.maxHp, state.hp + Math.round(missingHp * 0.4));
+      state.hp = Math.min(this.effStats.maxHp, state.hp + Math.round(missingHp * recRatio));
       const missingMp = Math.max(0, this.effStats.maxMp - state.mp);
-      state.mp = Math.min(this.effStats.maxMp, state.mp + Math.round(missingMp * 0.4));
+      state.mp = Math.min(this.effStats.maxMp, state.mp + Math.round(missingMp * recRatio));
       if (getHeroById(state.heroId).specialTrait === 'seraph_shield') {
         state.shield = Math.max(state.shield, Math.round(this.effStats.maxHp * 0.18));
       } else {
@@ -1650,7 +1659,66 @@ export class ArenaScene extends Phaser.Scene {
     if (this.colossusAvatarTimer > 0) this.colossusAvatarTimer = Math.max(0, this.colossusAvatarTimer - dt);
     if (this.cyberOverheatTimer > 0) this.cyberOverheatTimer = Math.max(0, this.cyberOverheatTimer - dt);
     if (this.reaperDomainTimer > 0) this.reaperDomainTimer = Math.max(0, this.reaperDomainTimer - dt);
+    if (this.feverTimer > 0) this.feverTimer = Math.max(0, this.feverTimer - dt);
     if (this.afterimageAccum > 0) this.afterimageAccum -= dt;
+
+    // Periodic Mythic Relic Effects: Expedition Astrolabe & Hellfire Ring Core
+    const starfallStacks = hasRelicSpecial(state, 'starfall_periodic');
+    if (starfallStacks > 0) {
+      this.starfallRelicTimer -= dt;
+      if (this.starfallRelicTimer <= 0) {
+        this.starfallRelicTimer = Math.max(5.5, 10.0 - (starfallStacks - 1) * 1.6);
+        const starTargets = this.enemies
+          .filter((e) => e.alive)
+          .sort((a, b) => Phaser.Math.Distance.Between(this.playerX, this.playerY, a.x, a.y) - Phaser.Math.Distance.Between(this.playerX, this.playerY, b.x, b.y))
+          .slice(0, 3);
+        const starDmg = Math.round((56 + state.wave * 10 + stats.magicDamage * 2.4) * (1 + stats.damagePct / 100) * (1 + (starfallStacks - 1) * 0.45));
+        for (let k = 0; k < 3; k++) {
+          const tg = starTargets[k];
+          const tx = tg ? tg.x : this.playerX + Math.cos(k * 2.1 + this.time.now * 0.001) * 185;
+          const ty = tg ? tg.y : this.playerY + Math.sin(k * 2.1 + this.time.now * 0.001) * 185;
+          this.zones.push({
+            alive: true,
+            kind: 'player_meteor',
+            x: Phaser.Math.Clamp(tx, 64, map.arenaWidth - 64),
+            y: Phaser.Math.Clamp(ty, 64, map.arenaHeight - 64),
+            radius: 92 * (1 + stats.rangePct / 100),
+            warnLeft: 0.34 + k * 0.1,
+            warnTotal: 0.34 + k * 0.1,
+            activeLeft: 1.8,
+            tickAccum: 0,
+            damage: starDmg,
+            sourceKey: 'relic',
+            triggered: false,
+            gfx: this.add.graphics().setDepth(14)
+          });
+        }
+      }
+    }
+
+    const fireAuraStacks = hasRelicSpecial(state, 'fire_aura');
+    if (fireAuraStacks > 0) {
+      this.fireAuraRelicTimer -= dt;
+      if (this.fireAuraRelicTimer <= 0) {
+        this.fireAuraRelicTimer = 3.2;
+        const rad = Math.round(175 * (1 + stats.rangePct / 100));
+        const fireDmg = Math.round((42 + state.wave * 8 + stats.maxHp * 0.22) * (1 + stats.damagePct / 100) * fireAuraStacks);
+        const hasNear = this.enemies.some(
+          (e) => e.alive && Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius + 35
+        );
+        if (hasNear) {
+          sound.explosion();
+          this.spawnRingEffect(this.playerX, this.playerY, rad, 0xff6224, 0.3);
+          this.damageInteractablesInRadius(this.playerX, this.playerY, rad, fireDmg);
+          for (const e of [...this.enemies]) {
+            if (!e.alive) continue;
+            if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+              this.damageEnemy(e, fireDmg, false, 185, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'relic');
+            }
+          }
+        }
+      }
+    }
 
     // Reaper passive: Soul Drain loses 1 HP every 4s (cannot kill, min 1 HP)
     if (hero.specialTrait === 'reaper_execute' && state.hp > 1) {
@@ -1789,6 +1857,7 @@ export class ArenaScene extends Phaser.Scene {
     } else {
       let speed = stats.moveSpeed;
       if (this.combo >= 15) speed *= 1.09;
+      if (this.feverTimer > 0) speed *= 1.15;
       if (this.shrineFrenzyTimer > 0) speed *= 1.18;
       if (this.windBoostTimer > 0) speed *= 1.32;
       if (this.perfectDodgeBuffTimer > 0) speed *= 1.22;
@@ -1934,6 +2003,10 @@ export class ArenaScene extends Phaser.Scene {
       this.playerAuraGfx.lineStyle(3.2, 0x66b8ff, 0.9);
       this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 48 + Math.sin(this.time.now / 65) * 4);
     }
+    if (this.feverTimer > 0) {
+      this.playerAuraGfx.lineStyle(2.6, 0xffd54a, 0.82);
+      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 44 + Math.sin(this.time.now / 45) * 4);
+    }
   }
 
   private triggerBullExplosion(scale = 1.0): void {
@@ -2029,6 +2102,33 @@ export class ArenaScene extends Phaser.Scene {
         }
       }
       this.spawnFloatingText(this.playerX, this.playerY - 34, t('🌀 真空震荡 +14MP', '🌀 Chi Pulse +14MP'), '#ffe27a', 14, true);
+    }
+
+    // Mythic Relic Dodge Triggers: Formless Chi Band & Storm Dodge Talisman
+    const chiStacks = hasRelicSpecial(this.runState, 'dodge_chi');
+    if (chiStacks > 0) {
+      const healAmt = Math.round(this.effStats.maxHp * Math.min(0.12, 0.06 * chiStacks));
+      this.healPlayer(healAmt, true);
+      const rad = Math.round(175 * (1 + this.effStats.rangePct / 100));
+      const chiDmg = Math.round((36 + this.effStats.maxHp * 0.25 + this.effStats.armor * 3.5) * (1 + this.effStats.damagePct / 100) * chiStacks);
+      this.spawnRingEffect(this.playerX, this.playerY, rad, 0xffe478, 0.28);
+      for (const e of [...this.enemies]) {
+        if (!e.alive) continue;
+        if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+          this.damageEnemy(e, chiDmg, false, 230, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'relic');
+        }
+      }
+    }
+    const dodgeBoltStacks = hasRelicSpecial(this.runState, 'dodge_lightning');
+    if (dodgeBoltStacks > 0) {
+      const targets = this.enemies
+        .filter((e) => e.alive && Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= 440)
+        .sort((a, b) => Phaser.Math.Distance.Between(this.playerX, this.playerY, a.x, a.y) - Phaser.Math.Distance.Between(this.playerX, this.playerY, b.x, b.y))
+        .slice(0, 3);
+      const boltDmg = Math.round((46 + this.runState.wave * 8 + this.effStats.magicDamage * 2.0) * (1 + this.effStats.damagePct / 100) * dodgeBoltStacks);
+      for (const tg of targets) {
+        this.castChainLightning(this.playerX, this.playerY, tg, boltDmg, Math.random() * 100 < this.effStats.critChance + 15, 2, 0x63e8ff, 'relic');
+      }
     }
   }
 
@@ -3623,6 +3723,7 @@ export class ArenaScene extends Phaser.Scene {
       (this.chronoRiftTimer > 0 ? 65 : 0) +
       (this.cyberOverclockTimer > 0 ? 55 : 0) +
       (this.golemOverdriveTimer > 0 ? 80 : 0) +
+      (this.feverTimer > 0 ? 18 : 0) +
       (hawkeyeActive ? 35 : 0) +
       rage.aspdPct;
     const atkSpeedMult = Math.max(0.35, 1 + (stats.attackSpeedPct + frenzyAspd) / 100);
@@ -3642,7 +3743,8 @@ export class ArenaScene extends Phaser.Scene {
         w.instance.enchant && w.instance.enchant.id === 'wide'
           ? 1 + ENCHANTS.wide.valuesByTier[w.instance.enchant.tier] / 100
           : 1;
-      const effRange = w.def.range * baseRangeMult * enchRange;
+      const t4AwakenRange = w.instance.tier === 4 ? 1.15 : 1;
+      const effRange = w.def.range * baseRangeMult * enchRange * t4AwakenRange;
       let aimAngle = orbitAngle;
       let targetEnemy: EnemyEntity | null = null;
       let targetInteractable: InteractableObject | null = null;
@@ -3682,8 +3784,12 @@ export class ArenaScene extends Phaser.Scene {
         const tierCol = w.instance.enchant
           ? Phaser.Display.Color.HexStringToColor(ENCHANTS[w.instance.enchant.id].color).color
           : Phaser.Display.Color.HexStringToColor(TIER_META[w.instance.tier].color).color;
-        this.fxGfx.fillStyle(tierCol, 0.16);
-        this.fxGfx.fillCircle(wx, wy, 15);
+        this.fxGfx.fillStyle(tierCol, w.instance.tier === 4 ? 0.24 : 0.16);
+        this.fxGfx.fillCircle(wx, wy, w.instance.tier === 4 ? 19 : 15);
+        if (w.instance.tier === 4) {
+          this.fxGfx.lineStyle(1.6, 0xffd757, 0.72);
+          this.fxGfx.strokeCircle(wx, wy, 19 + Math.sin(nowSec * 7 + w.baseAngle) * 2);
+        }
       }
 
       const shouldFire =
@@ -3742,7 +3848,8 @@ export class ArenaScene extends Phaser.Scene {
         : 0;
     const hero = getHeroById(this.runState!.heroId);
     const hawkeyeCrit = hero.specialTrait === 'gunslinger_stand' && this.standStillTimer >= 0.45 ? 25 : 0;
-    const critChance = Math.min(98, stats.critChance + w.def.critBonus + bloodMoonCrit + perfectCrit + enchCrit + hawkeyeCrit);
+    const t4AwakenCrit = w.instance.tier === 4 ? 12 : 0;
+    const critChance = Math.min(98, stats.critChance + w.def.critBonus + bloodMoonCrit + perfectCrit + enchCrit + hawkeyeCrit + t4AwakenCrit);
     const crit = hero.disableCrit ? false : Math.random() * 100 < critChance;
     const waveCritDmgBonus = this.waveEvent === 'blood_moon' ? 35 : 0;
     const effCritDmg = stats.critDamage + waveCritDmgBonus;
@@ -4361,6 +4468,175 @@ export class ArenaScene extends Phaser.Scene {
         }
         const maxChains = (w.def.chainCount ?? 4) + (tier - 1);
         this.castChainLightning(originX, originY, first, damage, crit, maxChains, color, src);
+        break;
+      }
+
+      case 'astral_blade': {
+        sound.swing();
+        this.spawnArcSlash(originX, originY, angle, effRange, 1.9, color);
+        const hitFoes: EnemyEntity[] = [];
+        for (const e of [...this.enemies]) {
+          if (!e.alive) continue;
+          const d = Phaser.Math.Distance.Between(originX, originY, e.x, e.y);
+          if (d <= effRange + e.def.radius) {
+            const diff = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(e.y - originY, e.x - originX) - angle));
+            if (diff <= 1.02 || d < 46) {
+              this.damageEnemy(e, damage, crit, w.def.knockback, angle, false, src);
+              hitFoes.push(e);
+            }
+          }
+        }
+        const pillars = tier >= 4 ? 3 : 2;
+        const pRad = (w.def.aoeRadius ?? 74) * (1 + stats.rangePct / 100);
+        for (let k = 0; k < pillars; k++) {
+          const tg = hitFoes[k] ?? target;
+          const px = tg ? tg.x + (k > 0 ? (Math.random() - 0.5) * 44 : 0) : originX + Math.cos(angle) * (effRange * 0.72);
+          const py = tg ? tg.y + (k > 0 ? (Math.random() - 0.5) * 44 : 0) : originY + Math.sin(angle) * (effRange * 0.72);
+          this.time.delayedCall(120 + k * 90, () => {
+            if (!this.active || this.endingWave) return;
+            this.spawnLineSlash(px, py - 210, Math.PI / 2, 210, 0xffe478, 12);
+            this.spawnRingEffect(px, py, pRad, 0x6be8ff, 0.24);
+            sound.magic();
+            for (const e of [...this.enemies]) {
+              if (!e.alive) continue;
+              if (Phaser.Math.Distance.Between(px, py, e.x, e.y) <= pRad + e.def.radius) {
+                this.damageEnemy(e, Math.round(damage * 0.72), crit, 100, Math.atan2(e.y - py, e.x - px), false, src);
+              }
+            }
+          });
+        }
+        break;
+      }
+
+      case 'plasma_twins': {
+        sound.shoot();
+        const shots = tier >= 4 ? 3 : 2;
+        for (let i = 0; i < shots; i++) {
+          const offset = (i - (shots - 1) / 2) * 0.14;
+          this.spawnPlayerProjectile({
+            sourceKey: src,
+            x: originX,
+            y: originY,
+            angle: angle + offset,
+            speed: w.def.projectileSpeed ?? 790,
+            radius: 6.5,
+            damage,
+            crit,
+            knockback: w.def.knockback,
+            pierce: (w.def.pierce ?? 2) + (tier >= 3 ? 1 : 0),
+            life: 0.72,
+            color: i % 2 === 0 ? 0x3df5ff : 0xff4dff,
+            bouncesLeft: tier >= 4 ? 2 : 1
+          });
+        }
+        break;
+      }
+
+      case 'crimson_harp': {
+        sound.magic();
+        const rad = effRange;
+        this.spawnRingEffect(this.playerX, this.playerY, rad, color, 0.34);
+        this.damageInteractablesInRadius(this.playerX, this.playerY, rad, damage);
+        let hitCount = 0;
+        for (const e of [...this.enemies]) {
+          if (!e.alive) continue;
+          if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
+            hitCount += 1;
+            this.damageEnemy(e, damage, crit, w.def.knockback, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, src);
+            if (e.alive && e.sprite.active) {
+              e.slowTimer = Math.max(e.slowTimer, 2.2);
+              e.slowFactor = Math.min(e.slowFactor || 1, 1 - (w.def.slowPct ?? 0.35));
+            }
+          }
+        }
+        if (hitCount >= 2 && !getHeroById(this.runState!.heroId).disableLifesteal) {
+          this.healPlayer(tier >= 4 ? 4 : 2, false);
+        }
+        break;
+      }
+
+      case 'solar_scepter': {
+        sound.magic();
+        const suns = tier >= 4 ? 2 : 1;
+        const rad = (w.def.aoeRadius ?? 112) * (1 + stats.rangePct / 100);
+        const topTargets = this.enemies
+          .filter((e) => e.alive && Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= effRange + 60)
+          .sort((a, b) => b.hp - a.hp);
+        for (let k = 0; k < suns; k++) {
+          const tg = topTargets[k] ?? target;
+          const sx = tg ? tg.x : originX + Math.cos(angle) * Math.min(260, effRange * 0.75);
+          const sy = tg ? tg.y : originY + Math.sin(angle) * Math.min(260, effRange * 0.75);
+          this.zones.push({
+            alive: true,
+            kind: 'player_meteor',
+            x: Phaser.Math.Clamp(sx, 64, this.mapDef!.arenaWidth - 64),
+            y: Phaser.Math.Clamp(sy, 64, this.mapDef!.arenaHeight - 64),
+            radius: rad,
+            warnLeft: 0.28 + k * 0.14,
+            warnTotal: 0.28 + k * 0.14,
+            activeLeft: 3.0,
+            tickAccum: 0,
+            damage,
+            sourceKey: src,
+            triggered: false,
+            gfx: this.add.graphics().setDepth(14)
+          });
+        }
+        break;
+      }
+
+      case 'void_prism': {
+        sound.swing();
+        const count = tier >= 4 ? 2 : 1;
+        for (let k = 0; k < count; k++) {
+          const a = angle + (count > 1 ? (k === 0 ? -0.18 : 0.18) : 0);
+          const maxLife = 1.05;
+          this.spawnPlayerProjectile({
+            sourceKey: src,
+            x: originX,
+            y: originY,
+            angle: a,
+            speed: w.def.projectileSpeed ?? 540,
+            radius: 15,
+            damage,
+            crit,
+            knockback: w.def.knockback,
+            pierce: 99,
+            life: maxLife,
+            color,
+            spriteKey: 'wpn_void_prism',
+            spinSpeed: 18,
+            boomerangState: 'out',
+            boomerangMaxLife: maxLife
+          });
+        }
+        break;
+      }
+
+      case 'rift_cannon': {
+        sound.explosion();
+        this.shakeCamera(90, 0.005);
+        const beams = tier >= 4 ? [-0.1, 0.1] : [0];
+        for (const offset of beams) {
+          const ba = angle + offset;
+          const endX = originX + Math.cos(ba) * effRange;
+          const endY = originY + Math.sin(ba) * effRange;
+          this.spawnLineSlash(originX, originY, ba, effRange, 0xc472ff, 22);
+          this.spawnLineSlash(originX, originY, ba, effRange, 0x66f3ff, 10);
+          for (const e of [...this.enemies]) {
+            if (!e.alive) continue;
+            if (this.pointToSegmentDistance(e.x, e.y, originX, originY, endX, endY) <= 32 + e.def.radius) {
+              this.damageEnemy(e, damage, crit, w.def.knockback, ba, false, src);
+              if (e.alive && e.def.role !== 'boss') e.stunTimer = Math.max(e.stunTimer, 0.45);
+            }
+          }
+          for (const obj of [...this.interactables]) {
+            if (!obj.alive) continue;
+            if (this.pointToSegmentDistance(obj.x, obj.y, originX, originY, endX, endY) <= 30 + obj.radius) {
+              this.damageInteractable(obj, damage);
+            }
+          }
+        }
         break;
       }
     }
@@ -6232,6 +6508,34 @@ export class ArenaScene extends Phaser.Scene {
     this.comboTimer = this.comboMaxTime;
     if (this.combo > this.runState.maxCombo) this.runState.maxCombo = this.combo;
 
+    // 50-Combo Fever Rush: rewards aggressive play with 6s speed & attack speed surge!
+    if (this.combo > 0 && this.combo % 50 === 0) {
+      this.feverTimer = 6.0;
+      sound.shrine();
+      this.spawnRingEffect(this.playerX, this.playerY, 130, 0xffd54a, 0.34);
+      this.spawnFloatingText(
+        this.playerX,
+        this.playerY - 42,
+        t(`🔥 ${this.combo} 连杀狂热！攻速+18% · 移速+15%`, `🔥 ${this.combo}x FEVER! +18% AtkSpd · +15% Spd`),
+        '#ffe066',
+        17,
+        true
+      );
+    }
+
+    // Mythic Relic: Bloodglass Reset Hourglass — every 12 kills shaves 1.2s off Skill & Ult CDs!
+    const killCdrStacks = hasRelicSpecial(this.runState, 'kill_cdr');
+    if (killCdrStacks > 0) {
+      this.killCdrCounter += 1;
+      if (this.killCdrCounter >= 12) {
+        this.killCdrCounter = 0;
+        const cut = 1.2 * killCdrStacks;
+        this.skillCooldownLeft = Math.max(0, Number((this.skillCooldownLeft - cut).toFixed(2)));
+        this.ultCooldownLeft = Math.max(0, Number((this.ultCooldownLeft - cut).toFixed(2)));
+        this.spawnFloatingText(this.playerX, this.playerY - 26, t(`⏳ 冷却 -${cut.toFixed(1)}s`, `⏳ CD -${cut.toFixed(1)}s`), '#d699ff', 13, false);
+      }
+    }
+
     if (def.role === 'elite' || def.role === 'miniboss' || def.role === 'boss') {
       this.runState.elitesKilled += 1;
       if (def.role === 'boss' && this.runState.wave >= 10 && this.runState.hp / Math.max(1, this.effStats.maxHp) <= 0.15) {
@@ -6530,6 +6834,17 @@ export class ArenaScene extends Phaser.Scene {
         if (p.boomerangState === 'out' && p.life <= p.boomerangMaxLife * 0.55) {
           p.boomerangState = 'return';
           p.hitIds.clear();
+          if (p.sourceKey === 'void_prism') {
+            const blastR = 92 * (1 + (this.effStats?.rangePct ?? 0) / 100);
+            this.spawnRingEffect(p.x, p.y, blastR, 0xc97bff, 0.25);
+            sound.magic();
+            for (const e of [...this.enemies]) {
+              if (!e.alive) continue;
+              if (Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) <= blastR + e.def.radius) {
+                this.damageEnemy(e, Math.round(p.damage * 0.85), p.crit, 120, Math.atan2(e.y - p.y, e.x - p.x), false, p.sourceKey);
+              }
+            }
+          }
         }
         if (p.boomerangState === 'return') {
           const toPlayer = Math.atan2(this.playerY - p.y, this.playerX - p.x);

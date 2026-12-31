@@ -743,8 +743,8 @@ export const HEROES: HeroDef[] = [
     unlockRule: {
       metric: 'unarmed_clear',
       target: 1,
-      label: '全程不装备任何武器（0 武器或开启「空手誓约」）通关第 10 波',
-      labelEn: 'Clear Wave 10 without equipping any weapons (0-weapon hero or Unarmed Mode)'
+      label: '在「🚫 空手试炼」难度或使用 0 武器英雄通关第 10 波',
+      labelEn: 'Clear Wave 10 on Unarmed Difficulty or with a 0-weapon hero'
     }
   },
   {
@@ -952,8 +952,8 @@ export const HEROES: HeroDef[] = [
     unlockRule: {
       metric: 'golem_expedition',
       target: 1,
-      label: '单局达成 ≥ 3 波 95% 拾取率，且在「噩梦/地狱」难度通关第 10 波',
-      labelEn: 'Achieve ≥ 95% pickup rate in 3 waves & clear Wave 10 on Nightmare/Hell'
+      label: '在任意地图成功通关「远征 20 波」赛制',
+      labelEn: 'Complete a 20-Wave Expedition on any arena'
     }
   }
 ];

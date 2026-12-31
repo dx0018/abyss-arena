@@ -113,8 +113,8 @@ class GameApp {
     this.ui = new GameUI(uiRoot, {
       onEnterLobby: () => this.openLobby(),
       onGoHome: () => this.returnToHome(),
-      onStartRun: (heroId, mapId, diffId, runMode, unarmedChallenge) =>
-        this.startNewRun(heroId, mapId, diffId, runMode, unarmedChallenge),
+      onStartRun: (heroId, mapId, diffId, runMode) =>
+        this.startNewRun(heroId, mapId, diffId, runMode),
       onUpgradeTalent: (talentId) => this.handleUpgradeTalent(talentId),
       onAdUpgradeTalent: (talentId) => void this.handleAdUpgradeTalent(talentId),
       onAdGrantTalentShards: () => void this.handleAdGrantTalentShards(),
@@ -157,8 +157,7 @@ class GameApp {
           this.runState.heroId,
           this.runState.mapId,
           this.runState.difficultyId,
-          this.runState.runMode,
-          this.runState.unarmedChallenge
+          this.runState.runMode
         );
       }
     });
@@ -178,7 +177,7 @@ class GameApp {
             this.showEndScreen(true);
           } else {
             this.runState.shopRerollCost = 5 + Math.floor(this.runState.wave * 1.6);
-            generateShopOffers(this.runState, true);
+            generateShopOffers(this.runState, true, this.metaSave);
             this.waveReportPending = Boolean(this.runState.lastWaveReport);
             this.proceedPostWaveFlow();
           }
@@ -384,8 +383,7 @@ class GameApp {
     heroId: string,
     mapId: string,
     difficultyId: DifficultyId,
-    runMode: RunModeId,
-    unarmedChallenge = false
+    runMode: RunModeId
   ): void {
     const safeHeroId = isHeroUnlocked(this.metaSave, heroId) ? heroId : 'paladin';
     this.isPaused = false;
@@ -397,8 +395,7 @@ class GameApp {
       difficultyId,
       runMode,
       this.metaSave,
-      sound.muted,
-      unarmedChallenge
+      sound.muted
     );
     this.launchCurrentWave();
   }
@@ -445,7 +442,7 @@ class GameApp {
     // 2. Elite Golden Chests
     if (this.runState.pendingChestBonuses > 0) {
       this.runState.pendingChestBonuses -= 1;
-      const reward = openFreeChestReward(this.runState);
+      const reward = openFreeChestReward(this.runState, this.metaSave);
       this.lastChestReward = reward;
       this.screenMode = 'chest';
       sound.merge();
@@ -622,7 +619,7 @@ class GameApp {
 
   private handleRerollShop(): void {
     if (!this.runState) return;
-    if (rerollShop(this.runState, false)) {
+    if (rerollShop(this.runState, false, this.metaSave)) {
       sound.pickupGold();
       this.ui.renderShop(this.runState);
     }
@@ -645,7 +642,7 @@ class GameApp {
       return;
     }
     this.runState.shopAdRerollUsedWave = this.runState.wave;
-    rerollShop(this.runState, true);
+    rerollShop(this.runState, true, this.metaSave);
     sound.pickupGold();
     this.ui.renderShop(this.runState, t('🎬 广告赞助：已免费刷新本波货架！', '🎬 Ad Sponsored: Shop refreshed for free!'));
   }
@@ -749,7 +746,7 @@ class GameApp {
     this.runState.isEndless = true;
     this.runState.totalWaves = 999;
     this.runState.shopRerollCost = 6 + Math.floor(this.runState.wave * 1.2);
-    generateShopOffers(this.runState, true);
+    generateShopOffers(this.runState, true, this.metaSave);
     this.waveReportPending = false;
     sound.levelUp();
     this.proceedPostWaveFlow();
@@ -824,11 +821,14 @@ class GameApp {
     const hero = locHero(getHeroById(this.runState.heroId));
     const map = locMap(getMapById(this.runState.mapId));
     const diff = locDifficulty(getDifficultyById(this.runState.difficultyId));
-    const { totalShards, rewards, newlyUnlockedHeroIds } = evaluateRunQuestsAndSave(
-      this.metaSave,
-      this.runState,
-      victory
-    );
+    const {
+      totalShards,
+      rewards,
+      newlyUnlockedHeroIds,
+      newlyUnlockedWeaponIds,
+      newlyUnlockedRelicIds,
+      newlyUnlockedBlessingIds
+    } = evaluateRunQuestsAndSave(this.metaSave, this.runState, victory);
 
     const totalPicked = this.runState.totalGoldEarned + this.runState.totalXpCollected;
     const totalMissed = this.runState.totalGoldLost + this.runState.totalXpLost;
@@ -855,6 +855,9 @@ class GameApp {
       soulShardsEarned: totalShards,
       completedRewards: rewards,
       newlyUnlockedHeroIds,
+      newlyUnlockedWeaponIds,
+      newlyUnlockedRelicIds,
+      newlyUnlockedBlessingIds,
       damageBySource: { ...this.runState.damageBySource },
       maxCombo: this.runState.maxCombo,
       timeSeconds: this.runState.elapsedSeconds

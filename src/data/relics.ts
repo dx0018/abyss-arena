@@ -260,6 +260,112 @@ export const RELICS: RelicDef[] = [
       cooldownReduction: 18,
       moveSpeed: 24
     }
+  },
+
+  // =====================================
+  // 秘境与远征解锁 · 6 件传世遗物 MYTHIC UNLOCKS
+  // =====================================
+  {
+    id: 'expedition_astrolabe',
+    name: '远征者星盘',
+    spriteKey: 'relic_astrolabe',
+    tier: 3,
+    price: 62,
+    description: '远征胜利的星象仪，自动引动星穹之力轰炸战场。',
+    statMods: { damagePct: 14, luck: 14, maxMp: 22 },
+    special: 'starfall_periodic',
+    specialDesc: '每 10 秒自动向周围敌群降下 3 颗追踪星穹陨星造成范围爆发！',
+    unlockRule: {
+      metric: 'expedition_clears',
+      target: 1,
+      label: '通关任意 1 张地图「远征 20 波」',
+      labelEn: 'Clear Expedition 20 Waves on any arena'
+    }
+  },
+  {
+    id: 'hourglass_reset',
+    name: '嗜血重置沙漏',
+    spriteKey: 'relic_hourglass',
+    tier: 3,
+    price: 60,
+    description: '收割敌魂可逆转时光，让大招与技能连绵不绝！',
+    statMods: { cooldownReduction: 10, attackSpeedPct: 12, mpRegen: 1.4 },
+    special: 'kill_cdr',
+    specialDesc: '每击杀 12 名敌人，立即缩减主动技与大招当前冷却 1.2 秒！',
+    unlockRule: {
+      metric: 'nightmare_w10',
+      target: 1,
+      label: '在「噩梦深渊」或更高难度通关第 10 波',
+      labelEn: 'Clear Wave 10 on Nightmare difficulty or higher'
+    }
+  },
+  {
+    id: 'hellfire_core',
+    name: '地狱火环核心',
+    spriteKey: 'relic_hellfire_core',
+    tier: 3,
+    price: 64,
+    description: '炼狱狂潮熔铸的灼热内核，走过之处烈焰焚身！',
+    statMods: { maxHp: 28, armor: 4, damagePct: 14 },
+    special: 'fire_aura',
+    specialDesc: '每 3.2 秒自动以自身为中心引爆 175 码炼狱火环，灼烧并震退近身敌群！',
+    unlockRule: {
+      metric: 'hell_w10',
+      target: 1,
+      label: '在「地狱狂潮」难度通关第 10 波',
+      labelEn: 'Clear Wave 10 on Hellfire difficulty'
+    }
+  },
+  {
+    id: 'chi_band',
+    name: '无相气劲指环',
+    spriteKey: 'relic_chi_band',
+    tier: 3,
+    price: 58,
+    description: '空手宗师留下的灵气玉环，让翻滚兼具强力反击与续航！',
+    statMods: { dodge: 10, moveSpeed: 20, maxHp: 22 },
+    special: 'dodge_chi',
+    specialDesc: '每次闪避翻滚引爆 175 码金色气劲震退敌人，并回复 6% 最大生命！',
+    unlockRule: {
+      metric: 'unarmed_w10',
+      target: 1,
+      label: '在「空手试炼」难度或 0 武器通关第 10 波',
+      labelEn: 'Clear Wave 10 on Unarmed Difficulty (0 weapons)'
+    }
+  },
+  {
+    id: 'storm_dodge_charm',
+    name: '极速闪雷护符',
+    spriteKey: 'relic_storm_charm',
+    tier: 3,
+    price: 60,
+    description: '征服三境的雷霆圣物，身法所至即雷罚所向！',
+    statMods: { moveSpeed: 18, critChance: 10, cooldownReduction: 8 },
+    special: 'dodge_lightning',
+    specialDesc: '每次闪避翻滚自动向周围 3 名敌人劈落高压追踪落雷！',
+    unlockRule: {
+      metric: 'cleared_maps_3',
+      target: 3,
+      label: '累计征服 3 张不同地图（通关第 10 波）',
+      labelEn: 'Conquer 3 different arenas (Clear Wave 10)'
+    }
+  },
+  {
+    id: 'omni_chalice',
+    name: '万象圣杯',
+    spriteKey: 'relic_omni_chalice',
+    tier: 4,
+    price: 88,
+    description: '六境征服者的至高圣杯，掌控商店与战场的绝对优势！',
+    statMods: { damagePct: 22, maxHp: 30, armor: 4, luck: 22, pickupRange: 50 },
+    special: 'free_reroll',
+    specialDesc: '每波商店第 1 次刷新完全免费（0 金币且不涨价）！',
+    unlockRule: {
+      metric: 'cleared_maps_all',
+      target: 6,
+      label: '征服全部 6 张秘境地图（通关第 10 波）',
+      labelEn: 'Conquer all 6 arenas (Clear Wave 10)'
+    }
   }
 ];
 

@@ -118,14 +118,18 @@ const WEAPON_KEYS = [
   'wpn_aegis_shield', 'wpn_bow', 'wpn_crossbow', 'wpn_venom_knife', 'wpn_shotgun',
   'wpn_boomerang', 'wpn_shuriken', 'wpn_ballista', 'wpn_gatling', 'wpn_acid_cannon',
   'wpn_sniper', 'wpn_flame_staff', 'wpn_thunder_scepter', 'wpn_frost_tome', 'wpn_void_orb',
-  'wpn_soul_wand', 'wpn_chakram', 'wpn_dragon_breath', 'wpn_bone_staff', 'wpn_storm_totem'
+  'wpn_soul_wand', 'wpn_chakram', 'wpn_dragon_breath', 'wpn_bone_staff', 'wpn_storm_totem',
+  'wpn_astral_blade', 'wpn_plasma_twins', 'wpn_crimson_harp', 'wpn_solar_scepter',
+  'wpn_void_prism', 'wpn_rift_cannon'
 ];
 
 const RELIC_KEYS = [
   'relic_shield', 'relic_whetstone', 'relic_boots', 'relic_mana', 'relic_crystal',
   'relic_lens', 'relic_clover', 'relic_chalice', 'relic_gloves', 'relic_codex',
   'relic_armor', 'relic_ring', 'relic_frost', 'relic_cloak', 'relic_core',
-  'relic_pendant', 'relic_slayer', 'relic_reaper', 'relic_crown', 'relic_phoenix'
+  'relic_pendant', 'relic_slayer', 'relic_reaper', 'relic_crown', 'relic_phoenix',
+  'relic_astrolabe', 'relic_hourglass', 'relic_hellfire_core', 'relic_chi_band',
+  'relic_storm_charm', 'relic_omni_chalice'
 ];
 
 const STATIC_SPECS: StaticSpriteSpec[] = [

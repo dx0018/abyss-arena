@@ -1,6 +1,6 @@
 export type Tier = 1 | 2 | 3 | 4;
 
-export type DifficultyId = 'normal' | 'nightmare' | 'hell';
+export type DifficultyId = 'normal' | 'nightmare' | 'hell' | 'unarmed';
 
 export type RunModeId = 'standard_10' | 'expedition_20';
 
@@ -15,6 +15,7 @@ export interface DifficultyDef {
   enemySpeedMult: number;
   spawnRateMult: number;
   soulRewardMult: number;
+  unarmedOnly?: boolean;
 }
 
 export type WeaponCategory = 'melee' | 'ranged' | 'magic';
@@ -59,7 +60,13 @@ export type WeaponBehavior =
   | 'chakram'
   | 'dragon_breath'
   | 'necro_staff'
-  | 'storm_totem';
+  | 'storm_totem'
+  | 'astral_blade'
+  | 'plasma_twins'
+  | 'crimson_harp'
+  | 'solar_scepter'
+  | 'void_prism'
+  | 'rift_cannon';
 
 export type MapHazardType = 'spores' | 'lava' | 'frost' | 'void' | 'sand' | 'blood';
 
@@ -300,6 +307,33 @@ export interface HeroDef {
   unlockRule?: HeroUnlockRule;
 }
 
+export type UnlockableContentMetric =
+  | 'expedition_clears'
+  | 'expedition_maps_2'
+  | 'nightmare_w10'
+  | 'hell_w10'
+  | 'unarmed_w10'
+  | 'hell_expedition_or_endless'
+  | 'cleared_maps_3'
+  | 'cleared_maps_all';
+
+export interface ContentUnlockRule {
+  metric: UnlockableContentMetric;
+  target: number;
+  label: string;
+  labelEn: string;
+}
+
+export interface MasteryBlessingDef {
+  id: string;
+  icon: string;
+  name: string;
+  nameEn: string;
+  desc: string;
+  descEn: string;
+  unlockRule: ContentUnlockRule;
+}
+
 export interface WeaponDef {
   id: string;
   name: string;
@@ -323,6 +357,7 @@ export interface WeaponDef {
   stunSec?: number;
   basePrice: number;
   tags: string[];
+  unlockRule?: ContentUnlockRule;
 }
 
 export interface WeaponInstance {
@@ -342,7 +377,13 @@ export type RelicSpecial =
   | 'frost_nova_hit'
   | 'mana_surge'
   | 'scavenger_bag'
-  | 'summon_overclock';
+  | 'summon_overclock'
+  | 'starfall_periodic'
+  | 'kill_cdr'
+  | 'fire_aura'
+  | 'dodge_chi'
+  | 'dodge_lightning'
+  | 'free_reroll';
 
 export interface RelicDef {
   id: string;
@@ -355,6 +396,7 @@ export interface RelicDef {
   cursed?: boolean;
   special?: RelicSpecial;
   specialDesc?: string;
+  unlockRule?: ContentUnlockRule;
 }
 
 export interface SynergyBonus {
@@ -448,6 +490,9 @@ export interface MetaSaveData {
   completedQuests: string[];
   activeBounties: BountySlot[];
   unlockedHeroes: string[];
+  unlockedWeapons: string[];
+  unlockedRelics: string[];
+  unlockedBlessings: string[];
   bestCombo: number;
   lifetimeElites: number;
   lifetimePerfectWaves: number;
@@ -467,6 +512,9 @@ export interface MetaSaveData {
   hoarderRuns: number;
   bareSurvivalClears: number;
   hellExpeditionClears: number;
+  nightmareClears: number;
+  hellClears: number;
+  bestEndlessWave: number;
 }
 
 export interface MapPalette {
@@ -587,6 +635,9 @@ export interface RunSummary {
   soulShardsEarned: number;
   completedRewards: CompletedQuestReward[];
   newlyUnlockedHeroIds: string[];
+  newlyUnlockedWeaponIds: string[];
+  newlyUnlockedRelicIds: string[];
+  newlyUnlockedBlessingIds: string[];
   damageBySource: Record<string, number>;
   maxCombo: number;
   timeSeconds: number;
@@ -655,6 +706,10 @@ export interface RunState {
   shopAdGoldUsedWave: number;
   shopAdRerollUsedWave: number;
   shopAdForgeUsedWave: number;
+  freeEnchantAvailable: boolean;
+  freeRerollUsedWave: number;
+  waveRecoveryRatio: number;
+  masteryLuckBonus: number;
 }
 
 export const DIFFICULTIES: DifficultyDef[] = [
@@ -687,12 +742,25 @@ export const DIFFICULTIES: DifficultyDef[] = [
     name: '地狱狂潮',
     badge: '终极赏金 ↑↑',
     color: '#ff5268',
-    desc: '怪物血量+55%、伤害+35%、狂暴怪海压境！完成地狱任务可赢取巨额魂晶！',
+    desc: '怪物血量+55%、伤害+35%、狂暴怪海压境！通关解锁【天启太阳神杖】与【地狱火环】！',
     enemyHpMult: 1.55,
     enemyDmgMult: 1.35,
     enemySpeedMult: 1.12,
     spawnRateMult: 1.3,
     soulRewardMult: 2.0
+  },
+  {
+    id: 'unarmed',
+    name: '🚫 空手试炼',
+    badge: '0 武器挑战',
+    color: '#ff9c47',
+    desc: '全程禁止装备武器（商店纯遗物），获赐「空明气韵」冷却+20% / 回蓝+1.2/s；通关解锁【无手行者】与专属秘宝！',
+    enemyHpMult: 0.92,
+    enemyDmgMult: 0.95,
+    enemySpeedMult: 1.0,
+    spawnRateMult: 1.0,
+    soulRewardMult: 1.65,
+    unarmedOnly: true
   }
 ];
 

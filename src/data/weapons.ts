@@ -563,6 +563,158 @@ export const WEAPONS: WeaponDef[] = [
     behavior: 'storm_totem',
     basePrice: 31,
     tags: ['法术', '构造', '脉冲图腾']
+  },
+
+  // =====================================
+  // 秘境与远征解锁 · 6 把专属神兵 EXOTIC UNLOCKS
+  // =====================================
+  {
+    id: 'astral_blade',
+    name: '星穹审判刃',
+    category: 'melee',
+    synergies: ['melee', 'blade', 'arcane'],
+    spriteKey: 'wpn_astral_blade',
+    color: '#ffd966',
+    description: '远征秘宝！挥出星辉巨弧的同时，在受击敌群头顶召唤 2 道星穹圣柱坠落轰击！',
+    baseDamage: 30,
+    attackCooldown: 1.0,
+    range: 158,
+    aoeRadius: 74,
+    critBonus: 18,
+    knockback: 195,
+    behavior: 'astral_blade',
+    basePrice: 34,
+    tags: ['近战', '秘宝', '星柱坠击'],
+    unlockRule: {
+      metric: 'expedition_clears',
+      target: 1,
+      label: '通关任意 1 张地图「远征 20 波」',
+      labelEn: 'Clear Expedition 20 Waves on any arena'
+    }
+  },
+  {
+    id: 'plasma_twins',
+    name: '双子等离子枪',
+    category: 'ranged',
+    synergies: ['ranged', 'arcane', 'summon'],
+    spriteKey: 'wpn_plasma_twins',
+    color: '#3df5ff',
+    description: '高阶远征秘宝！高速齐射青紫双生等离子贯穿弹，命中时激发连锁电弧！',
+    baseDamage: 17,
+    attackCooldown: 0.56,
+    range: 385,
+    pierce: 2,
+    chainCount: 2,
+    critBonus: 18,
+    knockback: 65,
+    behavior: 'plasma_twins',
+    projectileSpeed: 790,
+    basePrice: 34,
+    tags: ['远程', '秘宝', '双生电弧'],
+    unlockRule: {
+      metric: 'expedition_maps_2',
+      target: 2,
+      label: '在 2 张不同地图通关「远征 20 波」',
+      labelEn: 'Clear Expedition 20 Waves on 2 different arenas'
+    }
+  },
+  {
+    id: 'crimson_harp',
+    name: '血月猩红魔琴',
+    category: 'magic',
+    synergies: ['magic', 'shadow', 'blade'],
+    spriteKey: 'wpn_crimson_harp',
+    color: '#ff4778',
+    description: '噩梦试炼秘宝！奏出 360° 猩红音波震荡环，全向伤害减速并附带高额吸血回响！',
+    baseDamage: 24,
+    attackCooldown: 1.02,
+    range: 215,
+    aoeRadius: 215,
+    slowPct: 0.35,
+    critBonus: 16,
+    knockback: 135,
+    behavior: 'crimson_harp',
+    basePrice: 33,
+    tags: ['法术', '秘宝', '全向音波'],
+    unlockRule: {
+      metric: 'nightmare_w10',
+      target: 1,
+      label: '在「噩梦深渊」或更高难度通关第 10 波',
+      labelEn: 'Clear Wave 10 on Nightmare difficulty or higher'
+    }
+  },
+  {
+    id: 'solar_scepter',
+    name: '天启太阳神杖',
+    category: 'magic',
+    synergies: ['magic', 'heavy', 'arcane'],
+    spriteKey: 'wpn_solar_scepter',
+    color: '#ff9c38',
+    description: '地狱试炼秘宝！直接锁定场上最密集怪群降下微型烈阳，爆炸并留存灼烧日冕火海！',
+    baseDamage: 38,
+    attackCooldown: 1.32,
+    range: 420,
+    aoeRadius: 112,
+    critBonus: 16,
+    knockback: 160,
+    behavior: 'solar_scepter',
+    basePrice: 36,
+    tags: ['法术', '秘宝', '天降烈阳'],
+    unlockRule: {
+      metric: 'hell_w10',
+      target: 1,
+      label: '在「地狱狂潮」难度通关第 10 波',
+      labelEn: 'Clear Wave 10 on Hellfire difficulty'
+    }
+  },
+  {
+    id: 'void_prism',
+    name: '虚空回响法轮',
+    category: 'melee',
+    synergies: ['melee', 'arcane', 'shadow'],
+    spriteKey: 'wpn_void_prism',
+    color: '#c97bff',
+    description: '空手试炼秘宝！掷出巨型紫金虚空锯轮往返无限穿透，并在折返点炸开雷霆冲击！',
+    baseDamage: 26,
+    attackCooldown: 0.94,
+    range: 325,
+    aoeRadius: 85,
+    critBonus: 20,
+    knockback: 110,
+    behavior: 'void_prism',
+    projectileSpeed: 540,
+    basePrice: 34,
+    tags: ['近战', '秘宝', '虚空回旋'],
+    unlockRule: {
+      metric: 'unarmed_w10',
+      target: 1,
+      label: '在「空手试炼」难度或 0 武器通关第 10 波',
+      labelEn: 'Clear Wave 10 on Unarmed Difficulty (0 weapons)'
+    }
+  },
+  {
+    id: 'rift_cannon',
+    name: '终焉裂空炮',
+    category: 'ranged',
+    synergies: ['ranged', 'heavy', 'shadow'],
+    spriteKey: 'wpn_rift_cannon',
+    color: '#b86bff',
+    description: '终极秘宝！轰出贯穿全屏的次元裂空离子光束，瞬间蒸发整条直线上的深渊敌群！',
+    baseDamage: 62,
+    attackCooldown: 1.45,
+    range: 560,
+    pierce: 99,
+    critBonus: 28,
+    knockback: 240,
+    behavior: 'rift_cannon',
+    basePrice: 38,
+    tags: ['远程', '终极秘宝', '次元光束'],
+    unlockRule: {
+      metric: 'hell_expedition_or_endless',
+      target: 1,
+      label: '通关「地狱远征 20 波」或在无尽模式突破第 25 波',
+      labelEn: 'Clear Hellfire 20-Wave Expedition or reach Endless Wave 25'
+    }
   }
 ];
 

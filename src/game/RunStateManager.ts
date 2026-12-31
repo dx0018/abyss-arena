@@ -21,7 +21,7 @@ import { getWeaponById, getWeaponPrice, getWeaponSellValue, WEAPONS } from '../d
 import { getRelicById, RELICS } from '../data/relics';
 import { evaluateSynergies } from '../data/synergies';
 import { rollTier } from '../data/upgrades';
-import { computeTalentBonuses } from './MetaProgression';
+import { computeTalentBonuses, isBlessingUnlocked, isRelicUnlocked, isWeaponUnlocked, loadMetaSave } from './MetaProgression';
 
 let uidSeq = 1;
 export function nextUid(prefix: string): string {
@@ -52,8 +52,7 @@ export function createInitialRunState(
   difficultyId: DifficultyId,
   runMode: RunModeId,
   metaSave: MetaSaveData,
-  muted = false,
-  unarmedChallenge = false
+  muted = false
 ): RunState {
   const hero = getHeroById(heroId);
   const map = getMapById(mapId);
@@ -73,7 +72,32 @@ export function createInitialRunState(
     }
   }
 
-  const isZeroWeapons = unarmedChallenge || hero.maxWeapons === 0;
+  const isZeroWeapons = difficultyId === 'unarmed' || hero.maxWeapons === 0;
+  // Unarmed Difficulty grants built-in Martial Chi Aura so every hero is fun & viable without weapons!
+  if (difficultyId === 'unarmed') {
+    baseStats.cooldownReduction += 20;
+    baseStats.mpRegen += 1.2;
+  }
+
+  // Apply Permanent Mastery Blessings earned from Expeditions & Conquests!
+  const hasAbyssCrown = isBlessingUnlocked(metaSave, 'blessing_abyss_crown');
+  const hasStarterRelic = isBlessingUnlocked(metaSave, 'blessing_expedition_starter');
+  const hasFreeForge = isBlessingUnlocked(metaSave, 'blessing_free_forge');
+  const hasRealmWalker = isBlessingUnlocked(metaSave, 'blessing_realm_walker');
+
+  if (hasAbyssCrown) {
+    baseStats.luck += 10;
+  }
+
+  const startRelics: Record<string, number> = {};
+  if (hasStarterRelic) {
+    const t1Pool = RELICS.filter((r) => r.tier === 1 && !r.cursed && isRelicUnlocked(metaSave, r));
+    const bonusRelic = t1Pool[Math.floor(Math.random() * t1Pool.length)];
+    if (bonusRelic) {
+      startRelics[bonusRelic.id] = 1;
+    }
+  }
+
   const startWeapons: WeaponInstance[] = isZeroWeapons
     ? []
     : [
@@ -84,10 +108,10 @@ export function createInitialRunState(
         }
       ];
 
-  const startGold = 24 + talentBonuses.startGold + (hero.startGoldBonus ?? 0);
+  const startGold = 24 + talentBonuses.startGold + (hero.startGoldBonus ?? 0) + (hasAbyssCrown ? 15 : 0);
   const totalWaves = runMode === 'expedition_20' ? 20 : map.totalWaves;
 
-  return {
+  const initState: RunState = {
     heroId: hero.id,
     mapId: map.id,
     difficultyId,
@@ -118,7 +142,7 @@ export function createInitialRunState(
     pactEnemySpeedBonus: 0,
     pactEnemyDmgBonus: 0,
     weapons: startWeapons,
-    relics: {},
+    relics: startRelics,
     kills: 0,
     enemiesSpawned: 0,
     elitesKilled: 0,
@@ -149,8 +173,16 @@ export function createInitialRunState(
     shopAdClaimUsedWave: 0,
     shopAdGoldUsedWave: 0,
     shopAdRerollUsedWave: 0,
-    shopAdForgeUsedWave: 0
+    shopAdForgeUsedWave: 0,
+    freeEnchantAvailable: hasFreeForge,
+    freeRerollUsedWave: 0,
+    waveRecoveryRatio: hasRealmWalker ? 0.52 : 0.4,
+    masteryLuckBonus: hasAbyssCrown ? 10 : 0
   };
+  const effInit = computeEffectiveStats(initState);
+  initState.hp = effInit.maxHp;
+  initState.mp = effInit.maxMp;
+  return initState;
 }
 
 export function computeEffectiveStats(state: RunState): PlayerStats {
@@ -210,7 +242,7 @@ export function computeEffectiveStats(state: RunState): PlayerStats {
   stats.critDamage = Math.max(125, Math.round(stats.critDamage));
   stats.dodge = hero.disableDodge ? 0 : Math.max(0, Math.min(60, Math.round(stats.dodge)));
   stats.lifesteal = hero.disableLifesteal ? 0 : Math.max(0, Math.min(55, Math.round(stats.lifesteal)));
-  const cdrCap = hero.maxCdrCap ?? 45;
+  const cdrCap = Math.max(hero.maxCdrCap ?? 45, state.difficultyId === 'unarmed' ? 58 : 45);
   stats.cooldownReduction = Math.max(0, Math.min(cdrCap, Math.round(stats.cooldownReduction)));
   stats.attackSpeedPct = Math.max(-40, Math.min(280, Math.round(stats.attackSpeedPct)));
   stats.pickupRange = Math.max(70, Math.round(stats.pickupRange + Math.max(0, stats.luck) * 0.75));
@@ -260,7 +292,8 @@ export function grantXp(state: RunState, amount: number): boolean {
   return leveled;
 }
 
-export function generateShopOffers(state: RunState, preserveLocked = true): void {
+export function generateShopOffers(state: RunState, preserveLocked = true, metaSave?: MetaSaveData): void {
+  const save = metaSave ?? loadMetaSave();
   const eff = computeEffectiveStats(state);
   const kept = preserveLocked
     ? state.shopOffers.filter((o) => o.locked && !o.purchased)
@@ -271,7 +304,10 @@ export function generateShopOffers(state: RunState, preserveLocked = true): void
   const usedKeys = new Set(kept.map((o) => `${o.kind}_${o.itemId}`));
 
   const heroMaxWpn = getMaxWeapons(state);
-  const allowedWeapons = WEAPONS.filter((w) => isWeaponAllowedForHero(state.heroId, w.id, state.unarmedChallenge));
+  const allowedWeapons = WEAPONS.filter(
+    (w) => isWeaponAllowedForHero(state.heroId, w.id, state.unarmedChallenge) && isWeaponUnlocked(save, w)
+  );
+  const unlockedRelics = RELICS.filter((r) => isRelicUnlocked(save, r));
   const canRollWeapons = heroMaxWpn > 0 && allowedWeapons.length > 0;
   const needWeapons = canRollWeapons && state.weapons.length < Math.min(4, heroMaxWpn);
   const needsHealingPotion =
@@ -299,7 +335,12 @@ export function generateShopOffers(state: RunState, preserveLocked = true): void
       if (state.weapons.length > 0 && Math.random() < 0.3) {
         const ownedCandidates = state.weapons
           .map((ow) => getWeaponById(ow.defId))
-          .filter((def) => isWeaponAllowedForHero(state.heroId, def.id, state.unarmedChallenge) && !usedKeys.has(`weapon_${def.id}`));
+          .filter(
+            (def) =>
+              isWeaponAllowedForHero(state.heroId, def.id, state.unarmedChallenge) &&
+              isWeaponUnlocked(save, def) &&
+              !usedKeys.has(`weapon_${def.id}`)
+          );
         if (ownedCandidates.length > 0) {
           chosen = ownedCandidates[Math.floor(Math.random() * ownedCandidates.length)];
         }
@@ -319,10 +360,15 @@ export function generateShopOffers(state: RunState, preserveLocked = true): void
       });
     } else {
       const targetTier = rollTier(state.wave, eff.luck);
-      const tierPool = RELICS.filter((r) => r.tier <= targetTier && !usedKeys.has(`relic_${r.id}`));
+      const tierPool = unlockedRelics.filter((r) => r.tier <= targetTier && !usedKeys.has(`relic_${r.id}`));
       const exactTierPool = tierPool.filter((r) => r.tier === targetTier);
-      const pool = exactTierPool.length > 0 ? exactTierPool : tierPool.length > 0 ? tierPool : RELICS.filter((r) => r.tier <= Math.max(1, targetTier));
-      const chosen = pool[Math.floor(Math.random() * pool.length)] ?? RELICS[0];
+      const pool =
+        exactTierPool.length > 0
+          ? exactTierPool
+          : tierPool.length > 0
+          ? tierPool
+          : unlockedRelics.filter((r) => r.tier <= Math.max(1, targetTier));
+      const chosen = pool[Math.floor(Math.random() * pool.length)] ?? unlockedRelics[0] ?? RELICS[0];
       usedKeys.add(`relic_${chosen.id}`);
       const waveScale = 1 + (state.wave - 1) * 0.075;
       fresh.push({
@@ -473,10 +519,11 @@ export function enchantOwnedWeapon(
   weaponUid: string,
   lockedEnchantId?: EnchantId,
   freeByAd = false
-): { ok: boolean; enchant?: WeaponEnchant; reason?: string } {
+): { ok: boolean; enchant?: WeaponEnchant; reason?: string; usedFreeMastery?: boolean } {
   const target = state.weapons.find((w) => w.uid === weaponUid);
   if (!target) return { ok: false, reason: '找不到该武器' };
-  const cost = freeByAd ? 0 : getEnchantCost(target.tier, lockedEnchantId);
+  const useMasteryFree = !freeByAd && !lockedEnchantId && state.freeEnchantAvailable;
+  const cost = freeByAd || useMasteryFree ? 0 : getEnchantCost(target.tier, lockedEnchantId);
   if (state.gold < cost) return { ok: false, reason: '金币不足' };
   const eff = computeEffectiveStats(state);
 
@@ -497,9 +544,10 @@ export function enchantOwnedWeapon(
   // Enchant quality tier follows the exact same wave-gated + luck probability model!
   const rolledTier = rollTier(state.wave, eff.luck);
   state.gold -= cost;
+  if (useMasteryFree) state.freeEnchantAvailable = false;
   target.enchant = { id: chosenId, tier: rolledTier };
   state.enchantsForgedInRun += 1;
-  return { ok: true, enchant: target.enchant };
+  return { ok: true, enchant: target.enchant, usedFreeMastery: useMasteryFree };
 }
 
 export function sellOwnedWeapon(state: RunState, weaponUid: string): { ok: boolean; value: number } {
@@ -516,13 +564,21 @@ export function sellOwnedWeapon(state: RunState, weaponUid: string): { ok: boole
   return { ok: true, value };
 }
 
-export function rerollShop(state: RunState, freeByAd = false): boolean {
+export function hasFreeRelicRerollThisWave(state: RunState): boolean {
+  return hasRelicSpecial(state, 'free_reroll') > 0 && state.freeRerollUsedWave !== state.wave;
+}
+
+export function rerollShop(state: RunState, freeByAd = false, metaSave?: MetaSaveData): boolean {
   if (!freeByAd) {
-    if (state.gold < state.shopRerollCost) return false;
-    state.gold -= state.shopRerollCost;
-    state.shopRerollCost = Math.min(55, state.shopRerollCost + 3 + Math.floor(state.wave * 0.35));
+    if (hasFreeRelicRerollThisWave(state)) {
+      state.freeRerollUsedWave = state.wave;
+    } else {
+      if (state.gold < state.shopRerollCost) return false;
+      state.gold -= state.shopRerollCost;
+      state.shopRerollCost = Math.min(55, state.shopRerollCost + 3 + Math.floor(state.wave * 0.35));
+    }
   }
-  generateShopOffers(state, true);
+  generateShopOffers(state, true, metaSave);
   return true;
 }
 
@@ -532,14 +588,16 @@ export function toggleLockOffer(state: RunState, offerUid: string): void {
   offer.locked = !offer.locked;
 }
 
-export function openFreeChestReward(state: RunState): { relicId: string; bonusGold: number } {
+export function openFreeChestReward(state: RunState, metaSave?: MetaSaveData): { relicId: string; bonusGold: number } {
+  const save = metaSave ?? loadMetaSave();
   const eff = computeEffectiveStats(state);
   // Chests reward wave-appropriate high tier (+2 waves boost, capped cleanly by stage!)
   const maxAllowedTier: Tier = state.wave >= 7 ? 4 : state.wave >= 4 ? 3 : 2;
   const rolled = rollTier(state.wave + 2, eff.luck + 22);
   const tier = Math.min(maxAllowedTier, Math.max(2, rolled)) as Tier;
-  const pool = RELICS.filter((r) => r.tier === tier && !r.cursed);
-  const chosen = pool[Math.floor(Math.random() * pool.length)] ?? RELICS[0];
+  const pool = RELICS.filter((r) => r.tier === tier && !r.cursed && isRelicUnlocked(save, r));
+  const fallbackPool = RELICS.filter((r) => !r.cursed && isRelicUnlocked(save, r));
+  const chosen = pool[Math.floor(Math.random() * pool.length)] ?? fallbackPool[0] ?? RELICS[0];
   state.relics[chosen.id] = (state.relics[chosen.id] ?? 0) + 1;
   const newEff = computeEffectiveStats(state);
   if (chosen.statMods.maxHp && chosen.statMods.maxHp > 0) {

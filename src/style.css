@@ -4931,3 +4931,119 @@ body {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+
+/* ==========================================================================
+   V13 4-DIFFICULTY BAR · EXOTIC CODEX UNLOCKS · MASTERY BLESSINGS
+   ========================================================================== */
+.v7-seg-bar.v7-diff-4 .v7-seg-btn {
+  padding: 6px 5px;
+  font-size: 11.5px;
+}
+
+.codex-card.codex-locked {
+  opacity: 0.72;
+  background: linear-gradient(135deg, rgba(46, 20, 74, 0.28), rgba(11, 10, 20, 0.96));
+}
+
+.codex-card.codex-locked .offer-icon img {
+  filter: grayscale(0.7) brightness(0.65);
+}
+
+.codex-card.codex-exotic:not(.codex-locked) {
+  background: linear-gradient(135deg, rgba(64, 46, 18, 0.28), rgba(12, 13, 24, 0.96));
+}
+
+.codex-exotic-tag {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 7px;
+  border-radius: 99px;
+  color: #e4c4ff;
+  background: rgba(132, 58, 224, 0.26);
+  border: 1px solid rgba(196, 136, 255, 0.5);
+  white-space: nowrap;
+}
+
+.codex-exotic-tag.ok {
+  color: #7dffcb;
+  background: rgba(54, 198, 128, 0.2);
+  border-color: rgba(107, 255, 178, 0.5);
+}
+
+.codex-unlock-req {
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 10.8px;
+  font-weight: 800;
+  color: #ffe294;
+  background: rgba(246, 201, 99, 0.12);
+  border: 1px solid rgba(246, 201, 99, 0.36);
+}
+
+.codex-section-title {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #ffe28a;
+  margin-bottom: 8px;
+  letter-spacing: 0.4px;
+}
+
+.codex-scroll-wrap {
+  max-height: 62vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.codex-grid.codex-grid-inner {
+  max-height: none;
+  overflow: visible;
+  padding-right: 0;
+}
+
+.codex-blessings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.codex-blessing-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  background: rgba(13, 16, 27, 0.94);
+}
+
+.codex-blessing-card.active {
+  border-color: rgba(246, 201, 99, 0.55);
+  background: linear-gradient(135deg, rgba(64, 48, 18, 0.35), rgba(14, 16, 28, 0.96));
+}
+
+.codex-blessing-card.locked {
+  opacity: 0.78;
+}
+
+.codex-blessing-ico {
+  font-size: 24px;
+  line-height: 1;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.v7-unlock-kind-tag {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  color: #ffd978;
+  text-transform: uppercase;
+}
+
+@media (max-width: 720px) {
+  .codex-blessings-grid {
+    grid-template-columns: 1fr;
+  }
+}

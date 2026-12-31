@@ -3,12 +3,13 @@ import { DifficultyId, QuestDef } from '../types';
 const DIFF_LABELS: Record<DifficultyId, string> = {
   normal: '标准试炼',
   nightmare: '噩梦深渊',
-  hell: '地狱狂潮'
+  hell: '地狱狂潮',
+  unarmed: '空手试炼'
 };
 
 function makeWaveMilestones(): QuestDef[] {
   const list: QuestDef[] = [];
-  const tiers: Array<{ wave: number; rewards: Record<DifficultyId, number>; icon: string }> = [
+  const tiers: Array<{ wave: number; rewards: Record<'normal' | 'nightmare' | 'hell', number>; icon: string }> = [
     { wave: 5, rewards: { normal: 20, nightmare: 34, hell: 55 }, icon: '🛡️' },
     { wave: 10, rewards: { normal: 45, nightmare: 80, hell: 130 }, icon: '⚔️' },
     { wave: 15, rewards: { normal: 70, nightmare: 115, hell: 185 }, icon: '🔥' },
@@ -16,7 +17,7 @@ function makeWaveMilestones(): QuestDef[] {
   ];
 
   for (const t of tiers) {
-    for (const diff of ['normal', 'nightmare', 'hell'] as DifficultyId[]) {
+    for (const diff of ['normal', 'nightmare', 'hell'] as const) {
       list.push({
         id: `ms_w${t.wave}_${diff}`,
         category: 'milestone',
@@ -30,6 +31,30 @@ function makeWaveMilestones(): QuestDef[] {
       });
     }
   }
+  list.push(
+    {
+      id: 'ms_w5_unarmed',
+      category: 'milestone',
+      icon: '🧘',
+      name: '空手试炼 · 存活第 5 波',
+      desc: '在「🚫 空手试炼」难度中完成第 5 波试炼',
+      rewardShards: 42,
+      target: 5,
+      difficultyId: 'unarmed',
+      metric: 'wave_reached'
+    },
+    {
+      id: 'ms_w10_unarmed',
+      category: 'milestone',
+      icon: '🏆',
+      name: '空手试炼 · 征服第 10 波',
+      desc: '在「🚫 空手试炼」难度通关第 10 波（同步解锁无手行者与专属秘宝！）',
+      rewardShards: 95,
+      target: 10,
+      difficultyId: 'unarmed',
+      metric: 'wave_reached'
+    }
+  );
   return list;
 }
 
@@ -42,7 +67,7 @@ export const ACHIEVEMENT_QUESTS: QuestDef[] = [
     category: 'achievement',
     icon: '🧘',
     name: '赤手空拳',
-    desc: '全程不装备任何武器（0 武器开局或使用无兵英雄）成功通关第 10 波',
+    desc: '在「🚫 空手试炼」难度或使用 0 武器英雄通关第 10 波（同步解锁神兵【虚空回响法轮】与遗物【无相气劲指环】）',
     rewardShards: 100,
     target: 1,
     unlocksHeroId: 'handless',
@@ -63,8 +88,8 @@ export const ACHIEVEMENT_QUESTS: QuestDef[] = [
     id: 'ach_golem_expedition',
     category: 'achievement',
     icon: '💠',
-    name: '完美远征者',
-    desc: '单局内达成 ≥ 3 波 95% 拾取回收率，且在「噩梦深渊」或「地狱狂潮」通关第 10 波',
+    name: '远征征服者',
+    desc: '在任意地图成功通关「远征 20 波」赛制（同步解锁神兵【星穹审判刃】、遗物【远征者星盘】与永久共鸣！）',
     rewardShards: 110,
     target: 1,
     unlocksHeroId: 'golem_alchemist',
