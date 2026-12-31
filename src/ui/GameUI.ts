@@ -744,7 +744,7 @@ export class GameUI {
       const d = locDifficulty(rawD);
       const isSel = d.id === this.selectedDifficultyId;
       return `
-        <button class="v7-seg-btn ${isSel ? 'active' : ''}" data-diff-id="${d.id}" style="--seg-color:${d.color}">
+        <button class="v7-seg-btn ${isSel ? 'active' : ''}" data-diff-id="${d.id}" title="${d.desc}" style="--seg-color:${d.color}">
           ${d.name}
         </button>
       `;
@@ -759,12 +759,12 @@ export class GameUI {
     const activeBlessingCount = MASTERY_BLESSINGS.filter((b) => isBlessingUnlocked(metaSave, b.id)).length;
     const diffUnlockHint =
       this.selectedDifficultyId === 'unarmed'
-        ? t(' · 0 武器+空明气韵(CD+20%/回蓝+1.2) · 通关解锁【无手行者+虚空法轮+气劲指环】', ' · 0 Weapons + Chi Aura · Unlocks Armless Mystic, Void Prism & Chi Band')
+        ? t(' · 怪血-8%/攻-5%（刷怪量/速全难度一致） · 0 武器+空明气韵(CD+20%/回蓝+1.2) · 解锁【无手行者+虚空法轮+气劲指环】', ' · HP -8% / ATK -5% (Uniform Swarm Speed) · 0 Weapons + Chi Aura · Unlocks Armless Mystic, Void Prism & Chi Band')
         : this.selectedDifficultyId === 'nightmare'
-        ? t(' · 通关解锁【血月魔琴+重置沙漏】', ' · Unlocks Crimson Harp & Reset Hourglass')
+        ? t(' · 怪血+38%/攻+28%（刷怪量/速全难度一致） · 通关解锁【血月魔琴+重置沙漏】', ' · HP +38% / ATK +28% (Uniform Swarm Speed) · Unlocks Crimson Harp & Reset Hourglass')
         : this.selectedDifficultyId === 'hell'
-        ? t(' · 通关解锁【太阳神杖+地狱火环+炼狱加冕】', ' · Unlocks Solar Scepter, Hellfire Core & Crown Blessing')
-        : '';
+        ? t(' · 怪血+78%/攻+55%（刷怪量/速全难度一致） · 通关解锁【太阳神杖+地狱火环+炼狱加冕】', ' · HP +78% / ATK +55% (Uniform Swarm Speed) · Unlocks Solar Scepter, Hellfire Core & Crown Blessing')
+        : t(' · 怪血100%/攻100% · 刷怪量与速度随阶段激增（全难度一致）', ' · HP 100% / ATK 100% · Stage-Escalating Swarm Count & Speed (Uniform Across Difficulties)');
 
     this.root.innerHTML = `
       <div class="screen-overlay v7-lobby-screen">

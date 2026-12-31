@@ -478,22 +478,22 @@ export const DIFFICULTIES_EN: Record<string, DifficultyEnText> = {
   normal: {
     name: 'Standard',
     badge: 'Base Quests',
-    desc: 'Balanced wave pacing, enraged elites & bosses at 50% HP, 40% missing HP healed between waves.'
+    desc: 'Enemy HP & ATK 100%. Identical stage-escalating swarm counts & spawn speed across all difficulties!'
   },
   nightmare: {
     name: 'Nightmare',
     badge: 'Quest Shards ↑',
-    desc: 'Enemy HP +28%, DMG +20%, faster speed and denser swarms. Unlocks high-value Nightmare quests!'
+    desc: 'Enemy HP +38%, ATK +28% (same stage-escalating spawn count & speed). Unlocks high-value Nightmare quests!'
   },
   hell: {
     name: 'Hellfire',
     badge: 'Top Shards ↑↑',
-    desc: 'Enemy HP +55%, DMG +35%, relentless hordes! Clear Wave 10 to unlock Solar Scepter & Hellfire Core!'
+    desc: 'Enemy HP +78%, ATK +55% (same brutal stage-escalating swarm cadence). Clear W10 to unlock Solar Scepter & Hellfire Core!'
   },
   unarmed: {
     name: '🚫 Unarmed',
     badge: '0-Weapon Trial',
-    desc: 'No weapons allowed (Relics-only shop), +20% CDR & +1.2 MP/s Chi Aura. Clear W10 to unlock Armless Mystic & Exotic Gear!'
+    desc: 'No weapons allowed (Relics-only), +20% CDR & +1.2 MP/s Chi Aura; Enemy HP -8%, ATK -5% (same swarm cadence).'
   }
 };
 
