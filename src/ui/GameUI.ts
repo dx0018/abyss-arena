@@ -2044,8 +2044,11 @@ export class GameUI {
               <div style="font-size:11.5px;letter-spacing:2.5px;color:var(--gold);">WAVE ${rep.wave} LOOT LEDGER</div>
               <div class="modal-title">⚖️ ${t(`第 ${rep.wave} 波战利品结算（未拾取即流失）`, `Wave ${rep.wave} Loot Ledger (Uncollected Lost)`)}</div>
             </div>
-            <div class="pickup-rate-badge" style="border-color:${rateColor};color:${rateColor}">
-              ${t('拾取率', 'Pickup')} <strong>${rep.pickupRatePct}%</strong>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div class="pickup-rate-badge" style="border-color:${rateColor};color:${rateColor}">
+                ${t('拾取率', 'Pickup')} <strong>${rep.pickupRatePct}%</strong>
+              </div>
+              <button class="v7-icon-btn" id="btn-modal-home" title="${t('返回主页 / 大厅', 'Return to Home / Lobby')}">🏠</button>
             </div>
           </div>
 
@@ -2083,6 +2086,7 @@ export class GameUI {
     this.root.querySelector('#btn-wave-report-next')?.addEventListener('click', () => {
       this.actions.onDismissWaveReport();
     });
+    this.root.querySelector('#btn-modal-home')?.addEventListener('click', () => this.openLeaveRunModal());
   }
 
   public renderPactModal(state: RunState, pacts: AbyssPactOption[]): void {
@@ -2111,6 +2115,7 @@ export class GameUI {
               <div class="modal-title" style="color:#f0b8ff;">🕯️ ${t('深渊黑市禁忌契约', 'Abyss Black Market Pact')}</div>
               <div class="card-sub">${t('每 5 波现身的黑市恶魔！以风险换取毁灭性的成长爆发，或拒绝契约稳步推进', 'Appears every 5 waves! Trade risk for explosive power, or decline safely.')}</div>
             </div>
+            <button class="v7-icon-btn" id="btn-modal-home" title="${t('返回主页 / 大厅', 'Return to Home / Lobby')}">🏠</button>
           </div>
 
           <div class="upgrade-grid">${cardsHtml}</div>
@@ -2129,6 +2134,7 @@ export class GameUI {
       });
     });
     this.root.querySelector('#btn-skip-pact')?.addEventListener('click', () => this.actions.onSkipPact());
+    this.root.querySelector('#btn-modal-home')?.addEventListener('click', () => this.openLeaveRunModal());
   }
 
   public renderChestReward(relicId: string, bonusGold: number, remainingChests: number): void {
@@ -2138,7 +2144,8 @@ export class GameUI {
     const tName = getTierName(relic.tier, tm.name);
     this.root.innerHTML = `
       <div class="screen-overlay transparent-dim">
-        <div class="modal-box" style="max-width:520px;text-align:center;">
+        <div class="modal-box" style="max-width:520px;text-align:center;position:relative;">
+          <button class="v7-icon-btn" id="btn-modal-home" title="${t('返回主页 / 大厅', 'Return to Home / Lobby')}" style="position:absolute;top:14px;right:14px;">🏠</button>
           <div style="font-size:12px;color:var(--gold);letter-spacing:2.5px;">ELITE TREASURE CHEST</div>
           <h2 class="modal-title" style="margin:6px 0 14px;">🎁 ${t('精英黄金秘宝箱', 'Elite Golden Chest')}</h2>
           <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px;border-radius:14px;border:2px solid ${tm.color};background:${tm.bg};box-shadow:0 0 28px ${tm.glow}">
@@ -2157,6 +2164,7 @@ export class GameUI {
       </div>
     `;
     this.root.querySelector('#btn-chest-ok')?.addEventListener('click', () => this.actions.onCloseChest());
+    this.root.querySelector('#btn-modal-home')?.addEventListener('click', () => this.openLeaveRunModal());
   }
 
   private buildHeroRuleBadgesHtml(heroRaw: HeroDef, showAllClearBadge = false, unarmedChallenge = false): string {
@@ -2348,9 +2356,10 @@ export class GameUI {
               <div class="modal-title">⬆️ ${t(`升级属性强化（剩余 ${state.pendingLevelUps} 次）`, `Level Up! Choose an Upgrade (${state.pendingLevelUps} left)`)}</div>
               <div class="card-sub">${t(`当前等级 Lv.${state.level} · 选择 1 项永久强化属性`, `Level ${state.level} · Pick 1 permanent stat boost`)}</div>
             </div>
-            <div style="display:flex;align-items:center;gap:12px;">
+            <div style="display:flex;align-items:center;gap:10px;">
               <span class="gold-text" style="font-weight:800;">🪙 ${state.gold}</span>
               <button class="btn btn-sm btn-gold" id="btn-reroll-upg" ${state.gold < rerollCost ? 'disabled' : ''}>🎲 ${t('刷新', 'Reroll')} (-${rerollCost})</button>
+              <button class="v7-icon-btn" id="btn-modal-home" title="${t('返回主页 / 大厅', 'Return to Home / Lobby')}">🏠</button>
             </div>
           </div>
           ${renderTierOddsBar(state.wave, eff.luck)}
@@ -2370,6 +2379,7 @@ export class GameUI {
     this.root.querySelector('#btn-reroll-upg')?.addEventListener('click', () => {
       this.actions.onRerollUpgrades();
     });
+    this.root.querySelector('#btn-modal-home')?.addEventListener('click', () => this.openLeaveRunModal());
   }
 
   public renderShop(state: RunState, toastMsg = ''): void {
@@ -2645,6 +2655,7 @@ export class GameUI {
                   : `<button class="btn btn-sm btn-gold" id="btn-reroll-shop" ${state.gold < state.shopRerollCost ? 'disabled' : ''}>🎲 ${t('刷新', 'Reroll')} (${state.shopRerollCost})</button>`
               }
               <button class="v7-icon-btn v7-lang-btn" id="btn-shop-lang">${isEn() ? '中' : 'EN'}</button>
+              <button class="v7-icon-btn" id="btn-shop-home" title="${t('返回主页 / 备战大厅', 'Return to Home / Lobby')}">🏠</button>
               <button class="btn btn-primary" id="btn-next-wave" style="padding:9px 22px;font-size:14.5px;">${t(`第 ${nextWave} 波`, `Wave ${nextWave}`)} →</button>
             </div>
           </div>
@@ -2729,6 +2740,7 @@ export class GameUI {
     });
 
     this.root.querySelector('#btn-shop-lang')?.addEventListener('click', () => this.actions.onToggleLang());
+    this.root.querySelector('#btn-shop-home')?.addEventListener('click', () => this.openLeaveRunModal());
     this.root.querySelector('#btn-ad-shop-gold')?.addEventListener('click', () => this.actions.onAdShopGold());
     this.root.querySelector('#btn-ad-reroll-shop')?.addEventListener('click', () => this.actions.onAdRerollShop());
     this.root.querySelectorAll<HTMLElement>('[data-buy-offer]').forEach((el) => {
@@ -3028,7 +3040,10 @@ export class GameUI {
           <button class="btn btn-gold" id="btn-pause-settings">⚙️ ${t('游戏设置（摇杆 / 音量）', 'Settings (Joystick / Audio)')}</button>
           <button class="btn" id="btn-pause-lang">🌐 ${isEn() ? '切换为中文 (Switch to Chinese)' : 'Switch to English (切换英文)'}</button>
           <button class="btn" id="btn-pause-restart">${t('重新开始本局', 'Restart Run')}</button>
-          <button class="btn btn-danger" id="btn-pause-menu">${t('返回备战大厅', 'Return to Lobby')}</button>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">
+            <button class="btn btn-danger" id="btn-pause-menu">🏛️ ${t('返回备战大厅', 'Return to Lobby')}</button>
+            <button class="btn btn-danger" id="btn-pause-home">🏠 ${t('返回主页', 'Return to Home')}</button>
+          </div>
         </div>
       </div>
     `;
@@ -3046,6 +3061,49 @@ export class GameUI {
     });
     div.querySelector('#btn-pause-restart')?.addEventListener('click', () => this.actions.onRestartRun());
     div.querySelector('#btn-pause-menu')?.addEventListener('click', () => this.actions.onQuitToMenu());
+    div.querySelector('#btn-pause-home')?.addEventListener('click', () => this.actions.onGoHome());
+  }
+
+  public toggleLeaveRunModal(): void {
+    const existing = this.root.querySelector('#leave-run-modal');
+    if (existing) {
+      existing.remove();
+      return;
+    }
+    this.openLeaveRunModal();
+  }
+
+  private openLeaveRunModal(): void {
+    if (this.root.querySelector('#leave-run-modal')) return;
+    const div = document.createElement('div');
+    div.id = 'leave-run-modal';
+    div.className = 'screen-overlay transparent-dim';
+    div.style.zIndex = '48';
+    div.innerHTML = `
+      <div class="modal-box" style="max-width:440px;text-align:center;">
+        <h2 class="modal-title" style="margin-top:0;">🏠 ${t('离开当前对局？', 'Leave Current Run?')}</h2>
+        <div class="card-desc" style="margin:8px 0 18px;">
+          ${t('离开后将结束本局挑战并返回主页或备战大厅（已解锁内容与悬赏进度会保留）。', 'End this run and return to Home or Lobby (unlocked items and quest progress are kept).')}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:9px;">
+          <button class="btn btn-primary" id="btn-leave-stay">${t('继续留在当前页面', 'Stay in Current Run')}</button>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">
+            <button class="btn btn-danger" id="btn-leave-lobby">🏛️ ${t('返回备战大厅', 'Lobby')}</button>
+            <button class="btn btn-danger" id="btn-leave-home">🏠 ${t('返回主页', 'Home')}</button>
+          </div>
+        </div>
+      </div>
+    `;
+    this.root.appendChild(div);
+    div.querySelector('#btn-leave-stay')?.addEventListener('click', () => div.remove());
+    div.querySelector('#btn-leave-lobby')?.addEventListener('click', () => {
+      div.remove();
+      this.actions.onQuitToMenu();
+    });
+    div.querySelector('#btn-leave-home')?.addEventListener('click', () => {
+      div.remove();
+      this.actions.onGoHome();
+    });
   }
 
   public renderGameOver(summary: RunSummary): void {
@@ -3179,6 +3237,7 @@ export class GameUI {
             <button class="btn btn-gold" id="btn-over-quests">📜 ${t('查看任务', 'Quests')}</button>
             <button class="btn btn-soul" id="btn-over-talents">✨ ${t('魂晶天赋', 'Talents')}</button>
             <button class="btn" id="btn-over-menu">🏛️ ${t('返回大厅', 'Lobby')}</button>
+            <button class="btn" id="btn-over-home">🏠 ${t('返回主页', 'Home')}</button>
           </div>
         </div>
       </div>
@@ -3187,6 +3246,7 @@ export class GameUI {
     this.root.querySelector('#btn-over-endless')?.addEventListener('click', () => this.actions.onContinueEndless());
     this.root.querySelector('#btn-over-restart')?.addEventListener('click', () => this.actions.onRestartRun());
     this.root.querySelector('#btn-over-menu')?.addEventListener('click', () => this.actions.onQuitToMenu());
+    this.root.querySelector('#btn-over-home')?.addEventListener('click', () => this.actions.onGoHome());
     this.root.querySelector('#btn-over-quests')?.addEventListener('click', () => {
       this.activeSubModal = 'quests';
       this.actions.onQuitToMenu();

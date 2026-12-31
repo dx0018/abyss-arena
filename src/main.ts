@@ -229,6 +229,20 @@ class GameApp {
       bindScene(this.scene);
       this.game = new Phaser.Game(makeConfig(Phaser.CANVAS, this.scene));
     }
+
+    window.addEventListener('keydown', (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      if (
+        this.screenMode === 'shop' ||
+        this.screenMode === 'wavereport' ||
+        this.screenMode === 'levelup' ||
+        this.screenMode === 'pact' ||
+        this.screenMode === 'chest'
+      ) {
+        ev.preventDefault();
+        this.ui.toggleLeaveRunModal();
+      }
+    });
   }
 
   private handleUpgradeTalent(talentId: string): void {
