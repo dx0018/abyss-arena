@@ -33,6 +33,7 @@ import { getSettings } from './SettingsManager';
 import { MONETIZATION_RULES } from './AdConfig';
 import { locDifficulty, locEnemy, locHero, locMap, t } from './i18n';
 import { VfxEngine } from './VfxEngine';
+import { generateVfxTextures } from './VfxTextures';
 
 export type WaveEventId =
   | 'none'
@@ -231,6 +232,7 @@ interface ProjectileEntity {
   slowPct?: number;
   poisonDps?: number;
   sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Arc;
+  autoOrient?: boolean;
 }
 
 interface OrbitingChakram {
@@ -443,7 +445,7 @@ export class ArenaScene extends Phaser.Scene {
   // Player
   private playerSprite!: Phaser.GameObjects.Image;
   private playerShadow!: Phaser.GameObjects.Ellipse;
-  private playerRing!: Phaser.GameObjects.Arc;
+  private playerRing!: Phaser.GameObjects.Ellipse;
   private playerAuraGfx!: Phaser.GameObjects.Graphics;
   private aimReticle!: Phaser.GameObjects.Graphics;
   private playerX = 1400;
@@ -685,6 +687,8 @@ export class ArenaScene extends Phaser.Scene {
 
   public create(): void {
     generateAllPixelTextures(this);
+    generateVfxTextures(this);
+    this.vfx.bindScene(this);
 
     this.padGfx = this.add.graphics().setDepth(5);
     this.spawnMarkerGfx = this.add.graphics().setDepth(12);
@@ -1158,8 +1162,8 @@ export class ArenaScene extends Phaser.Scene {
     const hero = getHeroById(state.heroId);
     const heroColor = Phaser.Display.Color.HexStringToColor(hero.accentColor).color;
     this.playerShadow = this.add.ellipse(this.playerX, this.playerY + 34, 48, 18, 0x000000, 0.58).setDepth(16);
-    this.playerRing = this.add.circle(this.playerX, this.playerY + 28, 28, heroColor, 0.18).setDepth(16);
-    this.playerRing.setStrokeStyle(2.2, heroColor, 0.72);
+    this.playerRing = this.add.ellipse(this.playerX, this.playerY + 31, 52, 21, heroColor, 0.16).setDepth(16);
+    this.playerRing.setStrokeStyle(2, heroColor, 0.72);
 
     this.playerSprite = this.add
       .image(this.playerX, this.playerY, `${hero.spriteKey}_0`)
@@ -1962,85 +1966,69 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     this.playerShadow.setPosition(this.playerX, this.playerY + 30);
-    this.playerRing.setPosition(this.playerX, this.playerY + 26);
+    this.playerRing.setPosition(this.playerX, this.playerY + 28);
+
+    const fy = this.playerY + 26;
+    const drawGroundAura = (rad: number, col: number, lineAlpha: number, fillAlpha = 0, lw = 2.6) => {
+      const ew = rad * 2;
+      const eh = rad * 1.24;
+      if (fillAlpha > 0) {
+        this.playerAuraGfx.fillStyle(col, fillAlpha);
+        this.playerAuraGfx.fillEllipse(this.playerX, fy, ew, eh);
+      }
+      this.playerAuraGfx.lineStyle(lw, col, lineAlpha);
+      this.playerAuraGfx.strokeEllipse(this.playerX, fy, ew, eh);
+    };
 
     if (state.shield > 0) {
-      this.playerAuraGfx.lineStyle(2.6, 0xffe570, 0.72);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 34);
+      drawGroundAura(38, 0xffe570, 0.76, 0.08);
     }
     if (this.undyingTimer > 0) {
-      this.playerAuraGfx.fillStyle(0xff2e2e, 0.14);
-      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, 44);
-      this.playerAuraGfx.lineStyle(3, 0xff4d3b, 0.85);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 44 + Math.sin(this.time.now / 65) * 4);
+      drawGroundAura(48 + Math.sin(this.time.now / 65) * 4, 0xff4d3b, 0.88, 0.16, 3);
     }
     if (this.shrineFrenzyTimer > 0) {
-      this.playerAuraGfx.lineStyle(2.5, 0xffd54a, 0.65);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 38 + Math.sin(this.time.now / 90) * 3);
+      drawGroundAura(42 + Math.sin(this.time.now / 90) * 3, 0xffd54a, 0.68);
     }
     if (this.midasTouchTimer > 0) {
-      this.playerAuraGfx.lineStyle(3, 0xffd74a, 0.85);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 42 + Math.sin(this.time.now / 70) * 4);
+      drawGroundAura(46 + Math.sin(this.time.now / 70) * 4, 0xffd74a, 0.88, 0.1, 3);
     }
     if (this.chronoRiftTimer > 0) {
-      this.playerAuraGfx.lineStyle(3, 0x4ee6ff, 0.82);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 46 + Math.cos(this.time.now / 80) * 5);
+      drawGroundAura(50 + Math.cos(this.time.now / 80) * 5, 0x4ee6ff, 0.85, 0.1, 3);
     }
     if (this.colossusAvatarTimer > 0) {
-      this.playerAuraGfx.fillStyle(0xff9642, 0.14);
-      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, 50);
-      this.playerAuraGfx.lineStyle(3.2, 0xffb347, 0.88);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 50);
+      drawGroundAura(54, 0xffb347, 0.9, 0.15, 3.2);
     }
     if (this.windBoostTimer > 0) {
-      this.playerAuraGfx.lineStyle(2.2, 0x66f3ff, 0.65);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 32 + Math.cos(this.time.now / 75) * 3);
+      drawGroundAura(36 + Math.cos(this.time.now / 75) * 3, 0x66f3ff, 0.68);
     }
     if (this.perfectDodgeBuffTimer > 0) {
-      this.playerAuraGfx.lineStyle(2.8, 0xffe46b, 0.85);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 40 + Math.sin(this.time.now / 60) * 3);
+      drawGroundAura(44 + Math.sin(this.time.now / 60) * 3, 0xffe46b, 0.86);
     }
     if (hero.specialTrait === 'gunslinger_stand' && this.standStillTimer >= 0.45) {
-      this.playerAuraGfx.lineStyle(2.4, 0xffba49, 0.88);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 36);
-      this.playerAuraGfx.lineBetween(this.playerX - 44, this.playerY, this.playerX - 30, this.playerY);
-      this.playerAuraGfx.lineBetween(this.playerX + 30, this.playerY, this.playerX + 44, this.playerY);
+      drawGroundAura(40, 0xffba49, 0.9, 0.08, 2.4);
+      this.playerAuraGfx.lineBetween(this.playerX - 48, fy, this.playerX - 32, fy);
+      this.playerAuraGfx.lineBetween(this.playerX + 32, fy, this.playerX + 48, fy);
     }
     if (this.moltenFurnaceTimer > 0) {
-      this.playerAuraGfx.fillStyle(0xff4e1c, 0.16);
-      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, 54);
-      this.playerAuraGfx.lineStyle(3.2, 0xff7838, 0.9);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 54 + Math.sin(this.time.now / 60) * 5);
+      drawGroundAura(58 + Math.sin(this.time.now / 60) * 5, 0xff7838, 0.92, 0.18, 3.2);
     }
     if (this.handlessLotusTimer > 0) {
-      this.playerAuraGfx.fillStyle(0xffd966, 0.13);
-      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, 56);
-      this.playerAuraGfx.lineStyle(3, 0xffe88c, 0.9);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 56 + Math.sin(this.time.now / 55) * 5);
+      drawGroundAura(60 + Math.sin(this.time.now / 55) * 5, 0xffe88c, 0.92, 0.14, 3);
     }
     if (this.pacifistUltTimer > 0) {
-      this.playerAuraGfx.fillStyle(0x7dffcb, 0.14);
-      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, 52);
-      this.playerAuraGfx.lineStyle(3, 0xa8ffe0, 0.88);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 52 + Math.cos(this.time.now / 70) * 4);
+      drawGroundAura(56 + Math.cos(this.time.now / 70) * 4, 0xa8ffe0, 0.9, 0.14, 3);
     }
     if (this.cyberOverclockTimer > 0) {
-      this.playerAuraGfx.lineStyle(3, 0x3df5ff, 0.9);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 46 + Math.sin(this.time.now / 50) * 4);
+      drawGroundAura(50 + Math.sin(this.time.now / 50) * 4, 0x3df5ff, 0.92, 0.1, 3);
     }
     if (this.reaperDomainTimer > 0) {
-      this.playerAuraGfx.fillStyle(0xa838ff, 0.14);
-      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, 56);
-      this.playerAuraGfx.lineStyle(3, 0xd980ff, 0.88);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 56);
+      drawGroundAura(60, 0xd980ff, 0.9, 0.15, 3);
     }
     if (this.golemOverdriveTimer > 0) {
-      this.playerAuraGfx.lineStyle(3.2, 0x66b8ff, 0.9);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 48 + Math.sin(this.time.now / 65) * 4);
+      drawGroundAura(52 + Math.sin(this.time.now / 65) * 4, 0x66b8ff, 0.92, 0.12, 3.2);
     }
     if (this.feverTimer > 0) {
-      this.playerAuraGfx.lineStyle(2.6, 0xffd54a, 0.82);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, 44 + Math.sin(this.time.now / 45) * 4);
+      drawGroundAura(48 + Math.sin(this.time.now / 45) * 4, 0xffd54a, 0.85, 0.1);
     }
   }
 
@@ -3492,7 +3480,7 @@ export class ArenaScene extends Phaser.Scene {
       const swordDmg = Math.round((34 + stats.meleeDamage * 2.1 + stats.armor * 2) * (1 + stats.damagePct / 100));
 
       this.playerAuraGfx.lineStyle(2.5, 0xffd54a, 0.45);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, orbitR);
+      this.playerAuraGfx.strokeEllipse(this.playerX, this.playerY + 18, orbitR * 2, orbitR * 1.24);
 
       for (const [eid, cd] of this.paladinSwordHitMap.entries()) {
         if (cd - dt <= 0) this.paladinSwordHitMap.delete(eid);
@@ -3573,9 +3561,9 @@ export class ArenaScene extends Phaser.Scene {
       this.bloodMoonTimer -= dt;
       const radius = 195 * (1 + stats.rangePct / 100);
       this.playerAuraGfx.fillStyle(0xff1e56, 0.12);
-      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, radius);
-      this.playerAuraGfx.lineStyle(3, 0xff4575, 0.78);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, radius);
+      this.playerAuraGfx.fillEllipse(this.playerX, this.playerY + 20, radius * 2, radius * 1.24);
+      this.playerAuraGfx.lineStyle(3, 0xff4575, 0.75);
+      this.playerAuraGfx.strokeEllipse(this.playerX, this.playerY + 20, radius * 2, radius * 1.24);
 
       this.bloodMoonPulseAccum -= dt;
       if (this.bloodMoonPulseAccum <= 0) {
@@ -3595,9 +3583,9 @@ export class ArenaScene extends Phaser.Scene {
       this.scarletFeastTimer -= dt;
       const radius = 240 * (1 + stats.rangePct / 100);
       this.playerAuraGfx.fillStyle(0xc81038, 0.14);
-      this.playerAuraGfx.fillCircle(this.playerX, this.playerY, radius);
-      this.playerAuraGfx.lineStyle(3, 0xff3860, 0.84);
-      this.playerAuraGfx.strokeCircle(this.playerX, this.playerY, radius);
+      this.playerAuraGfx.fillEllipse(this.playerX, this.playerY + 20, radius * 2, radius * 1.24);
+      this.playerAuraGfx.lineStyle(3, 0xff3860, 0.8);
+      this.playerAuraGfx.strokeEllipse(this.playerX, this.playerY + 20, radius * 2, radius * 1.24);
 
       this.scarletFeastPulseAccum -= dt;
       if (this.scarletFeastPulseAccum <= 0) {
@@ -3816,17 +3804,17 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private spawnAfterimage(color: number): void {
-    if (this.vfxParticles.length >= MAX_VFX_PARTICLES) return;
-    this.vfxParticles.push({
-      x: this.playerX,
-      y: this.playerY,
-      vx: 0,
-      vy: 0,
-      size: 14,
+    if (!this.playerSprite || !this.playerSprite.active) return;
+    this.vfx.spawnCustomGhost(
+      this.playerSprite.texture.key,
+      this.playerX,
+      this.playerY,
+      this.playerSprite.scaleX,
+      this.playerSprite.flipX,
       color,
-      elapsed: 0,
-      duration: 0.22
-    });
+      Math.max(18, this.yDepth(this.playerY) - 0.1),
+      0.24
+    );
   }
 
   private getPointerWorld(): { x: number; y: number } {
@@ -4869,12 +4857,76 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     let sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Arc;
+    let autoOrient = false;
+    let spinSpeed = opts.spinSpeed;
+
     if (opts.spriteKey) {
       sprite = this.add.image(opts.x, opts.y, opts.spriteKey).setDepth(39).setScale(0.62);
+    } else if (opts.sourceKey === 'flame_staff' || opts.sourceKey === 'dragon_breath') {
+      sprite = this.add
+        .image(opts.x, opts.y, 'vfx_proj_fireball')
+        .setDepth(40)
+        .setScale(Math.max(0.45, opts.radius / 13))
+        .setRotation(opts.angle)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      autoOrient = true;
+    } else if (opts.slowPct) {
+      sprite = this.add
+        .image(opts.x, opts.y, 'vfx_frost_crystal')
+        .setDepth(40)
+        .setScale(Math.max(0.48, opts.radius / 14))
+        .setRotation(opts.angle)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      autoOrient = true;
+    } else if (opts.color === 0xffd74a && opts.sourceKey === 'skill' && opts.radius >= 7.5 && opts.speed <= 650) {
+      sprite = this.add.image(opts.x, opts.y, 'vfx_part_coin').setDepth(40).setScale(0.54);
+      spinSpeed = 16;
+    } else if (
+      opts.sourceKey === 'thunder_katana' ||
+      opts.sourceKey === 'holy_greatsword' ||
+      (opts.sourceKey === 'skill' && opts.radius >= 9 && opts.pierce >= 4)
+    ) {
+      sprite = this.add
+        .image(opts.x, opts.y, 'vfx_proj_wave')
+        .setDepth(40)
+        .setScale(Math.max(0.52, opts.radius / 14))
+        .setRotation(opts.angle)
+        .setTint(opts.color)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      autoOrient = true;
+    } else if (
+      opts.sourceKey === 'hunter_bow' ||
+      opts.sourceKey === 'repeater_crossbow' ||
+      opts.sourceKey === 'siege_ballista' ||
+      opts.sourceKey === 'venom_knives' ||
+      (opts.sourceKey === 'skill' && opts.homing && opts.color === 0x5effa1)
+    ) {
+      sprite = this.add
+        .image(opts.x, opts.y, 'vfx_proj_arrow')
+        .setDepth(40)
+        .setScale(Math.max(0.44, opts.radius / 10.5))
+        .setRotation(opts.angle)
+        .setTint(opts.color)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      autoOrient = true;
+    } else if (opts.aoeRadius || opts.homing || opts.soulManaGain || opts.spawnAcidPool) {
+      sprite = this.add
+        .image(opts.x, opts.y, 'vfx_proj_orb')
+        .setDepth(40)
+        .setScale(Math.max(0.48, opts.radius / 13.5))
+        .setRotation(opts.angle)
+        .setTint(opts.color)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      autoOrient = true;
     } else {
-      const arc = this.add.circle(opts.x, opts.y, opts.radius, opts.color, 1).setDepth(39);
-      arc.setStrokeStyle(2, 0xffffff, 0.85);
-      sprite = arc;
+      sprite = this.add
+        .image(opts.x, opts.y, 'vfx_proj_bullet')
+        .setDepth(40)
+        .setScale(Math.max(0.45, opts.radius / 9.5))
+        .setRotation(opts.angle)
+        .setTint(opts.color)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      autoOrient = true;
     }
 
     const extraPierce =
@@ -4905,7 +4957,7 @@ export class ArenaScene extends Phaser.Scene {
       blackholeTick: opts.blackholeTick,
       soulManaGain: opts.soulManaGain,
       spawnAcidPool: opts.spawnAcidPool,
-      spinSpeed: opts.spinSpeed,
+      spinSpeed,
       hitIds: new Set<number>(),
       life: opts.life,
       color: opts.color,
@@ -4913,7 +4965,8 @@ export class ArenaScene extends Phaser.Scene {
       aoeRadius: opts.aoeRadius,
       slowPct: opts.slowPct,
       poisonDps: opts.poisonDps,
-      sprite
+      sprite,
+      autoOrient
     });
   }
 
@@ -4926,8 +4979,13 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    const sprite = this.add.circle(x, y, 7.5, color, 0.96).setDepth(39);
-    sprite.setStrokeStyle(2, 0xffffff, 0.85);
+    const sprite = this.add
+      .image(x, y, 'vfx_proj_orb')
+      .setDepth(39)
+      .setScale(0.54)
+      .setRotation(angle)
+      .setTint(color)
+      .setBlendMode(Phaser.BlendModes.ADD);
     this.projectiles.push({
       alive: true,
       fromPlayer: false,
@@ -4946,7 +5004,8 @@ export class ArenaScene extends Phaser.Scene {
       hitIds: new Set<number>(),
       life: 3.1,
       color,
-      sprite
+      sprite,
+      autoOrient: true
     });
   }
 
@@ -7169,17 +7228,8 @@ export class ArenaScene extends Phaser.Scene {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.sprite.setPosition(p.x, p.y);
-
-      if (!p.spinSpeed) {
-        const ang = Math.atan2(p.vy, p.vx);
-        const tailLen = p.fromPlayer ? Math.min(34, Math.max(14, p.radius * 3.2)) : 16;
-        const tx = p.x - Math.cos(ang) * tailLen;
-        const ty = p.y - Math.sin(ang) * tailLen;
-        // Luminous plasma trail + glowing bolt arrowhead on additive layer!
-        this.fxGlowGfx.lineStyle(p.radius * 1.65, p.color, p.fromPlayer ? 0.34 : 0.28);
-        this.fxGlowGfx.lineBetween(tx, ty, p.x, p.y);
-        this.fxGlowGfx.lineStyle(Math.max(1.8, p.radius * 0.65), 0xffffff, p.fromPlayer ? 0.78 : 0.65);
-        this.fxGlowGfx.lineBetween(p.x - Math.cos(ang) * (tailLen * 0.45), p.y - Math.sin(ang) * (tailLen * 0.45), p.x + Math.cos(ang) * (p.radius * 0.8), p.y + Math.sin(ang) * (p.radius * 0.8));
+      if (p.autoOrient) {
+        p.sprite.setRotation(Math.atan2(p.vy, p.vx));
       }
 
       const out =
@@ -7423,14 +7473,18 @@ export class ArenaScene extends Phaser.Scene {
             : z.kind === 'hazard_void' || z.kind === 'boss_gravity'
             ? 0xd975ff
             : 0xff3b4d;
-        z.gfx.lineStyle(2.5, warnColor, 0.88);
-        z.gfx.strokeCircle(z.x, z.y, z.radius);
-        z.gfx.fillStyle(warnColor, 0.18);
-        z.gfx.fillCircle(z.x, z.y, z.radius * progress);
+        const ew = z.radius * 2;
+        const eh = z.radius * 1.24;
+        z.gfx.lineStyle(2.4, warnColor, 0.86);
+        z.gfx.strokeEllipse(z.x, z.y, ew, eh);
+        z.gfx.fillStyle(warnColor, 0.16);
+        z.gfx.fillEllipse(z.x, z.y, ew * progress, eh * progress);
 
         if (z.kind === 'boss_gravity') {
           z.gfx.lineStyle(2, 0xffd54a, 0.72);
-          z.gfx.strokeCircle(z.x, z.y, z.radius * (1 - progress * 0.7));
+          const gw = ew * (1 - progress * 0.7);
+          const gh = eh * (1 - progress * 0.7);
+          z.gfx.strokeEllipse(z.x, z.y, gw, gh);
           const dToP = Phaser.Math.Distance.Between(z.x, z.y, this.playerX, this.playerY);
           if (dToP <= z.radius * 1.45 && dToP > 12 && this.playerDashTimer <= 0) {
             const pullA = Math.atan2(z.y - this.playerY, z.x - this.playerX);
@@ -7479,20 +7533,22 @@ export class ArenaScene extends Phaser.Scene {
       z.activeLeft -= dt;
 
       if (z.kind === 'player_meteor') {
-        z.gfx.fillStyle(0xff5e1f, 0.22);
-        z.gfx.fillCircle(z.x, z.y, z.radius * 0.85);
-        z.gfx.lineStyle(2.2, 0xffaa33, 0.58);
-        z.gfx.strokeCircle(z.x, z.y, z.radius * 0.85);
+        const mw = z.radius * 1.7;
+        const mh = mw * 0.62;
+        z.gfx.fillStyle(0xff4a14, 0.2);
+        z.gfx.fillEllipse(z.x, z.y, mw, mh);
+        z.gfx.fillStyle(0xffa834, 0.14);
+        z.gfx.fillEllipse(z.x, z.y, mw * 0.56, mh * 0.56);
         if (Math.random() < 0.25) {
           const a = Math.random() * Math.PI * 2;
           const rr = Math.random() * z.radius * 0.72;
           this.vfx.spawnParticle({
             shape: 'ember',
             x: z.x + Math.cos(a) * rr,
-            y: z.y + Math.sin(a) * rr,
+            y: z.y + Math.sin(a) * rr * 0.62,
             vx: (Math.random() - 0.5) * 30,
             vy: -45 - Math.random() * 55,
-            size: 4 + Math.random() * 3,
+            size: 5 + Math.random() * 3,
             color: 0xff8c2b,
             rot: 0,
             rotSpeed: 0,
@@ -7513,20 +7569,22 @@ export class ArenaScene extends Phaser.Scene {
           }
         }
       } else if (z.kind === 'player_acid') {
-        z.gfx.fillStyle(0x52eb34, 0.18);
-        z.gfx.fillCircle(z.x, z.y, z.radius);
-        z.gfx.lineStyle(2.2, 0xa8ff66, 0.66);
-        z.gfx.strokeCircle(z.x, z.y, z.radius);
+        const aw = z.radius * 2;
+        const ah = aw * 0.62;
+        z.gfx.fillStyle(0x3fd62b, 0.18);
+        z.gfx.fillEllipse(z.x, z.y, aw, ah);
+        z.gfx.fillStyle(0x9eff59, 0.12);
+        z.gfx.fillEllipse(z.x, z.y, aw * 0.58, ah * 0.58);
         if (Math.random() < 0.24) {
           const a = Math.random() * Math.PI * 2;
           const rr = Math.random() * z.radius * 0.76;
           this.vfx.spawnParticle({
             shape: 'bubble',
             x: z.x + Math.cos(a) * rr,
-            y: z.y + Math.sin(a) * rr,
+            y: z.y + Math.sin(a) * rr * 0.62,
             vx: (Math.random() - 0.5) * 18,
             vy: -32 - Math.random() * 36,
-            size: 4 + Math.random() * 4,
+            size: 5 + Math.random() * 4,
             color: 0x8dff54,
             rot: 0,
             rotSpeed: 0,
@@ -7548,24 +7606,26 @@ export class ArenaScene extends Phaser.Scene {
         }
       } else if (z.kind === 'player_sanctuary') {
         const rot = this.time.now * 0.0018;
-        z.gfx.fillStyle(0xffe570, 0.13);
-        z.gfx.fillCircle(z.x, z.y, z.radius);
-        z.gfx.lineStyle(2.6, 0xfff099, 0.82);
-        z.gfx.strokeCircle(z.x, z.y, z.radius);
-        z.gfx.lineStyle(1.8, 0xffe066, 0.58);
-        const arm = z.radius * 0.74;
-        z.gfx.lineBetween(z.x - Math.cos(rot) * arm, z.y - Math.sin(rot) * arm, z.x + Math.cos(rot) * arm, z.y + Math.sin(rot) * arm);
-        z.gfx.lineBetween(z.x - Math.cos(rot + Math.PI / 2) * arm, z.y - Math.sin(rot + Math.PI / 2) * arm, z.x + Math.cos(rot + Math.PI / 2) * arm, z.y + Math.sin(rot + Math.PI / 2) * arm);
+        const sw = z.radius * 2;
+        const sh = sw * 0.62;
+        z.gfx.fillStyle(0xffe570, 0.14);
+        z.gfx.fillEllipse(z.x, z.y, sw, sh);
+        z.gfx.lineStyle(2.4, 0xfff099, 0.78);
+        z.gfx.strokeEllipse(z.x, z.y, sw, sh);
+        z.gfx.lineStyle(1.8, 0xffe066, 0.52);
+        const arm = z.radius * 0.76;
+        z.gfx.lineBetween(z.x - Math.cos(rot) * arm, z.y - Math.sin(rot) * arm * 0.62, z.x + Math.cos(rot) * arm, z.y + Math.sin(rot) * arm * 0.62);
+        z.gfx.lineBetween(z.x - Math.cos(rot + Math.PI / 2) * arm, z.y - Math.sin(rot + Math.PI / 2) * arm * 0.62, z.x + Math.cos(rot + Math.PI / 2) * arm, z.y + Math.sin(rot + Math.PI / 2) * arm * 0.62);
         if (Math.random() < 0.28) {
           const a = Math.random() * Math.PI * 2;
           const rr = Math.random() * z.radius * 0.82;
           this.vfx.spawnParticle({
             shape: Math.random() < 0.5 ? 'cross' : 'feather',
             x: z.x + Math.cos(a) * rr,
-            y: z.y + Math.sin(a) * rr,
+            y: z.y + Math.sin(a) * rr * 0.62,
             vx: (Math.random() - 0.5) * 20,
             vy: -42 - Math.random() * 35,
-            size: 5.5,
+            size: 6,
             color: 0xfff3a8,
             rot: a,
             rotSpeed: 2,
@@ -7589,10 +7649,10 @@ export class ArenaScene extends Phaser.Scene {
           }
         }
       } else if (z.kind === 'hazard_spores') {
-        z.gfx.fillStyle(0x3ddb52, 0.2);
-        z.gfx.fillCircle(z.x, z.y, z.radius);
-        z.gfx.lineStyle(2, 0x7eff6e, 0.55);
-        z.gfx.strokeCircle(z.x, z.y, z.radius);
+        z.gfx.fillStyle(0x3ddb52, 0.18);
+        z.gfx.fillEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+        z.gfx.lineStyle(2, 0x7eff6e, 0.52);
+        z.gfx.strokeEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
         if (Phaser.Math.Distance.Between(z.x, z.y, this.playerX, this.playerY) <= z.radius) {
           z.tickAccum += dt;
           if (z.tickAccum >= 0.65) {
@@ -7602,10 +7662,10 @@ export class ArenaScene extends Phaser.Scene {
           }
         }
       } else if (z.kind === 'hazard_frost') {
-        z.gfx.fillStyle(0x45c4ff, 0.22);
-        z.gfx.fillCircle(z.x, z.y, z.radius);
-        z.gfx.lineStyle(2, 0x99f2ff, 0.6);
-        z.gfx.strokeCircle(z.x, z.y, z.radius);
+        z.gfx.fillStyle(0x45c4ff, 0.2);
+        z.gfx.fillEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+        z.gfx.lineStyle(2, 0x99f2ff, 0.58);
+        z.gfx.strokeEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
         if (Phaser.Math.Distance.Between(z.x, z.y, this.playerX, this.playerY) <= z.radius) {
           this.playerSlowTimer = 0.25;
           z.tickAccum += dt;
@@ -7617,12 +7677,12 @@ export class ArenaScene extends Phaser.Scene {
         }
       } else if (z.kind === 'hazard_sand') {
         const swirlR = z.radius * (0.66 + Math.sin(this.time.now / 140) * 0.1);
-        z.gfx.fillStyle(0xd99b26, 0.2);
-        z.gfx.fillCircle(z.x, z.y, z.radius);
-        z.gfx.lineStyle(2.2, 0xffd566, 0.65);
-        z.gfx.strokeCircle(z.x, z.y, z.radius);
-        z.gfx.lineStyle(1.5, 0xffe899, 0.48);
-        z.gfx.strokeCircle(z.x, z.y, swirlR * 0.58);
+        z.gfx.fillStyle(0xd99b26, 0.18);
+        z.gfx.fillEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+        z.gfx.lineStyle(2.2, 0xffd566, 0.62);
+        z.gfx.strokeEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+        z.gfx.lineStyle(1.5, 0xffe899, 0.46);
+        z.gfx.strokeEllipse(z.x, z.y, swirlR * 1.16, swirlR * 0.72);
         const dToP = Phaser.Math.Distance.Between(z.x, z.y, this.playerX, this.playerY);
         if (dToP <= z.radius * 1.15 && dToP > 10 && this.playerDashTimer <= 0) {
           this.playerSlowTimer = 0.22;
@@ -7640,12 +7700,12 @@ export class ArenaScene extends Phaser.Scene {
         }
       } else if (z.kind === 'hazard_void') {
         const spinR = z.radius * (0.7 + Math.sin(this.time.now / 120) * 0.12);
-        z.gfx.fillStyle(0x9d4edd, 0.2);
-        z.gfx.fillCircle(z.x, z.y, z.radius);
-        z.gfx.lineStyle(2.4, 0xe07aff, 0.72);
-        z.gfx.strokeCircle(z.x, z.y, z.radius);
-        z.gfx.lineStyle(1.6, 0xffd54a, 0.55);
-        z.gfx.strokeCircle(z.x, z.y, spinR * 0.55);
+        z.gfx.fillStyle(0x9d4edd, 0.18);
+        z.gfx.fillEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+        z.gfx.lineStyle(2.4, 0xe07aff, 0.7);
+        z.gfx.strokeEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+        z.gfx.lineStyle(1.6, 0xffd54a, 0.52);
+        z.gfx.strokeEllipse(z.x, z.y, spinR * 1.1, spinR * 0.68);
 
         const dToPlayer = Phaser.Math.Distance.Between(z.x, z.y, this.playerX, this.playerY);
         if (dToPlayer <= z.radius * 1.35 && dToPlayer > 10 && this.playerDashTimer <= 0) {
@@ -8079,9 +8139,8 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private spawnRingEffect(x: number, y: number, radius: number, color: number, durationSec: number): void {
-    if (this.vfxRings.length >= 28) this.vfxRings.shift();
     const dur = durationSec > 5 ? durationSec / 1000 : durationSec;
-    this.vfxRings.push({ x, y, maxRadius: radius, color, elapsed: 0, duration: dur });
+    this.vfx.spawnSoftShockwave(x, y, radius, color, dur);
   }
 
   private spawnArcSlash(x: number, y: number, angle: number, radius: number, spread: number, color: number): void {

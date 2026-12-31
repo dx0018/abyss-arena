@@ -43,59 +43,45 @@ export type VfxEffectKind =
   | 'gravity_astrolabe'
   | 'electro_surge';
 
-interface ComplexEffect {
-  kind: VfxEffectKind;
-  x: number;
-  y: number;
-  maxRadius: number;
-  color: number;
-  secondaryColor: number;
-  angle: number;
-  seed: number;
-  elapsed: number;
-  duration: number;
-}
-
-interface VfxParticle {
-  shape: VfxParticleShape;
+interface ActiveVfxSprite {
+  img: Phaser.GameObjects.Image;
+  inUse: boolean;
   x: number;
   y: number;
   vx: number;
   vy: number;
-  size: number;
-  color: number;
-  rot: number;
-  rotSpeed: number;
   drag: number;
   gravity: number;
-  additive: boolean;
+  startScaleX: number;
+  endScaleX: number;
+  aspectY: number; // 0.62 for 2.5D floor decals, 1.0 for aerial sprites
+  rot: number;
+  rotSpeed: number;
+  alignVelocity: boolean;
+  maxAlpha: number;
+  fadeInFrac: number;
   elapsed: number;
   duration: number;
 }
 
-interface LightningSegment {
+interface ClockHandsOverlay {
+  x: number;
+  y: number;
+  radius: number;
+  color: number;
+  elapsed: number;
+  duration: number;
+}
+
+interface LightningPolyline {
   points: Array<[number, number]>;
-  isFork: boolean;
+  weight: number; // 1.0 = main spine, 0.55 = secondary filament, 0.4 = fork
 }
 
 interface BranchedBolt {
-  segments: LightningSegment[];
-  nodes: Array<[number, number]>;
+  polylines: LightningPolyline[];
   color: number;
   coreColor: number;
-  elapsed: number;
-  duration: number;
-}
-
-interface SkyBeam {
-  x: number;
-  y: number;
-  topX: number;
-  topY: number;
-  width: number;
-  impactRadius: number;
-  color: number;
-  secondaryColor: number;
   elapsed: number;
   duration: number;
 }
@@ -113,18 +99,6 @@ interface EnergyTether {
   duration: number;
 }
 
-interface CrescentSlash {
-  x: number;
-  y: number;
-  angle: number;
-  radius: number;
-  spread: number;
-  color: number;
-  secondaryColor: number;
-  elapsed: number;
-  duration: number;
-}
-
 interface DirectionalBeamLine {
   x1: number;
   y1: number;
@@ -136,31 +110,223 @@ interface DirectionalBeamLine {
   duration: number;
 }
 
-const MAX_COMPLEX = 64;
-const MAX_PARTICLES = 340;
-const MAX_BOLTS = 36;
-const MAX_BEAMS = 32;
-const MAX_TETHERS = 44;
-const MAX_SLASHES = 30;
+const MAX_POOL_SPRITES = 380;
+const MAX_BOLTS = 40;
+const MAX_TETHERS = 48;
 const MAX_LINES = 36;
+const GROUND_ASPECT_Y = 0.62; // True 2.5D floor perspective foreshortening
 
 export class VfxEngine {
-  private effects: ComplexEffect[] = [];
-  private particles: VfxParticle[] = [];
+  private scene: Phaser.Scene | null = null;
+  private pool: ActiveVfxSprite[] = [];
+  private clockOverlays: ClockHandsOverlay[] = [];
   private bolts: BranchedBolt[] = [];
-  private beams: SkyBeam[] = [];
   private tethers: EnergyTether[] = [];
-  private slashes: CrescentSlash[] = [];
   private lines: DirectionalBeamLine[] = [];
 
+  public bindScene(scene: Phaser.Scene): void {
+    this.destroyPool();
+    this.scene = scene;
+  }
+
   public clear(): void {
-    this.effects.length = 0;
-    this.particles.length = 0;
+    for (const s of this.pool) {
+      if (s.inUse) {
+        s.inUse = false;
+        s.img.setVisible(false).setActive(false);
+      }
+    }
+    this.clockOverlays.length = 0;
     this.bolts.length = 0;
-    this.beams.length = 0;
     this.tethers.length = 0;
-    this.slashes.length = 0;
     this.lines.length = 0;
+  }
+
+  private destroyPool(): void {
+    for (const s of this.pool) {
+      s.img.destroy();
+    }
+    this.pool.length = 0;
+    this.clockOverlays.length = 0;
+    this.bolts.length = 0;
+    this.tethers.length = 0;
+    this.lines.length = 0;
+  }
+
+  private acquireSprite(
+    texKey: string,
+    opts: {
+      x: number;
+      y: number;
+      vx?: number;
+      vy?: number;
+      drag?: number;
+      gravity?: number;
+      startScale: number;
+      endScale: number;
+      aspectY?: number;
+      rot?: number;
+      rotSpeed?: number;
+      alignVelocity?: boolean;
+      tint?: number | null;
+      additive?: boolean;
+      depth?: number;
+      originX?: number;
+      originY?: number;
+      flipX?: boolean;
+      maxAlpha?: number;
+      fadeInFrac?: number;
+      duration: number;
+    }
+  ): void {
+    if (!this.scene || !this.scene.textures.exists(texKey)) return;
+
+    let slot: ActiveVfxSprite | undefined;
+    for (let i = 0; i < this.pool.length; i++) {
+      if (!this.pool[i].inUse) {
+        slot = this.pool[i];
+        break;
+      }
+    }
+
+    if (!slot) {
+      if (this.pool.length < MAX_POOL_SPRITES) {
+        const img = this.scene.add.image(-9999, -9999, texKey).setVisible(false).setActive(false);
+        slot = {
+          img,
+          inUse: false,
+          x: 0,
+          y: 0,
+          vx: 0,
+          vy: 0,
+          drag: 1,
+          gravity: 0,
+          startScaleX: 1,
+          endScaleX: 1,
+          aspectY: 1,
+          rot: 0,
+          rotSpeed: 0,
+          alignVelocity: false,
+          maxAlpha: 1,
+          fadeInFrac: 0.1,
+          elapsed: 0,
+          duration: 0.3
+        };
+        this.pool.push(slot);
+      } else {
+        // Recycle the sprite closest to expiring
+        let best = this.pool[0];
+        let bestRem = best.duration - best.elapsed;
+        for (let i = 1; i < this.pool.length; i++) {
+          const rem = this.pool[i].duration - this.pool[i].elapsed;
+          if (rem < bestRem) {
+            best = this.pool[i];
+            bestRem = rem;
+          }
+        }
+        slot = best;
+      }
+    }
+
+    const aspectY = opts.aspectY ?? 1;
+    // Lock rotation to 0 on 2.5D ground-foreshortened sprites so ellipses never skew!
+    const safeRot = aspectY < 0.95 ? 0 : opts.rot ?? 0;
+    const safeRotSpd = aspectY < 0.95 ? 0 : opts.rotSpeed ?? 0;
+
+    slot.inUse = true;
+    slot.x = opts.x;
+    slot.y = opts.y;
+    slot.vx = opts.vx ?? 0;
+    slot.vy = opts.vy ?? 0;
+    slot.drag = opts.drag ?? 0.94;
+    slot.gravity = opts.gravity ?? 0;
+    slot.startScaleX = opts.startScale;
+    slot.endScaleX = opts.endScale;
+    slot.aspectY = aspectY;
+    slot.rot = safeRot;
+    slot.rotSpeed = safeRotSpd;
+    slot.alignVelocity = Boolean(opts.alignVelocity) && aspectY >= 0.95;
+    slot.maxAlpha = opts.maxAlpha ?? 0.95;
+    slot.fadeInFrac = opts.fadeInFrac ?? 0.12;
+    slot.elapsed = 0;
+    slot.duration = Math.max(0.12, opts.duration);
+
+    const img = slot.img;
+    img.setTexture(texKey);
+    img.setOrigin(opts.originX ?? 0.5, opts.originY ?? 0.5);
+    img.setFlipX(Boolean(opts.flipX));
+    img.setDepth(opts.depth ?? 45);
+    img.setBlendMode(opts.additive !== false ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
+    if (opts.tint !== undefined && opts.tint !== null) {
+      img.setTint(opts.tint);
+    } else {
+      img.clearTint();
+    }
+    img.setPosition(slot.x, slot.y);
+    img.setScale(slot.startScaleX, slot.startScaleX * slot.aspectY);
+    img.setRotation(slot.alignVelocity ? Math.atan2(slot.vy, slot.vx) : slot.rot);
+    img.setAlpha(slot.fadeInFrac > 0 ? 0.15 * slot.maxAlpha : slot.maxAlpha);
+    img.setActive(true).setVisible(true);
+  }
+
+  private spawnGroundDecal(
+    texKey: string,
+    x: number,
+    y: number,
+    radius: number,
+    tint: number | null,
+    duration: number,
+    opts?: { startFrac?: number; maxAlpha?: number; additive?: boolean }
+  ): void {
+    // 256px texture where decal radius is ~112px -> scale = radius / 112
+    const targetScale = Math.max(0.25, radius / 112);
+    const startScale = targetScale * (opts?.startFrac ?? 0.32);
+    this.acquireSprite(texKey, {
+      x,
+      y: y + 14, // Anchor at character's feet plane in 2.5D!
+      startScale,
+      endScale: targetScale,
+      aspectY: GROUND_ASPECT_Y,
+      tint,
+      additive: opts?.additive ?? true,
+      depth: 15, // Underneath characters' bodies!
+      maxAlpha: opts?.maxAlpha ?? 0.92,
+      fadeInFrac: 0.14,
+      duration
+    });
+  }
+
+  public spawnSoftShockwave(x: number, y: number, radius: number, color: number, duration = 0.34): void {
+    this.spawnGroundDecal('vfx_shockwave_soft', x, y, radius, color, duration, {
+      startFrac: 0.2,
+      maxAlpha: 0.85,
+      additive: true
+    });
+  }
+
+  public spawnCustomGhost(
+    texKey: string,
+    x: number,
+    y: number,
+    scale: number,
+    flipX: boolean,
+    color: number,
+    depth: number,
+    duration = 0.24
+  ): void {
+    this.acquireSprite(texKey, {
+      x,
+      y,
+      startScale: scale,
+      endScale: scale * 0.96,
+      flipX,
+      tint: color,
+      additive: true,
+      depth,
+      maxAlpha: 0.52,
+      fadeInFrac: 0,
+      duration
+    });
   }
 
   public spawnEffect(
@@ -169,34 +335,734 @@ export class VfxEngine {
     y: number,
     radius: number,
     color: number,
-    duration = 0.42,
+    duration = 0.48,
     opts?: { secondaryColor?: number; angle?: number; particleScale?: number }
   ): void {
-    if (this.effects.length >= MAX_COMPLEX) this.effects.shift();
-    const secondaryColor = opts?.secondaryColor ?? this.defaultSecondary(kind, color);
-    const angle = opts?.angle ?? Math.random() * Math.PI * 2;
-    this.effects.push({
-      kind,
-      x,
-      y,
-      maxRadius: Math.max(24, radius),
-      color,
-      secondaryColor,
-      angle,
-      seed: Math.random() * 1000,
-      elapsed: 0,
-      duration: Math.max(0.16, duration)
-    });
-
+    const sec = opts?.secondaryColor ?? 0xfff4c2;
+    const angle = opts?.angle ?? 0;
     const pScale = opts?.particleScale ?? 1;
-    this.emitEffectParticles(kind, x, y, radius, color, secondaryColor, angle, pScale);
+    const n = (count: number) => Math.max(2, Math.round(count * pScale));
+
+    switch (kind) {
+      case 'holy_judgment': {
+        this.spawnGroundDecal('vfx_sigil_cathedral', x, y, radius, color, duration * 1.15, { startFrac: 0.42, maxAlpha: 0.95 });
+        this.spawnGroundDecal('vfx_shockwave_soft', x, y, radius * 1.06, sec, duration * 0.85, { startFrac: 0.18, maxAlpha: 0.8 });
+        this.acquireSprite('vfx_flare_star', {
+          x,
+          y: y - 4,
+          startScale: 0.3,
+          endScale: Math.min(1.4, radius / 115),
+          tint: sec,
+          additive: true,
+          depth: 46,
+          maxAlpha: 0.68,
+          duration: duration * 0.55
+        });
+        this.spawnBurstParticles(x, y, 'feather', color, n(9), { speedMin: 45, speedMax: 135, sizeMin: 6, sizeMax: 10, gravity: -55, duration: 0.6 });
+        this.spawnBurstParticles(x, y, 'cross', sec, n(7), { speedMin: 50, speedMax: 150, sizeMin: 5, sizeMax: 9, gravity: -40, duration: 0.48 });
+        break;
+      }
+
+      case 'arcane_rune': {
+        this.spawnGroundDecal('vfx_sigil_arcane', x, y, radius, color, duration * 1.2, { startFrac: 0.45, maxAlpha: 0.95 });
+        this.spawnGroundDecal('vfx_glow_soft', x, y, radius * 0.85, color, duration, { startFrac: 0.35, maxAlpha: 0.5 });
+        this.acquireSprite('vfx_flare_star', {
+          x,
+          y,
+          startScale: 0.35,
+          endScale: Math.min(1.8, radius / 95),
+          tint: sec,
+          additive: true,
+          depth: 46,
+          maxAlpha: 0.88,
+          duration: duration * 0.6
+        });
+        this.spawnBurstParticles(x, y, 'skull_wisp', color, n(8), { speedMin: 55, speedMax: 155, sizeMin: 6, sizeMax: 10, gravity: -35, duration: 0.52 });
+        break;
+      }
+
+      case 'solar_nova':
+      case 'volcanic_eruption': {
+        // 2.5D Molten crater fissures on floor + volumetric billowing fire clouds rolling outward!
+        this.spawnGroundDecal('vfx_decal_crater', x, y, radius * 0.96, color, duration * 1.25, { startFrac: 0.45, maxAlpha: 0.95 });
+        this.spawnGroundDecal('vfx_shockwave_soft', x, y, radius * 1.08, 0xffaa33, duration * 0.85, { startFrac: 0.18, maxAlpha: 0.88 });
+
+        const puffCount = n(kind === 'solar_nova' ? 11 : 9);
+        for (let i = 0; i < puffCount; i++) {
+          const a = (i / puffCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.32;
+          const spd = (radius * (0.95 + Math.random() * 0.55)) / Math.max(0.26, duration);
+          const sc = (0.48 + Math.random() * 0.42) * Math.min(1.5, Math.max(0.65, radius / 150));
+          this.acquireSprite('vfx_flame_cloud', {
+            x: x + Math.cos(a) * 14,
+            y: y + Math.sin(a) * 9,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd * 0.68 - 18,
+            drag: 0.9,
+            gravity: -35,
+            startScale: sc * 0.55,
+            endScale: sc * 1.45,
+            rot: Math.random() * Math.PI * 2,
+            rotSpeed: (Math.random() - 0.5) * 3.5,
+            tint: null, // Pre-shaded white-gold-orange-crimson volumetric cloud!
+            additive: true,
+            depth: 45,
+            maxAlpha: 0.88,
+            duration: duration * (0.8 + Math.random() * 0.35)
+          });
+        }
+
+        this.acquireSprite('vfx_flare_star', {
+          x,
+          y,
+          startScale: 0.35,
+          endScale: Math.min(1.5, radius / 110),
+          tint: 0xffe89c,
+          additive: true,
+          depth: 46,
+          maxAlpha: 0.68,
+          duration: duration * 0.45
+        });
+        this.spawnBurstParticles(x, y, 'spark', 0xffb84d, n(14), { speedMin: 110, speedMax: 290, sizeMin: 6, sizeMax: 11, gravity: -45, duration: 0.44 });
+        break;
+      }
+
+      case 'frost_shatter': {
+        this.spawnGroundDecal('vfx_frost_snowflake', x, y, radius, null, duration * 1.15, { startFrac: 0.3, maxAlpha: 0.95 });
+        this.spawnGroundDecal('vfx_shockwave_soft', x, y, radius * 1.05, 0x80ecff, duration * 0.8, { startFrac: 0.2, maxAlpha: 0.78 });
+
+        // Billowing icy mist + 3D-shaded faceted ice crystal spikes launching radially!
+        const mistCount = n(5);
+        for (let i = 0; i < mistCount; i++) {
+          const a = (i / mistCount) * Math.PI * 2;
+          this.acquireSprite('vfx_smoke_puff', {
+            x: x + Math.cos(a) * 16,
+            y: y + Math.sin(a) * 10,
+            vx: Math.cos(a) * 95,
+            vy: Math.sin(a) * 65,
+            drag: 0.91,
+            startScale: 0.45,
+            endScale: 1.15,
+            rot: Math.random() * 6.28,
+            rotSpeed: 1,
+            tint: 0x99f0ff,
+            additive: true,
+            depth: 44,
+            maxAlpha: 0.45,
+            duration: duration * 0.95
+          });
+        }
+
+        const shardCount = n(8);
+        for (let i = 0; i < shardCount; i++) {
+          const a = (i / shardCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
+          const spd = 135 + Math.random() * 160;
+          this.acquireSprite('vfx_frost_crystal', {
+            x: x + Math.cos(a) * 14,
+            y: y + Math.sin(a) * 10,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd * 0.74,
+            drag: 0.9,
+            startScale: 0.42,
+            endScale: 0.72,
+            alignVelocity: true,
+            tint: null,
+            additive: true,
+            depth: 46,
+            maxAlpha: 0.95,
+            duration: duration * 0.88
+          });
+        }
+        break;
+      }
+
+      case 'wind_cyclone': {
+        this.spawnGroundDecal('vfx_shockwave_soft', x, y, radius, color, duration * 0.9, { startFrac: 0.22, maxAlpha: 0.82 });
+        for (let i = 0; i < 3; i++) {
+          const a = angle + (i * Math.PI * 2) / 3;
+          const sc = Math.max(0.45, radius / 140);
+          this.acquireSprite('vfx_slash_crescent', {
+            x,
+            y,
+            startScale: sc * 0.65,
+            endScale: sc * 1.15,
+            rot: a,
+            rotSpeed: 7.5,
+            tint: i === 0 ? 0xcaffdf : color,
+            additive: true,
+            depth: 45,
+            maxAlpha: 0.85,
+            duration: duration * 0.85
+          });
+        }
+        this.spawnBurstParticles(x, y, 'petal', color, n(12), { speedMin: 90, speedMax: 230, sizeMin: 6, sizeMax: 10, duration: 0.48 });
+        break;
+      }
+
+      case 'shadow_cross': {
+        this.spawnGroundDecal('vfx_glow_soft', x, y, radius * 0.9, color, duration * 0.9, { startFrac: 0.4, maxAlpha: 0.48 });
+        const sc = Math.max(0.6, radius / 120);
+        for (const offset of [-0.72, 0.72]) {
+          this.acquireSprite('vfx_slash_crescent', {
+            x,
+            y,
+            startScale: sc * 0.72,
+            endScale: sc * 1.18,
+            rot: angle + offset,
+            rotSpeed: offset * 2.2,
+            tint: color,
+            additive: true,
+            depth: 46,
+            maxAlpha: 0.96,
+            duration: duration * 0.75
+          });
+        }
+        this.acquireSprite('vfx_flare_star', {
+          x,
+          y,
+          startScale: 0.4,
+          endScale: 1.5,
+          tint: 0xffb8cc,
+          additive: true,
+          depth: 47,
+          maxAlpha: 0.95,
+          duration: 0.24
+        });
+        this.spawnBurstParticles(x, y, 'petal', color, n(11), { speedMin: 100, speedMax: 250, sizeMin: 6, sizeMax: 10, duration: 0.44 });
+        break;
+      }
+
+      case 'necro_eruption': {
+        this.spawnGroundDecal('vfx_sigil_necro', x, y, radius, color, duration * 1.2, { startFrac: 0.35, maxAlpha: 0.94 });
+        for (let i = 0; i < n(5); i++) {
+          const a = (i / Math.max(1, n(5))) * Math.PI * 2;
+          this.acquireSprite('vfx_smoke_puff', {
+            x: x + Math.cos(a) * 18,
+            y: y + Math.sin(a) * 12,
+            vx: Math.cos(a) * 75,
+            vy: Math.sin(a) * 45 - 35,
+            drag: 0.93,
+            startScale: 0.45,
+            endScale: 1.15,
+            rot: Math.random() * 6.28,
+            rotSpeed: (Math.random() - 0.5) * 2,
+            tint: color,
+            additive: true,
+            depth: 44,
+            maxAlpha: 0.52,
+            duration: duration * 1.05
+          });
+        }
+        this.spawnBurstParticles(x, y, 'skull_wisp', color, n(10), { speedMin: 60, speedMax: 170, sizeMin: 7, sizeMax: 12, gravity: -75, duration: 0.58 });
+        break;
+      }
+
+      case 'tectonic_fissure': {
+        this.spawnGroundDecal('vfx_decal_crater', x, y, radius, color, duration * 1.25, { startFrac: 0.38, maxAlpha: 0.96 });
+        this.spawnGroundDecal('vfx_shockwave_soft', x, y, radius * 1.05, sec, duration * 0.8, { startFrac: 0.2, maxAlpha: 0.82 });
+        for (let i = 0; i < n(4); i++) {
+          const a = (i / Math.max(1, n(4))) * Math.PI * 2 + 0.4;
+          this.acquireSprite('vfx_smoke_puff', {
+            x: x + Math.cos(a) * 20,
+            y: y + Math.sin(a) * 12,
+            vx: Math.cos(a) * 105,
+            vy: Math.sin(a) * 65 - 20,
+            drag: 0.9,
+            startScale: 0.4,
+            endScale: 1.05,
+            tint: color,
+            additive: true,
+            depth: 44,
+            maxAlpha: 0.42,
+            duration: duration * 0.85
+          });
+        }
+        this.spawnBurstParticles(x, y, 'spark', sec, n(12), { speedMin: 110, speedMax: 260, sizeMin: 5, sizeMax: 10, gravity: 90, duration: 0.4 });
+        break;
+      }
+
+      case 'gear_matrix': {
+        this.spawnGroundDecal('vfx_sigil_cyber', x, y, radius, color, duration * 1.15, { startFrac: 0.45, maxAlpha: 0.85 });
+        const sc = Math.max(0.45, radius / 120);
+        this.acquireSprite('vfx_gear_ornate', {
+          x,
+          y: y - 6,
+          startScale: sc * 0.55,
+          endScale: sc * 0.98,
+          rot: 0,
+          rotSpeed: 4.2,
+          tint: 0xffd768,
+          additive: true,
+          depth: 45,
+          maxAlpha: 0.9,
+          duration: duration * 1.1
+        });
+        this.spawnBurstParticles(x, y, 'spark', 0xffe074, n(14), { speedMin: 120, speedMax: 280, sizeMin: 5, sizeMax: 9, gravity: 110, duration: 0.36 });
+        break;
+      }
+
+      case 'angel_wings': {
+        this.spawnGroundDecal('vfx_sigil_cathedral', x, y, radius, color, duration * 1.2, { startFrac: 0.4, maxAlpha: 0.92 });
+        // Left & Right painted feathered celestial wings unfolding behind hero!
+        const wingScale = Math.min(1.25, Math.max(0.72, radius / 190));
+        for (const isLeft of [true, false]) {
+          const dir = isLeft ? -1 : 1;
+          this.acquireSprite('vfx_angel_wing', {
+            x: x + dir * 16,
+            y: y - 18,
+            vx: dir * 22,
+            vy: -24,
+            drag: 0.95,
+            startScale: wingScale * 0.65,
+            endScale: wingScale * 1.12,
+            rot: dir * -0.14,
+            rotSpeed: dir * -0.35,
+            originX: isLeft ? 0.88 : 0.12,
+            originY: 0.68,
+            flipX: isLeft,
+            tint: null,
+            additive: true,
+            depth: 46,
+            maxAlpha: 0.96,
+            duration: duration * 1.15
+          });
+        }
+        this.spawnBurstParticles(x, y - 10, 'feather', 0xfff4c4, n(12), { speedMin: 45, speedMax: 135, sizeMin: 7, sizeMax: 12, gravity: -42, duration: 0.72 });
+        break;
+      }
+
+      case 'coin_fountain': {
+        this.spawnGroundDecal('vfx_shockwave_soft', x, y, radius, color, duration * 0.9, { startFrac: 0.2, maxAlpha: 0.88 });
+        this.acquireSprite('vfx_flare_star', {
+          x,
+          y,
+          startScale: 0.45,
+          endScale: 1.7,
+          tint: 0xfff2a6,
+          additive: true,
+          depth: 46,
+          maxAlpha: 0.95,
+          duration: 0.32
+        });
+        this.spawnBurstParticles(x, y - 8, 'coin', color, n(16), { speedMin: 95, speedMax: 240, sizeMin: 7, sizeMax: 11, gravity: 210, additive: false, duration: 0.62 });
+        this.spawnBurstParticles(x, y, 'spark', 0xfff3a8, n(10), { speedMin: 80, speedMax: 210, sizeMin: 5, sizeMax: 9, duration: 0.38 });
+        break;
+      }
+
+      case 'clockwork_dial': {
+        this.spawnGroundDecal('vfx_sigil_clockwork', x, y, radius, color, duration * 1.25, { startFrac: 0.38, maxAlpha: 0.96 });
+        this.spawnGroundDecal('vfx_shockwave_soft', x, y, radius * 1.04, 0xb8f8ff, duration * 0.95, { startFrac: 0.16, maxAlpha: 0.82 });
+        this.clockOverlays.push({ x, y: y + 14, radius, color, elapsed: 0, duration: duration * 1.2 });
+        this.spawnBurstParticles(x, y, 'cross', 0xd4fbff, n(10), { speedMin: 60, speedMax: 175, sizeMin: 5, sizeMax: 9, duration: 0.5 });
+        break;
+      }
+
+      case 'blood_vortex': {
+        this.spawnGroundDecal('vfx_sigil_necro', x, y, radius * 0.95, color, duration * 1.05, { startFrac: 0.35, maxAlpha: 0.85 });
+        const sc = Math.max(0.55, radius / 128);
+        for (let i = 0; i < 3; i++) {
+          this.acquireSprite('vfx_slash_crescent', {
+            x,
+            y,
+            startScale: sc * 0.6,
+            endScale: sc * 1.15,
+            rot: (i * Math.PI * 2) / 3,
+            rotSpeed: 6.4,
+            tint: color,
+            additive: true,
+            depth: 45,
+            maxAlpha: 0.88,
+            duration: duration * 0.85
+          });
+        }
+        this.spawnBurstParticles(x, y, 'droplet', color, n(14), { speedMin: 95, speedMax: 240, sizeMin: 6, sizeMax: 10, gravity: 110, duration: 0.46 });
+        break;
+      }
+
+      case 'plague_burst': {
+        this.spawnGroundDecal('vfx_glow_soft', x, y, radius * 1.05, color, duration * 1.1, { startFrac: 0.35, maxAlpha: 0.62 });
+        const cloudCount = n(7);
+        for (let i = 0; i < cloudCount; i++) {
+          const a = (i / cloudCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+          const spd = 65 + Math.random() * 115;
+          const sc = (0.48 + Math.random() * 0.38) * Math.min(1.4, Math.max(0.65, radius / 135));
+          this.acquireSprite('vfx_smoke_puff', {
+            x: x + Math.cos(a) * 14,
+            y: y + Math.sin(a) * 10,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd * 0.66 - 16,
+            drag: 0.92,
+            startScale: sc * 0.55,
+            endScale: sc * 1.35,
+            rot: Math.random() * 6.28,
+            rotSpeed: (Math.random() - 0.5) * 2.2,
+            tint: i % 2 === 0 ? color : 0xa8ff59,
+            additive: true,
+            depth: 44,
+            maxAlpha: 0.58,
+            duration: duration * 1.1
+          });
+        }
+        this.spawnBurstParticles(x, y, 'bubble', 0x9eff66, n(11), { speedMin: 40, speedMax: 125, sizeMin: 6, sizeMax: 11, gravity: -65, duration: 0.64 });
+        this.spawnBurstParticles(x, y, 'droplet', color, n(7), { speedMin: 80, speedMax: 190, sizeMin: 5, sizeMax: 8, gravity: 90, duration: 0.42 });
+        break;
+      }
+
+      case 'muzzle_starburst': {
+        const fxX = x + Math.cos(angle) * 20;
+        const fxY = y + Math.sin(angle) * 20;
+        this.acquireSprite('vfx_flare_star', {
+          x: fxX,
+          y: fxY,
+          startScale: 0.35,
+          endScale: 1.05,
+          rot: angle,
+          tint: 0xfff2a8,
+          additive: true,
+          depth: 47,
+          maxAlpha: 0.98,
+          duration: 0.18
+        });
+        this.acquireSprite('vfx_flame_cloud', {
+          x: fxX,
+          y: fxY,
+          vx: Math.cos(angle) * 190,
+          vy: Math.sin(angle) * 190,
+          drag: 0.86,
+          startScale: 0.28,
+          endScale: 0.65,
+          tint: null,
+          additive: true,
+          depth: 46,
+          maxAlpha: 0.85,
+          duration: 0.2
+        });
+        this.spawnBurstParticles(fxX, fxY, 'spark', color, n(10), {
+          speedMin: 170,
+          speedMax: 360,
+          sizeMin: 5,
+          sizeMax: 10,
+          duration: 0.22,
+          angleCenter: angle,
+          angleSpread: 0.72
+        });
+        break;
+      }
+
+      case 'sniper_lock': {
+        const sc = Math.max(0.55, radius / 52);
+        this.acquireSprite('vfx_sniper_reticle', {
+          x,
+          y,
+          startScale: sc * 1.45,
+          endScale: sc * 0.72,
+          rot: 0.4,
+          rotSpeed: -4.2,
+          tint: color,
+          additive: true,
+          depth: 47,
+          maxAlpha: 0.98,
+          duration: duration * 1.05
+        });
+        this.acquireSprite('vfx_flare_star', {
+          x,
+          y,
+          startScale: 0.25,
+          endScale: 1.15,
+          tint: 0xffffff,
+          additive: true,
+          depth: 48,
+          maxAlpha: 0.95,
+          duration: 0.22
+        });
+        break;
+      }
+
+      case 'mirror_shatter': {
+        this.spawnGroundDecal('vfx_shockwave_soft', x, y, radius, color, duration * 0.85, { startFrac: 0.22, maxAlpha: 0.85 });
+        this.acquireSprite('vfx_flare_star', {
+          x,
+          y,
+          startScale: 0.4,
+          endScale: 1.75,
+          tint: 0xe0fcff,
+          additive: true,
+          depth: 47,
+          maxAlpha: 0.96,
+          duration: 0.26
+        });
+        const shardCount = n(9);
+        for (let i = 0; i < shardCount; i++) {
+          const a = (i / shardCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+          const spd = 140 + Math.random() * 175;
+          this.acquireSprite('vfx_frost_crystal', {
+            x,
+            y,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd * 0.75,
+            drag: 0.91,
+            startScale: 0.36,
+            endScale: 0.62,
+            rot: a,
+            rotSpeed: (Math.random() - 0.5) * 11,
+            tint: i % 3 === 0 ? 0xffe484 : color,
+            additive: true,
+            depth: 46,
+            maxAlpha: 0.95,
+            duration: duration * 0.9
+          });
+        }
+        break;
+      }
+
+      case 'lotus_chi': {
+        this.spawnGroundDecal('vfx_sigil_lotus', x, y, radius, color, duration * 1.25, { startFrac: 0.34, maxAlpha: 0.96 });
+        this.spawnGroundDecal('vfx_shockwave_soft', x, y, radius * 1.06, 0xfff0a6, duration * 0.88, { startFrac: 0.18, maxAlpha: 0.82 });
+        this.spawnBurstParticles(x, y, 'petal', color, n(12), { speedMin: 60, speedMax: 175, sizeMin: 7, sizeMax: 11, gravity: -32, duration: 0.58 });
+        break;
+      }
+
+      case 'peace_symphony': {
+        this.spawnGroundDecal('vfx_decal_harmonic', x, y, radius, color, duration * 1.25, { startFrac: 0.26, maxAlpha: 0.92 });
+        this.spawnGroundDecal('vfx_shockwave_soft', x, y, radius * 0.78, 0xffffff, duration * 1.05, { startFrac: 0.18, maxAlpha: 0.65 });
+        this.spawnBurstParticles(x, y - 6, 'note', color, n(9), { speedMin: 40, speedMax: 115, sizeMin: 8, sizeMax: 12, gravity: -52, duration: 0.78 });
+        this.spawnBurstParticles(x, y - 4, 'feather', 0xffffff, n(7), { speedMin: 35, speedMax: 95, sizeMin: 7, sizeMax: 11, gravity: -26, duration: 0.72 });
+        break;
+      }
+
+      case 'slime_splash': {
+        this.spawnGroundDecal('vfx_shockwave_soft', x, y, radius, color, duration * 0.88, { startFrac: 0.24, maxAlpha: 0.88 });
+        this.spawnGroundDecal('vfx_glow_soft', x, y, radius * 0.92, color, duration * 1.1, { startFrac: 0.35, maxAlpha: 0.52 });
+        this.spawnBurstParticles(x, y - 6, 'droplet', color, n(14), { speedMin: 95, speedMax: 245, sizeMin: 7, sizeMax: 12, gravity: 220, duration: 0.5 });
+        this.spawnBurstParticles(x, y, 'bubble', 0xb8ff78, n(10), { speedMin: 35, speedMax: 110, sizeMin: 6, sizeMax: 11, gravity: -60, duration: 0.62 });
+        break;
+      }
+
+      case 'cyber_glitch': {
+        this.spawnGroundDecal('vfx_sigil_cyber', x, y, radius, color, duration * 1.05, { startFrac: 0.38, maxAlpha: 0.95 });
+        const sc = Math.max(0.5, radius / 135);
+        this.acquireSprite('vfx_slash_crescent', {
+          x,
+          y,
+          startScale: sc * 0.68,
+          endScale: sc * 1.14,
+          rot: angle,
+          rotSpeed: 5.5,
+          tint: color,
+          additive: true,
+          depth: 46,
+          maxAlpha: 0.92,
+          duration: duration * 0.7
+        });
+        this.acquireSprite('vfx_slash_crescent', {
+          x,
+          y,
+          startScale: sc * 0.6,
+          endScale: sc * 1.08,
+          rot: angle + Math.PI,
+          rotSpeed: 5.5,
+          tint: 0xff4dff,
+          additive: true,
+          depth: 46,
+          maxAlpha: 0.88,
+          duration: duration * 0.7
+        });
+        this.spawnBurstParticles(x, y, 'spark', 0x3df5ff, n(10), { speedMin: 130, speedMax: 300, sizeMin: 6, sizeMax: 11, duration: 0.3 });
+        break;
+      }
+
+      case 'reaper_scythe': {
+        this.spawnGroundDecal('vfx_sigil_necro', x, y, radius * 0.95, color, duration * 1.1, { startFrac: 0.4, maxAlpha: 0.88 });
+        const sc = Math.max(0.75, radius / 115);
+        for (const side of [0, Math.PI]) {
+          this.acquireSprite('vfx_slash_crescent', {
+            x,
+            y,
+            startScale: sc * 0.75,
+            endScale: sc * 1.16,
+            rot: angle + side,
+            rotSpeed: 7.8,
+            tint: side === 0 ? color : 0xf2d4ff,
+            additive: true,
+            depth: 46,
+            maxAlpha: 0.96,
+            duration: duration * 0.82
+          });
+        }
+        this.spawnBurstParticles(x, y, 'feather', 0x7b3fe4, n(10), { speedMin: 80, speedMax: 205, sizeMin: 7, sizeMax: 12, duration: 0.56 });
+        this.spawnBurstParticles(x, y, 'skull_wisp', 0xe2a8ff, n(8), { speedMin: 65, speedMax: 170, sizeMin: 7, sizeMax: 11, gravity: -50, duration: 0.52 });
+        break;
+      }
+
+      case 'reaper_execute': {
+        const sc = Math.max(0.5, radius / 85);
+        for (const a of [0.78, -0.78]) {
+          this.acquireSprite('vfx_slash_crescent', {
+            x,
+            y,
+            startScale: sc * 0.7,
+            endScale: sc * 1.2,
+            rot: a,
+            tint: color,
+            additive: true,
+            depth: 47,
+            maxAlpha: 0.98,
+            duration: 0.28
+          });
+        }
+        this.acquireSprite('vfx_flare_star', {
+          x,
+          y,
+          startScale: 0.4,
+          endScale: 1.65,
+          tint: 0xf6d8ff,
+          additive: true,
+          depth: 48,
+          maxAlpha: 0.98,
+          duration: 0.26
+        });
+        this.spawnBurstParticles(x, y, 'skull_wisp', color, n(6), { speedMin: 50, speedMax: 130, sizeMin: 6, sizeMax: 10, gravity: -65, duration: 0.45 });
+        break;
+      }
+
+      case 'gravity_astrolabe': {
+        this.spawnGroundDecal('vfx_sigil_astrolabe', x, y, radius, color, duration * 1.25, { startFrac: 0.48, maxAlpha: 0.94 });
+        // Imploding shockwave pulling INWARD from outer radius to singularity core!
+        const outerScale = Math.max(0.35, radius / 112);
+        this.acquireSprite('vfx_shockwave_soft', {
+          x,
+          y: y + 14,
+          startScale: outerScale * 1.05,
+          endScale: outerScale * 0.14,
+          aspectY: GROUND_ASPECT_Y,
+          tint: 0xffdf80,
+          additive: true,
+          depth: 15,
+          maxAlpha: 0.9,
+          duration: duration * 0.9
+        });
+        this.acquireSprite('vfx_flare_star', {
+          x,
+          y,
+          startScale: 0.2,
+          endScale: 1.85,
+          tint: 0xd4ebff,
+          additive: true,
+          depth: 46,
+          maxAlpha: 0.96,
+          duration: duration * 0.85
+        });
+        // Inward-rushing particles converging on the singularity!
+        const pullCount = n(10);
+        for (let i = 0; i < pullCount; i++) {
+          const a = (i / pullCount) * Math.PI * 2;
+          const dist = radius * (0.72 + Math.random() * 0.26);
+          const px = x + Math.cos(a) * dist;
+          const py = y + Math.sin(a) * dist * GROUND_ASPECT_Y;
+          const dur = duration * 0.78;
+          this.acquireSprite('vfx_part_spark', {
+            x: px,
+            y: py,
+            vx: ((x - px) / dur) * 0.95,
+            vy: ((y - py) / dur) * 0.95,
+            drag: 1.0,
+            startScale: 0.65,
+            endScale: 0.25,
+            alignVelocity: true,
+            tint: i % 2 === 0 ? color : 0xffdf7a,
+            additive: true,
+            depth: 45,
+            maxAlpha: 0.92,
+            duration: dur
+          });
+        }
+        break;
+      }
+
+      case 'electro_surge': {
+        this.spawnGroundDecal('vfx_shockwave_soft', x, y, radius, color, duration * 0.8, { startFrac: 0.18, maxAlpha: 0.88 });
+        this.acquireSprite('vfx_flare_star', {
+          x,
+          y,
+          startScale: 0.45,
+          endScale: Math.min(2.0, radius / 65),
+          tint: 0xffffff,
+          additive: true,
+          depth: 47,
+          maxAlpha: 0.98,
+          duration: 0.24
+        });
+        // Radial fractal mini-arcs crackling outward!
+        const arcs = 4;
+        for (let k = 0; k < arcs; k++) {
+          const a = Math.random() * 0.5 + (k * Math.PI * 2) / arcs;
+          this.spawnBranchedLightning(
+            [
+              [x, y],
+              [x + Math.cos(a) * radius * 0.88, y + Math.sin(a) * radius * 0.68]
+            ],
+            color,
+            0.24,
+            0xffffff
+          );
+        }
+        break;
+      }
+    }
   }
 
-  public spawnParticle(p: Omit<VfxParticle, 'elapsed'>): void {
-    if (this.particles.length >= MAX_PARTICLES) {
-      this.particles.shift();
-    }
-    this.particles.push({ ...p, elapsed: 0 });
+  public spawnParticle(p: {
+    shape: VfxParticleShape;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    size: number;
+    color: number;
+    rot: number;
+    rotSpeed: number;
+    drag: number;
+    gravity: number;
+    additive: boolean;
+    duration: number;
+  }): void {
+    const texMap: Record<VfxParticleShape, string> = {
+      spark: 'vfx_part_spark',
+      shard: 'vfx_frost_crystal',
+      petal: 'vfx_part_petal',
+      note: 'vfx_part_note',
+      feather: 'vfx_part_feather',
+      coin: 'vfx_part_coin',
+      bubble: 'vfx_part_bubble',
+      cross: 'vfx_flare_star',
+      hex: 'vfx_flare_star',
+      ember: 'vfx_glow_soft',
+      skull_wisp: 'vfx_part_wisp',
+      droplet: 'vfx_part_droplet',
+      diamond: 'vfx_flare_star'
+    };
+    const tex = texMap[p.shape] ?? 'vfx_glow_soft';
+    const baseScale = Math.max(0.18, p.size / 22);
+    const directional = p.shape === 'spark' || p.shape === 'droplet' || p.shape === 'skull_wisp';
+    const preColored = p.shape === 'coin' || p.shape === 'shard';
+
+    this.acquireSprite(tex, {
+      x: p.x,
+      y: p.y,
+      vx: p.vx,
+      vy: p.vy,
+      drag: p.drag,
+      gravity: p.gravity,
+      startScale: baseScale,
+      endScale: p.shape === 'bubble' ? baseScale * 1.25 : baseScale * 0.35,
+      rot: p.rot,
+      rotSpeed: p.shape === 'note' ? 0 : p.rotSpeed,
+      alignVelocity: directional,
+      tint: preColored ? null : p.color,
+      additive: p.shape === 'coin' ? false : p.additive,
+      depth: 45,
+      maxAlpha: 0.94,
+      duration: p.duration
+    });
   }
 
   public spawnBurstParticles(
@@ -218,11 +1084,11 @@ export class VfxEngine {
       angleSpread?: number;
     }
   ): void {
-    const sMin = opts?.speedMin ?? 85;
-    const sMax = opts?.speedMax ?? 230;
-    const szMin = opts?.sizeMin ?? 4;
-    const szMax = opts?.sizeMax ?? 8.5;
-    const dur = opts?.duration ?? 0.4;
+    const sMin = opts?.speedMin ?? 80;
+    const sMax = opts?.speedMax ?? 220;
+    const szMin = opts?.sizeMin ?? 6;
+    const szMax = opts?.sizeMax ?? 11;
+    const dur = opts?.duration ?? 0.44;
     const grav = opts?.gravity ?? 0;
     const drag = opts?.drag ?? 0.92;
     const add = opts?.additive ?? true;
@@ -243,16 +1109,19 @@ export class VfxEngine {
         vy: Math.sin(a) * spd,
         size: szMin + Math.random() * (szMax - szMin),
         color,
-        rot: a,
-        rotSpeed: (Math.random() - 0.5) * 9,
+        rot: shape === 'note' ? 0 : a,
+        rotSpeed: (Math.random() - 0.5) * 6,
         drag,
         gravity: grav,
         additive: add,
-        duration: dur * (0.78 + Math.random() * 0.42)
+        duration: dur * (0.8 + Math.random() * 0.4)
       });
     }
   }
 
+  /**
+   * 3-Level Recursive Midpoint-Displaced Multi-Filament Lightning + Volumetric Bloom Nodes!
+   */
   public spawnBranchedLightning(
     nodes: Array<[number, number]>,
     color: number,
@@ -262,63 +1131,121 @@ export class VfxEngine {
     if (nodes.length < 2) return;
     if (this.bolts.length >= MAX_BOLTS) this.bolts.shift();
 
-    const segments: LightningSegment[] = [];
+    const polylines: LightningPolyline[] = [];
+
     for (let i = 0; i < nodes.length - 1; i++) {
       const [x1, y1] = nodes[i];
       const [x2, y2] = nodes[i + 1];
       const dist = Math.hypot(x2 - x1, y2 - y1);
-      const steps = Math.max(4, Math.min(9, Math.round(dist / 36)));
-      const perpX = dist > 1 ? -(y2 - y1) / dist : 0;
-      const perpY = dist > 1 ? (x2 - x1) / dist : 1;
+      if (dist < 4) continue;
 
-      const mainPts: Array<[number, number]> = [[x1, y1]];
-      for (let s = 1; s < steps; s++) {
-        const t = s / steps;
-        const amp = Math.min(26, dist * 0.14) * Math.sin(t * Math.PI);
-        const jitter = (Math.random() - 0.5) * 2 * amp;
-        const px = x1 + (x2 - x1) * t + perpX * jitter;
-        const py = y1 + (y2 - y1) * t + perpY * jitter;
-        mainPts.push([px, py]);
+      // Primary high-frequency fractal spine (16 segments via 4 subdivisions)
+      const mainPts = this.subdivideLightning(x1, y1, x2, y2, Math.min(34, dist * 0.19), 4);
+      polylines.push({ points: mainPts, weight: 1.0 });
 
-        // Procedural micro-branch forks splitting off the spine!
-        if (s > 0 && s < steps && Math.random() < 0.62) {
-          const baseAng = Math.atan2(y2 - y1, x2 - x1);
-          const forkAng = baseAng + (Math.random() < 0.5 ? 1 : -1) * (0.45 + Math.random() * 0.65);
-          const forkLen = Math.min(56, Math.max(22, dist * 0.28));
-          const midX = px + Math.cos(forkAng) * (forkLen * 0.52) + (Math.random() - 0.5) * 10;
-          const midY = py + Math.sin(forkAng) * (forkLen * 0.52) + (Math.random() - 0.5) * 10;
-          const endX = midX + Math.cos(forkAng + (Math.random() - 0.5) * 0.5) * (forkLen * 0.55);
-          const endY = midY + Math.sin(forkAng + (Math.random() - 0.5) * 0.5) * (forkLen * 0.55);
-          segments.push({ points: [[px, py], [midX, midY], [endX, endY]], isFork: true });
-        }
+      // Secondary thinner intertwined filament weaving around the primary arc!
+      if (dist > 45) {
+        const subPts = this.subdivideLightning(x1, y1, x2, y2, Math.min(44, dist * 0.24), 3);
+        polylines.push({ points: subPts, weight: 0.48 });
       }
-      mainPts.push([x2, y2]);
-      segments.push({ points: mainPts, isFork: false });
+
+      // 2 organic multi-jointed tapering side branches per jump!
+      const branchCount = dist > 90 ? 2 : 1;
+      for (let b = 0; b < branchCount; b++) {
+        const pickIdx = Math.max(2, Math.min(mainPts.length - 3, Math.floor(mainPts.length * (0.28 + b * 0.38))));
+        const [bx, by] = mainPts[pickIdx];
+        const baseAng = Math.atan2(y2 - y1, x2 - x1);
+        const forkAng = baseAng + (Math.random() < 0.5 ? 1 : -1) * (0.45 + Math.random() * 0.55);
+        const forkLen = Math.min(72, Math.max(28, dist * 0.36));
+        const ex = bx + Math.cos(forkAng) * forkLen;
+        const ey = by + Math.sin(forkAng) * forkLen;
+        polylines.push({
+          points: this.subdivideLightning(bx, by, ex, ey, forkLen * 0.22, 3),
+          weight: 0.38
+        });
+      }
     }
 
     this.bolts.push({
-      segments,
-      nodes: nodes.slice(1),
+      polylines,
       color,
       coreColor,
       elapsed: 0,
       duration
     });
 
-    // Impact sparks at every jumped node!
+    // Volumetric bloom halo + optical flare star + flying comet sparks at EVERY jumped target!
     for (let i = 1; i < nodes.length; i++) {
       const [nx, ny] = nodes[i];
-      this.spawnBurstParticles(nx, ny, 'spark', color, 6, {
+      this.acquireSprite('vfx_glow_soft', {
+        x: nx,
+        y: ny,
+        startScale: 0.35,
+        endScale: 0.95,
+        tint: color,
+        additive: true,
+        depth: 45,
+        maxAlpha: 0.72,
+        duration: duration * 0.95
+      });
+      this.acquireSprite('vfx_flare_star', {
+        x: nx,
+        y: ny,
+        startScale: 0.3,
+        endScale: 0.9,
+        rot: Math.random() * Math.PI,
+        tint: coreColor,
+        additive: true,
+        depth: 47,
+        maxAlpha: 0.96,
+        duration: duration * 0.78
+      });
+      this.spawnBurstParticles(nx, ny, 'spark', color, 5, {
         speedMin: 110,
-        speedMax: 250,
+        speedMax: 260,
         sizeMin: 5,
-        sizeMax: 10,
-        duration: 0.24,
-        additive: true
+        sizeMax: 9,
+        duration: 0.22
       });
     }
   }
 
+  private subdivideLightning(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    disp: number,
+    depth: number
+  ): Array<[number, number]> {
+    let pts: Array<[number, number]> = [
+      [x1, y1],
+      [x2, y2]
+    ];
+    let currDisp = disp;
+    for (let d = 0; d < depth; d++) {
+      const next: Array<[number, number]> = [pts[0]];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, ay] = pts[i];
+        const [bx, by] = pts[i + 1];
+        const mx = (ax + bx) * 0.5;
+        const my = (ay + by) * 0.5;
+        const dx = bx - ax;
+        const dy = by - ay;
+        const len = Math.hypot(dx, dy) || 1;
+        const offset = (Math.random() - 0.5) * 2 * currDisp;
+        next.push([mx + (-dy / len) * offset, my + (dx / len) * offset]);
+        next.push([bx, by]);
+      }
+      pts = next;
+      currDisp *= 0.52;
+    }
+    return pts;
+  }
+
+  /**
+   * Volumetric Feathered Sky Light Pillar / Falling Meteor Comet Beam!
+   */
   public spawnSkyBeam(
     x: number,
     y: number,
@@ -326,38 +1253,60 @@ export class VfxEngine {
     color: number,
     opts?: { tiltX?: number; height?: number; width?: number; secondaryColor?: number; duration?: number }
   ): void {
-    if (this.beams.length >= MAX_BEAMS) this.beams.shift();
-    const h = opts?.height ?? 320;
+    const dur = opts?.duration ?? 0.42;
     const tiltX = opts?.tiltX ?? 0;
-    const sec = opts?.secondaryColor ?? 0xffffff;
-    this.beams.push({
+    const height = opts?.height ?? 340;
+    const rot = Math.atan2(tiltX, height); // Slight diagonal tilt for comets/starfall!
+    const widthScale = Math.max(0.45, ((opts?.width ?? 22) / 22) * Math.min(1.5, impactRadius / 85));
+
+    // Volumetric feathered column sprite anchored at ground impact point!
+    this.acquireSprite('vfx_sky_pillar', {
+      x,
+      y: y + 10,
+      startScale: widthScale * 1.15,
+      endScale: widthScale * 0.35,
+      aspectY: 1.05 / Math.max(0.5, widthScale),
+      rot,
+      originX: 0.5,
+      originY: 0.88,
+      tint: color,
+      additive: true,
+      depth: 46,
+      maxAlpha: 0.96,
+      fadeInFrac: 0.08,
+      duration: dur
+    });
+
+    // Pure-white inner beam core for intense luminosity
+    this.acquireSprite('vfx_sky_pillar', {
+      x,
+      y: y + 10,
+      startScale: widthScale * 0.52,
+      endScale: widthScale * 0.12,
+      aspectY: 2.1 / Math.max(0.5, widthScale),
+      rot,
+      originX: 0.5,
+      originY: 0.88,
+      tint: opts?.secondaryColor ?? 0xffffff,
+      additive: true,
+      depth: 47,
+      maxAlpha: 0.98,
+      fadeInFrac: 0.06,
+      duration: dur * 0.85
+    });
+
+    // 2.5D ground shockwave + balanced optical impact flare (without blowing out character detail)
+    this.spawnGroundDecal('vfx_shockwave_soft', x, y, impactRadius, color, dur * 0.95, { startFrac: 0.25, maxAlpha: 0.84 });
+    this.acquireSprite('vfx_flare_star', {
       x,
       y,
-      topX: x + tiltX,
-      topY: y - h,
-      width: opts?.width ?? 22,
-      impactRadius,
-      color,
-      secondaryColor: sec,
-      elapsed: 0,
-      duration: opts?.duration ?? 0.36
-    });
-    this.spawnBurstParticles(x, y, 'spark', color, 10, {
-      speedMin: 90,
-      speedMax: 240,
-      sizeMin: 5,
-      sizeMax: 10,
-      duration: 0.32,
-      additive: true
-    });
-    this.spawnBurstParticles(x, y, 'cross', sec, 5, {
-      speedMin: 35,
-      speedMax: 110,
-      sizeMin: 5,
-      sizeMax: 9,
-      duration: 0.38,
-      gravity: -60,
-      additive: true
+      startScale: 0.32,
+      endScale: Math.min(1.35, impactRadius / 80),
+      tint: 0xffffff,
+      additive: true,
+      depth: 47,
+      maxAlpha: 0.66,
+      duration: dur * 0.55
     });
   }
 
@@ -369,6 +1318,10 @@ export class VfxEngine {
     color: number,
     opts?: { width?: number; jagged?: boolean; duration?: number }
   ): void {
+    if (opts?.jagged) {
+      this.spawnBranchedLightning([[x1, y1], [x2, y2]], color, opts?.duration ?? 0.26, 0xffffff);
+      return;
+    }
     if (this.tethers.length >= MAX_TETHERS) this.tethers.shift();
     this.tethers.push({
       x1,
@@ -377,13 +1330,16 @@ export class VfxEngine {
       y2,
       color,
       width: opts?.width ?? 4.5,
-      jagged: opts?.jagged ?? false,
+      jagged: false,
       seed: Math.random() * 100,
       elapsed: 0,
-      duration: opts?.duration ?? 0.28
+      duration: opts?.duration ?? 0.3
     });
   }
 
+  /**
+   * Painted Bezier Crescent Sword / Scythe / Claw Slash Sprite!
+   */
   public spawnSlash(
     x: number,
     y: number,
@@ -393,39 +1349,56 @@ export class VfxEngine {
     color: number,
     secondaryColor = 0xffffff
   ): void {
-    if (this.slashes.length >= MAX_SLASHES) this.slashes.shift();
-    this.slashes.push({
+    const sc = Math.max(0.42, (radius / 118) * Math.min(1.3, Math.max(0.8, spread / 1.6)));
+    // Outer tinted luminous blade trail
+    this.acquireSprite('vfx_slash_crescent', {
       x,
       y,
-      angle,
-      radius,
-      spread,
-      color,
-      secondaryColor,
-      elapsed: 0,
-      duration: 0.19
+      startScale: sc * 0.82,
+      endScale: sc * 1.08,
+      rot: angle,
+      tint: color,
+      additive: true,
+      depth: 45,
+      maxAlpha: 0.94,
+      fadeInFrac: 0.05,
+      duration: 0.21
     });
-    // Directional sparks along crescent edge!
-    const sparkCount = 4;
-    for (let i = 0; i < sparkCount; i++) {
-      const a = angle - spread * 0.45 + (i / (sparkCount - 1)) * spread * 0.9;
+    // Crisp hot inner razor edge
+    this.acquireSprite('vfx_slash_crescent', {
+      x: x + Math.cos(angle) * 4,
+      y: y + Math.sin(angle) * 4,
+      startScale: sc * 0.76,
+      endScale: sc * 1.03,
+      rot: angle,
+      tint: secondaryColor,
+      additive: true,
+      depth: 46,
+      maxAlpha: 0.82,
+      fadeInFrac: 0.05,
+      duration: 0.16
+    });
+
+    // Tangential glowing sparks flying off the blade tip!
+    for (let i = 0; i < 3; i++) {
+      const a = angle + (i - 1) * (spread * 0.32);
       const sx = x + Math.cos(a) * radius * 0.86;
       const sy = y + Math.sin(a) * radius * 0.86;
-      const tangent = a + Math.PI * 0.35;
+      const tang = a + 1.1;
       this.spawnParticle({
         shape: 'spark',
         x: sx,
         y: sy,
-        vx: Math.cos(tangent) * (110 + Math.random() * 90),
-        vy: Math.sin(tangent) * (110 + Math.random() * 90),
-        size: 5 + Math.random() * 4,
+        vx: Math.cos(tang) * (120 + Math.random() * 90),
+        vy: Math.sin(tang) * (120 + Math.random() * 90),
+        size: 6.5,
         color,
-        rot: tangent,
+        rot: tang,
         rotSpeed: 0,
         drag: 0.88,
         gravity: 0,
         additive: true,
-        duration: 0.2
+        duration: 0.22
       });
     }
   }
@@ -437,218 +1410,84 @@ export class VfxEngine {
     y2: number,
     color: number,
     width: number,
-    duration = 0.18
+    duration = 0.2
   ): void {
     if (this.lines.length >= MAX_LINES) this.lines.shift();
     this.lines.push({ x1, y1, x2, y2, color, width, elapsed: 0, duration });
   }
 
-  private defaultSecondary(kind: VfxEffectKind, primary: number): number {
-    switch (kind) {
-      case 'holy_judgment':
-      case 'angel_wings':
-      case 'lotus_chi':
-      case 'coin_fountain':
-        return 0xfff3b0;
-      case 'arcane_rune':
-      case 'reaper_scythe':
-      case 'reaper_execute':
-        return 0xe5b8ff;
-      case 'solar_nova':
-      case 'volcanic_eruption':
-      case 'tectonic_fissure':
-        return 0xffd15c;
-      case 'frost_shatter':
-      case 'clockwork_dial':
-      case 'mirror_shatter':
-        return 0xd4fbff;
-      case 'cyber_glitch':
-        return 0xff4dff;
-      case 'electro_surge':
-        return 0xffe86b;
-      case 'plague_burst':
-      case 'slime_splash':
-        return 0xb8ff70;
-      case 'peace_symphony':
-        return 0xffffff;
-      case 'gravity_astrolabe':
-        return 0xffd56b;
-      default:
-        return primary;
-    }
-  }
+  public updateAndDraw(dt: number, _baseGfx: Phaser.GameObjects.Graphics, glowGfx: Phaser.GameObjects.Graphics): void {
+    // 1. Update pooled WebGL sprites
+    for (let i = 0; i < this.pool.length; i++) {
+      const s = this.pool[i];
+      if (!s.inUse) continue;
 
-  private emitEffectParticles(
-    kind: VfxEffectKind,
-    x: number,
-    y: number,
-    radius: number,
-    color: number,
-    sec: number,
-    angle: number,
-    scale: number
-  ): void {
-    const n = (base: number) => Math.max(2, Math.round(base * scale));
-    const spd = Math.min(340, Math.max(95, radius * 1.15));
-
-    switch (kind) {
-      case 'holy_judgment':
-        this.spawnBurstParticles(x, y, 'cross', sec, n(12), { speedMin: spd * 0.4, speedMax: spd, sizeMin: 6, sizeMax: 11, duration: 0.48, gravity: -45 });
-        this.spawnBurstParticles(x, y, 'spark', color, n(10), { speedMin: spd * 0.6, speedMax: spd * 1.3, sizeMin: 6, sizeMax: 11, duration: 0.34 });
-        break;
-      case 'arcane_rune':
-        this.spawnBurstParticles(x, y, 'diamond', sec, n(10), { speedMin: spd * 0.35, speedMax: spd * 0.95, sizeMin: 5, sizeMax: 9, duration: 0.45 });
-        break;
-      case 'solar_nova':
-      case 'volcanic_eruption':
-        this.spawnBurstParticles(x, y, 'ember', color, n(16), { speedMin: spd * 0.5, speedMax: spd * 1.35, sizeMin: 5, sizeMax: 10, duration: 0.46, gravity: -75 });
-        this.spawnBurstParticles(x, y, 'petal', sec, n(10), { speedMin: spd * 0.4, speedMax: spd, sizeMin: 6, sizeMax: 11, duration: 0.38 });
-        break;
-      case 'frost_shatter':
-        this.spawnBurstParticles(x, y, 'shard', color, n(14), { speedMin: spd * 0.65, speedMax: spd * 1.3, sizeMin: 6, sizeMax: 11, duration: 0.44, drag: 0.94 });
-        this.spawnBurstParticles(x, y, 'cross', sec, n(6), { speedMin: spd * 0.3, speedMax: spd * 0.7, sizeMin: 5, sizeMax: 8, duration: 0.36 });
-        break;
-      case 'wind_cyclone':
-        this.spawnBurstParticles(x, y, 'petal', color, n(12), { speedMin: spd * 0.5, speedMax: spd * 1.2, sizeMin: 5, sizeMax: 9, duration: 0.42 });
-        break;
-      case 'shadow_cross':
-        this.spawnBurstParticles(x, y, 'petal', color, n(12), { speedMin: spd * 0.55, speedMax: spd * 1.3, sizeMin: 5, sizeMax: 9, duration: 0.36 });
-        this.spawnBurstParticles(x, y, 'spark', 0xffb3c8, n(8), { speedMin: spd * 0.7, speedMax: spd * 1.4, sizeMin: 5, sizeMax: 9, duration: 0.28 });
-        break;
-      case 'necro_eruption':
-        this.spawnBurstParticles(x, y, 'skull_wisp', color, n(12), { speedMin: spd * 0.35, speedMax: spd * 0.95, sizeMin: 6, sizeMax: 11, duration: 0.54, gravity: -65 });
-        this.spawnBurstParticles(x, y, 'shard', 0xd8f3dc, n(8), { speedMin: spd * 0.6, speedMax: spd * 1.2, sizeMin: 5, sizeMax: 8, duration: 0.34, additive: false });
-        break;
-      case 'tectonic_fissure':
-        this.spawnBurstParticles(x, y, 'shard', color, n(12), { speedMin: spd * 0.5, speedMax: spd * 1.2, sizeMin: 5, sizeMax: 10, duration: 0.4, gravity: 180, additive: false });
-        this.spawnBurstParticles(x, y, 'ember', sec, n(10), { speedMin: spd * 0.45, speedMax: spd * 1.1, sizeMin: 4, sizeMax: 8, duration: 0.38, gravity: -40 });
-        break;
-      case 'gear_matrix':
-        this.spawnBurstParticles(x, y, 'spark', 0xffdf6b, n(14), { speedMin: spd * 0.6, speedMax: spd * 1.4, sizeMin: 5, sizeMax: 9, duration: 0.32 });
-        this.spawnBurstParticles(x, y, 'hex', color, n(6), { speedMin: spd * 0.3, speedMax: spd * 0.8, sizeMin: 6, sizeMax: 9, duration: 0.4 });
-        break;
-      case 'angel_wings':
-        this.spawnBurstParticles(x, y, 'feather', sec, n(14), { speedMin: spd * 0.35, speedMax: spd * 0.95, sizeMin: 7, sizeMax: 12, duration: 0.62, gravity: -35, drag: 0.95 });
-        this.spawnBurstParticles(x, y, 'cross', color, n(8), { speedMin: spd * 0.3, speedMax: spd * 0.8, sizeMin: 5, sizeMax: 9, duration: 0.45 });
-        break;
-      case 'coin_fountain':
-        this.spawnBurstParticles(x, y, 'coin', color, n(16), { speedMin: spd * 0.5, speedMax: spd * 1.25, sizeMin: 5, sizeMax: 9, duration: 0.5, gravity: 140 });
-        this.spawnBurstParticles(x, y, 'diamond', sec, n(8), { speedMin: spd * 0.35, speedMax: spd * 0.9, sizeMin: 5, sizeMax: 8, duration: 0.38 });
-        break;
-      case 'clockwork_dial':
-        this.spawnBurstParticles(x, y, 'shard', color, n(12), { speedMin: spd * 0.45, speedMax: spd * 1.1, sizeMin: 5, sizeMax: 9, duration: 0.46 });
-        this.spawnBurstParticles(x, y, 'diamond', sec, n(8), { speedMin: spd * 0.3, speedMax: spd * 0.75, sizeMin: 5, sizeMax: 8, duration: 0.42 });
-        break;
-      case 'blood_vortex':
-        this.spawnBurstParticles(x, y, 'droplet', color, n(16), { speedMin: spd * 0.5, speedMax: spd * 1.25, sizeMin: 5, sizeMax: 9, duration: 0.42, additive: false });
-        this.spawnBurstParticles(x, y, 'spark', 0xff80a0, n(8), { speedMin: spd * 0.6, speedMax: spd * 1.1, sizeMin: 5, sizeMax: 8, duration: 0.32 });
-        break;
-      case 'plague_burst':
-        this.spawnBurstParticles(x, y, 'bubble', color, n(12), { speedMin: spd * 0.3, speedMax: spd * 0.85, sizeMin: 5, sizeMax: 10, duration: 0.58, gravity: -55, additive: false });
-        this.spawnBurstParticles(x, y, 'droplet', sec, n(8), { speedMin: spd * 0.5, speedMax: spd * 1.1, sizeMin: 4, sizeMax: 7, duration: 0.38 });
-        break;
-      case 'muzzle_starburst':
-        this.spawnBurstParticles(x, y, 'spark', color, n(12), { speedMin: 160, speedMax: 340, sizeMin: 6, sizeMax: 11, duration: 0.24, angleCenter: angle, angleSpread: 0.85 });
-        break;
-      case 'sniper_lock':
-        this.spawnBurstParticles(x, y, 'spark', color, n(8), { speedMin: 120, speedMax: 240, sizeMin: 5, sizeMax: 9, duration: 0.25 });
-        break;
-      case 'mirror_shatter':
-        this.spawnBurstParticles(x, y, 'shard', color, n(14), { speedMin: spd * 0.6, speedMax: spd * 1.35, sizeMin: 6, sizeMax: 11, duration: 0.44 });
-        this.spawnBurstParticles(x, y, 'diamond', 0xffe484, n(6), { speedMin: spd * 0.4, speedMax: spd * 0.9, sizeMin: 5, sizeMax: 8, duration: 0.36 });
-        break;
-      case 'lotus_chi':
-        this.spawnBurstParticles(x, y, 'petal', color, n(14), { speedMin: spd * 0.45, speedMax: spd * 1.1, sizeMin: 6, sizeMax: 11, duration: 0.5, gravity: -28 });
-        this.spawnBurstParticles(x, y, 'cross', sec, n(6), { speedMin: spd * 0.3, speedMax: spd * 0.8, sizeMin: 5, sizeMax: 9, duration: 0.4 });
-        break;
-      case 'peace_symphony':
-        this.spawnBurstParticles(x, y, 'note', color, n(10), { speedMin: spd * 0.32, speedMax: spd * 0.78, sizeMin: 7, sizeMax: 11, duration: 0.68, gravity: -45, drag: 0.95 });
-        this.spawnBurstParticles(x, y, 'feather', 0xffffff, n(8), { speedMin: spd * 0.25, speedMax: spd * 0.68, sizeMin: 7, sizeMax: 11, duration: 0.64, gravity: -22, drag: 0.95 });
-        break;
-      case 'slime_splash':
-        this.spawnBurstParticles(x, y, 'droplet', color, n(14), { speedMin: spd * 0.5, speedMax: spd * 1.25, sizeMin: 5, sizeMax: 10, duration: 0.44, gravity: 150, additive: false });
-        this.spawnBurstParticles(x, y, 'bubble', sec, n(10), { speedMin: spd * 0.25, speedMax: spd * 0.75, sizeMin: 5, sizeMax: 10, duration: 0.56, gravity: -50, additive: false });
-        break;
-      case 'cyber_glitch':
-        this.spawnBurstParticles(x, y, 'hex', color, n(10), { speedMin: spd * 0.45, speedMax: spd * 1.15, sizeMin: 6, sizeMax: 10, duration: 0.38 });
-        this.spawnBurstParticles(x, y, 'spark', sec, n(10), { speedMin: spd * 0.65, speedMax: spd * 1.4, sizeMin: 6, sizeMax: 11, duration: 0.28 });
-        break;
-      case 'reaper_scythe':
-      case 'reaper_execute':
-        this.spawnBurstParticles(x, y, 'feather', 0x2b124c, n(10), { speedMin: spd * 0.45, speedMax: spd * 1.1, sizeMin: 7, sizeMax: 12, duration: 0.52, additive: false });
-        this.spawnBurstParticles(x, y, 'skull_wisp', color, n(10), { speedMin: spd * 0.35, speedMax: spd * 0.95, sizeMin: 6, sizeMax: 10, duration: 0.48, gravity: -45 });
-        break;
-      case 'gravity_astrolabe':
-        this.spawnBurstParticles(x, y, 'diamond', sec, n(10), { speedMin: spd * 0.35, speedMax: spd * 0.9, sizeMin: 5, sizeMax: 9, duration: 0.46 });
-        this.spawnBurstParticles(x, y, 'spark', color, n(10), { speedMin: spd * 0.5, speedMax: spd * 1.15, sizeMin: 5, sizeMax: 9, duration: 0.36 });
-        break;
-      case 'electro_surge':
-        this.spawnBurstParticles(x, y, 'spark', color, n(14), { speedMin: spd * 0.7, speedMax: spd * 1.5, sizeMin: 6, sizeMax: 12, duration: 0.28 });
-        this.spawnBurstParticles(x, y, 'cross', sec, n(6), { speedMin: spd * 0.35, speedMax: spd * 0.85, sizeMin: 5, sizeMax: 9, duration: 0.3 });
-        break;
-    }
-  }
-
-  public updateAndDraw(dt: number, baseGfx: Phaser.GameObjects.Graphics, glowGfx: Phaser.GameObjects.Graphics): void {
-    // 1. Complex signature effects
-    for (let i = this.effects.length - 1; i >= 0; i--) {
-      const fx = this.effects[i];
-      fx.elapsed += dt;
-      if (fx.elapsed >= fx.duration) {
-        this.effects.splice(i, 1);
-        continue;
-      }
-      this.drawComplexEffect(fx, baseGfx, glowGfx);
-    }
-
-    // 2. Crescent sword/scythe/claw slashes
-    for (let i = this.slashes.length - 1; i >= 0; i--) {
-      const s = this.slashes[i];
       s.elapsed += dt;
       if (s.elapsed >= s.duration) {
-        this.slashes.splice(i, 1);
+        s.inUse = false;
+        s.img.setVisible(false).setActive(false);
         continue;
       }
+
       const frac = s.elapsed / s.duration;
-      const alpha = 1 - frac * frac;
-      const startA = s.angle - s.spread / 2;
-      const endA = s.angle + s.spread / 2;
-      const rOuter = s.radius * (0.86 + frac * 0.14);
-      const rInner = rOuter * (0.64 + frac * 0.22);
+      const easeOut = 1 - Math.pow(1 - frac, 2.6);
 
-      // Tapered crescent polygon!
-      const segs = 12;
-      glowGfx.fillStyle(s.color, 0.38 * alpha);
-      glowGfx.beginPath();
-      for (let k = 0; k <= segs; k++) {
-        const a = startA + (endA - startA) * (k / segs);
-        const px = s.x + Math.cos(a) * rOuter;
-        const py = s.y + Math.sin(a) * rOuter;
-        if (k === 0) glowGfx.moveTo(px, py);
-        else glowGfx.lineTo(px, py);
+      if (s.vx !== 0 || s.vy !== 0 || s.gravity !== 0) {
+        const dragPow = Math.pow(s.drag, dt * 60);
+        s.vx *= dragPow;
+        s.vy = s.vy * dragPow + s.gravity * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.img.setPosition(s.x, s.y);
+        if (s.alignVelocity) {
+          s.img.setRotation(Math.atan2(s.vy, s.vx));
+        }
       }
-      for (let k = segs; k >= 0; k--) {
-        const t = k / segs;
-        const a = startA + (endA - startA) * t;
-        const bulge = Math.sin(t * Math.PI);
-        const r = rOuter - (rOuter - rInner) * bulge;
-        glowGfx.lineTo(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r);
+
+      if (!s.alignVelocity && s.rotSpeed !== 0) {
+        s.rot += s.rotSpeed * dt;
+        s.img.setRotation(s.rot);
       }
-      glowGfx.closePath();
-      glowGfx.fillPath();
 
-      glowGfx.lineStyle(5, s.color, 0.72 * alpha);
-      glowGfx.beginPath();
-      glowGfx.arc(s.x, s.y, rOuter * 0.96, startA, endA);
-      glowGfx.strokePath();
+      const curScaleX = s.startScaleX + (s.endScaleX - s.startScaleX) * easeOut;
+      s.img.setScale(curScaleX, curScaleX * s.aspectY);
 
-      glowGfx.lineStyle(2.4, s.secondaryColor, 0.96 * alpha);
-      glowGfx.beginPath();
-      glowGfx.arc(s.x, s.y, rOuter, startA + 0.05, endA - 0.05);
-      glowGfx.strokePath();
+      let alpha: number;
+      if (frac < s.fadeInFrac && s.fadeInFrac > 0) {
+        alpha = s.maxAlpha * (frac / s.fadeInFrac);
+      } else {
+        const rem = (frac - s.fadeInFrac) / Math.max(0.01, 1 - s.fadeInFrac);
+        alpha = s.maxAlpha * (1 - Math.pow(rem, 1.65));
+      }
+      s.img.setAlpha(Math.max(0, alpha));
     }
 
-    // 3. Directional beam lines
+    // 2. 2.5D Perspective Clockwork Hands sweeping across Chronomancer's ground dial!
+    for (let i = this.clockOverlays.length - 1; i >= 0; i--) {
+      const c = this.clockOverlays[i];
+      c.elapsed += dt;
+      if (c.elapsed >= c.duration) {
+        this.clockOverlays.splice(i, 1);
+        continue;
+      }
+      const frac = c.elapsed / c.duration;
+      const alpha = 1 - frac * frac;
+      const r = c.radius * (0.4 + 0.6 * (1 - Math.pow(1 - frac, 2.6)));
+      const minA = -Math.PI / 2 + c.elapsed * 14;
+      const hrA = -Math.PI / 2 + c.elapsed * 3.5;
+
+      glowGfx.lineStyle(5, c.color, 0.55 * alpha);
+      glowGfx.lineBetween(c.x, c.y, c.x + Math.cos(minA) * r * 0.72, c.y + Math.sin(minA) * r * 0.72 * GROUND_ASPECT_Y);
+      glowGfx.lineStyle(2.4, 0xffffff, 0.95 * alpha);
+      glowGfx.lineBetween(c.x, c.y, c.x + Math.cos(minA) * r * 0.72, c.y + Math.sin(minA) * r * 0.72 * GROUND_ASPECT_Y);
+
+      glowGfx.lineStyle(6, c.color, 0.65 * alpha);
+      glowGfx.lineBetween(c.x, c.y, c.x + Math.cos(hrA) * r * 0.46, c.y + Math.sin(hrA) * r * 0.46 * GROUND_ASPECT_Y);
+      glowGfx.lineStyle(2.8, 0xffffff, 0.95 * alpha);
+      glowGfx.lineBetween(c.x, c.y, c.x + Math.cos(hrA) * r * 0.46, c.y + Math.sin(hrA) * r * 0.46 * GROUND_ASPECT_Y);
+    }
+
+    // 3. Multi-layer directional energy / railgun / thrust beams
     for (let i = this.lines.length - 1; i >= 0; i--) {
       const l = this.lines[i];
       l.elapsed += dt;
@@ -656,16 +1495,16 @@ export class VfxEngine {
         this.lines.splice(i, 1);
         continue;
       }
-      const alpha = 1 - l.elapsed / l.duration;
-      glowGfx.lineStyle(l.width + 8, l.color, 0.34 * alpha);
+      const alpha = 1 - Math.pow(l.elapsed / l.duration, 1.4);
+      glowGfx.lineStyle(l.width * 2.2, l.color, 0.24 * alpha);
       glowGfx.lineBetween(l.x1, l.y1, l.x2, l.y2);
-      glowGfx.lineStyle(l.width, l.color, 0.72 * alpha);
+      glowGfx.lineStyle(l.width, l.color, 0.68 * alpha);
       glowGfx.lineBetween(l.x1, l.y1, l.x2, l.y2);
-      glowGfx.lineStyle(Math.max(1.8, l.width * 0.42), 0xffffff, 0.96 * alpha);
+      glowGfx.lineStyle(Math.max(2, l.width * 0.38), 0xffffff, 0.96 * alpha);
       glowGfx.lineBetween(l.x1, l.y1, l.x2, l.y2);
     }
 
-    // 4. Energy tethers (Blood Siphon, Totem Lightning Web, Plague Contagion, Turret Overdrive Links)
+    // 4. Smooth Siphoning Energy / Blood / Plague Tethers
     for (let i = this.tethers.length - 1; i >= 0; i--) {
       const t = this.tethers[i];
       t.elapsed += dt;
@@ -674,7 +1513,7 @@ export class VfxEngine {
         continue;
       }
       const alpha = 1 - t.elapsed / t.duration;
-      const steps = t.jagged ? 6 : 5;
+      const steps = 10;
       const dx = t.x2 - t.x1;
       const dy = t.y2 - t.y1;
       const len = Math.hypot(dx, dy) || 1;
@@ -685,60 +1524,19 @@ export class VfxEngine {
       for (let s = 0; s <= steps; s++) {
         const u = s / steps;
         const env = Math.sin(u * Math.PI);
-        const wave = t.jagged
-          ? Math.sin(u * 23 + t.seed + t.elapsed * 42) * 14 * env
-          : Math.sin(u * Math.PI * 2 + t.seed + t.elapsed * 14) * 10 * env;
+        const wave = Math.sin(u * Math.PI * 2.5 - t.elapsed * 18 + t.seed) * 11 * env;
         pts.push([t.x1 + dx * u + nx * wave, t.y1 + dy * u + ny * wave]);
       }
 
-      glowGfx.lineStyle(t.width + 5, t.color, 0.34 * alpha);
-      glowGfx.beginPath();
-      glowGfx.moveTo(pts[0][0], pts[0][1]);
-      for (let k = 1; k < pts.length; k++) glowGfx.lineTo(pts[k][0], pts[k][1]);
-      glowGfx.strokePath();
-
-      glowGfx.lineStyle(Math.max(1.8, t.width * 0.55), 0xffffff, 0.88 * alpha);
-      glowGfx.beginPath();
-      glowGfx.moveTo(pts[0][0], pts[0][1]);
-      for (let k = 1; k < pts.length; k++) glowGfx.lineTo(pts[k][0], pts[k][1]);
-      glowGfx.strokePath();
+      glowGfx.lineStyle(t.width * 2.4, t.color, 0.26 * alpha);
+      this.strokePolyPts(glowGfx, pts);
+      glowGfx.lineStyle(t.width, t.color, 0.78 * alpha);
+      this.strokePolyPts(glowGfx, pts);
+      glowGfx.lineStyle(Math.max(1.5, t.width * 0.42), 0xffffff, 0.9 * alpha);
+      this.strokePolyPts(glowGfx, pts);
     }
 
-    // 5. Sky beams (Seraph Pillars, Cyber Orbital Ion Laser, Arcanist Starfall, Shaman Thunder)
-    for (let i = this.beams.length - 1; i >= 0; i--) {
-      const b = this.beams[i];
-      b.elapsed += dt;
-      if (b.elapsed >= b.duration) {
-        this.beams.splice(i, 1);
-        continue;
-      }
-      const frac = b.elapsed / b.duration;
-      const alpha = frac < 0.18 ? frac / 0.18 : 1 - (frac - 0.18) / 0.82;
-      const wScale = 1 - frac * 0.55;
-
-      // Ground impact sigil ring + ellipse
-      const impR = b.impactRadius * (0.45 + 0.55 * (1 - Math.pow(1 - frac, 3)));
-      glowGfx.fillStyle(b.color, 0.28 * alpha);
-      glowGfx.fillEllipse(b.x, b.y, impR * 2, impR * 1.15);
-      glowGfx.lineStyle(2.8, b.secondaryColor, 0.9 * alpha);
-      glowGfx.strokeEllipse(b.x, b.y, impR * 2, impR * 1.15);
-
-      // Multi-layer radiant shaft
-      glowGfx.lineStyle(b.width * 2.1 * wScale, b.color, 0.28 * alpha);
-      glowGfx.lineBetween(b.topX, b.topY, b.x, b.y);
-      glowGfx.lineStyle(b.width * wScale, b.color, 0.68 * alpha);
-      glowGfx.lineBetween(b.topX, b.topY, b.x, b.y);
-      glowGfx.lineStyle(Math.max(3, b.width * 0.42 * wScale), 0xffffff, 0.96 * alpha);
-      glowGfx.lineBetween(b.topX, b.topY, b.x, b.y);
-
-      // Bright impact flare cross
-      const flare = 24 * alpha;
-      glowGfx.lineStyle(3, 0xffffff, 0.95 * alpha);
-      glowGfx.lineBetween(b.x - flare * 1.4, b.y, b.x + flare * 1.4, b.y);
-      glowGfx.lineBetween(b.x, b.y - flare * 0.9, b.x, b.y + flare * 0.9);
-    }
-
-    // 6. Branched lightning bolts + glowing impact nodes!
+    // 5. Fractal Multi-Filament Branched Lightning!
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i];
       b.elapsed += dt;
@@ -747,854 +1545,35 @@ export class VfxEngine {
         continue;
       }
       const frac = b.elapsed / b.duration;
-      const flicker = 0.78 + Math.sin(b.elapsed * 95) * 0.22;
+      const flicker = 0.8 + Math.sin(b.elapsed * 115) * 0.2;
       const alpha = (1 - frac * frac) * flicker;
 
-      for (const seg of b.segments) {
-        const pts = seg.points;
+      for (const poly of b.polylines) {
+        const pts = poly.points;
         if (pts.length < 2) continue;
-        const outerW = seg.isFork ? 4.5 : 10;
-        const midW = seg.isFork ? 2.2 : 4.2;
-        const coreW = seg.isFork ? 1.1 : 2.0;
+        const w = poly.weight;
 
-        glowGfx.lineStyle(outerW, b.color, (seg.isFork ? 0.28 : 0.4) * alpha);
-        glowGfx.beginPath();
-        glowGfx.moveTo(pts[0][0], pts[0][1]);
-        for (let k = 1; k < pts.length; k++) glowGfx.lineTo(pts[k][0], pts[k][1]);
-        glowGfx.strokePath();
+        // Soft wide plasma bloom
+        glowGfx.lineStyle(12 * w, b.color, 0.24 * alpha);
+        this.strokePolyPts(glowGfx, pts);
 
-        glowGfx.lineStyle(midW, b.color, (seg.isFork ? 0.62 : 0.85) * alpha);
-        glowGfx.beginPath();
-        glowGfx.moveTo(pts[0][0], pts[0][1]);
-        for (let k = 1; k < pts.length; k++) glowGfx.lineTo(pts[k][0], pts[k][1]);
-        glowGfx.strokePath();
+        // Saturated electric body
+        glowGfx.lineStyle(4.6 * w, b.color, 0.78 * alpha);
+        this.strokePolyPts(glowGfx, pts);
 
-        glowGfx.lineStyle(coreW, b.coreColor, 0.98 * alpha);
-        glowGfx.beginPath();
-        glowGfx.moveTo(pts[0][0], pts[0][1]);
-        for (let k = 1; k < pts.length; k++) glowGfx.lineTo(pts[k][0], pts[k][1]);
-        glowGfx.strokePath();
-      }
-
-      // Impact node electric starbursts
-      for (const [nx, ny] of b.nodes) {
-        const nr = 12 + frac * 18;
-        glowGfx.fillStyle(b.color, 0.35 * alpha);
-        glowGfx.fillCircle(nx, ny, nr * 0.6);
-        glowGfx.lineStyle(2.2, b.coreColor, 0.92 * alpha);
-        for (let k = 0; k < 4; k++) {
-          const a = (k / 4) * Math.PI + frac * 2.5;
-          glowGfx.lineBetween(
-            nx - Math.cos(a) * nr,
-            ny - Math.sin(a) * nr,
-            nx + Math.cos(a) * nr,
-            ny + Math.sin(a) * nr
-          );
-        }
-      }
-    }
-
-    // 7. Custom shaped particles
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.elapsed += dt;
-      if (p.elapsed >= p.duration) {
-        this.particles.splice(i, 1);
-        continue;
-      }
-      const dragPow = Math.pow(p.drag, dt * 60);
-      p.vx *= dragPow;
-      p.vy = p.vy * dragPow + p.gravity * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.rot += p.rotSpeed * dt;
-
-      const frac = p.elapsed / p.duration;
-      const alpha = Math.max(0, 1 - frac * frac);
-      const sz = p.size * (1 - frac * 0.45);
-      const g = p.additive ? glowGfx : baseGfx;
-      this.drawParticle(g, p, sz, alpha);
-    }
-  }
-
-  private drawParticle(g: Phaser.GameObjects.Graphics, p: VfxParticle, sz: number, alpha: number): void {
-    const { x, y, color, rot } = p;
-    switch (p.shape) {
-      case 'spark': {
-        const ang = Math.atan2(p.vy, p.vx);
-        const len = Math.max(sz * 1.6, Math.min(26, Math.hypot(p.vx, p.vy) * 0.065));
-        g.lineStyle(Math.max(1.8, sz * 0.36), color, alpha);
-        g.lineBetween(x - Math.cos(ang) * len, y - Math.sin(ang) * len, x + Math.cos(ang) * len * 0.5, y + Math.sin(ang) * len * 0.5);
-        g.lineStyle(1.2, 0xffffff, alpha * 0.9);
-        g.lineBetween(x - Math.cos(ang) * len * 0.4, y - Math.sin(ang) * len * 0.4, x + Math.cos(ang) * len * 0.5, y + Math.sin(ang) * len * 0.5);
-        break;
-      }
-      case 'shard': {
-        const c = Math.cos(rot);
-        const s = Math.sin(rot);
-        const p1x = x + c * sz * 1.5;
-        const p1y = y + s * sz * 1.5;
-        const p2x = x - s * sz * 0.6;
-        const p2y = y + c * sz * 0.6;
-        const p3x = x - c * sz * 1.1;
-        const p3y = y - s * sz * 1.1;
-        const p4x = x + s * sz * 0.6;
-        const p4y = y - c * sz * 0.6;
-        g.fillStyle(color, 0.85 * alpha);
-        g.fillPoints(
-          [
-            new Phaser.Geom.Point(p1x, p1y),
-            new Phaser.Geom.Point(p2x, p2y),
-            new Phaser.Geom.Point(p3x, p3y),
-            new Phaser.Geom.Point(p4x, p4y)
-          ],
-          true
-        );
-        g.lineStyle(1.2, 0xffffff, 0.85 * alpha);
-        g.lineBetween(p1x, p1y, p3x, p3y);
-        break;
-      }
-      case 'petal': {
-        const c = Math.cos(rot);
-        const s = Math.sin(rot);
-        const tipX = x + c * sz * 1.3;
-        const tipY = y + s * sz * 1.3;
-        const baseX = x - c * sz * 1.1;
-        const baseY = y - s * sz * 1.1;
-        const side1X = x - s * sz * 0.62;
-        const side1Y = y + c * sz * 0.62;
-        const side2X = x + s * sz * 0.62;
-        const side2Y = y - c * sz * 0.62;
-        g.fillStyle(color, 0.82 * alpha);
-        g.fillPoints(
-          [
-            new Phaser.Geom.Point(tipX, tipY),
-            new Phaser.Geom.Point(side1X, side1Y),
-            new Phaser.Geom.Point(baseX, baseY),
-            new Phaser.Geom.Point(side2X, side2Y)
-          ],
-          true
-        );
-        break;
-      }
-      case 'note': {
-        // Musical eighth note ♪
-        g.fillStyle(color, 0.92 * alpha);
-        g.fillEllipse(x, y, sz * 0.95, sz * 0.72);
-        g.lineStyle(1.9, color, 0.95 * alpha);
-        g.lineBetween(x + sz * 0.4, y, x + sz * 0.4, y - sz * 1.75);
-        g.lineBetween(x + sz * 0.4, y - sz * 1.75, x + sz * 1.15, y - sz * 1.2);
-        break;
-      }
-      case 'feather': {
-        const c = Math.cos(rot);
-        const s = Math.sin(rot);
-        const tipX = x + c * sz * 1.6;
-        const tipY = y + s * sz * 1.6;
-        const tailX = x - c * sz * 1.4;
-        const tailY = y - s * sz * 1.4;
-        const mid1X = x + c * sz * 0.2 - s * sz * 0.55;
-        const mid1Y = y + s * sz * 0.2 + c * sz * 0.55;
-        const mid2X = x + c * sz * 0.2 + s * sz * 0.55;
-        const mid2Y = y + s * sz * 0.2 - c * sz * 0.55;
-        g.fillStyle(color, 0.84 * alpha);
-        g.fillPoints(
-          [
-            new Phaser.Geom.Point(tipX, tipY),
-            new Phaser.Geom.Point(mid1X, mid1Y),
-            new Phaser.Geom.Point(tailX, tailY),
-            new Phaser.Geom.Point(mid2X, mid2Y)
-          ],
-          true
-        );
-        g.lineStyle(1.2, 0xffffff, 0.7 * alpha);
-        g.lineBetween(tailX, tailY, tipX, tipY);
-        break;
-      }
-      case 'coin': {
-        const squish = Math.max(0.25, Math.abs(Math.cos(rot * 1.5)));
-        g.fillStyle(color, 0.95 * alpha);
-        g.fillEllipse(x, y, sz * 1.35 * squish, sz * 1.35);
-        g.lineStyle(1.4, 0xfff8c4, 0.9 * alpha);
-        g.strokeEllipse(x, y, sz * 1.35 * squish, sz * 1.35);
-        break;
-      }
-      case 'bubble': {
-        g.fillStyle(color, 0.26 * alpha);
-        g.fillCircle(x, y, sz);
-        g.lineStyle(1.6, color, 0.88 * alpha);
-        g.strokeCircle(x, y, sz);
-        g.fillStyle(0xffffff, 0.78 * alpha);
-        g.fillCircle(x - sz * 0.32, y - sz * 0.32, sz * 0.24);
-        break;
-      }
-      case 'cross': {
-        const arm = sz * 1.4;
-        g.lineStyle(2.2, color, 0.92 * alpha);
-        g.lineBetween(x - arm, y, x + arm, y);
-        g.lineBetween(x, y - arm, x, y + arm);
-        g.fillStyle(0xffffff, 0.95 * alpha);
-        g.fillCircle(x, y, sz * 0.28);
-        break;
-      }
-      case 'hex': {
-        const pts: Phaser.Geom.Point[] = [];
-        for (let k = 0; k < 6; k++) {
-          const a = rot + (k / 6) * Math.PI * 2;
-          pts.push(new Phaser.Geom.Point(x + Math.cos(a) * sz, y + Math.sin(a) * sz));
-        }
-        g.lineStyle(1.8, color, 0.9 * alpha);
-        g.strokePoints(pts, true);
-        break;
-      }
-      case 'ember': {
-        g.fillStyle(color, 0.75 * alpha);
-        g.fillCircle(x, y, sz * 0.75);
-        g.fillStyle(0xfff5c0, 0.92 * alpha);
-        g.fillCircle(x, y, sz * 0.36);
-        break;
-      }
-      case 'skull_wisp': {
-        g.fillStyle(color, 0.55 * alpha);
-        g.fillCircle(x, y, sz * 0.95);
-        g.fillStyle(0xe8fff2, 0.88 * alpha);
-        g.fillCircle(x, y - sz * 0.12, sz * 0.45);
-        g.lineStyle(2, color, 0.5 * alpha);
-        g.lineBetween(x, y + sz * 0.6, x, y + sz * 1.5);
-        break;
-      }
-      case 'droplet': {
-        const ang = Math.atan2(p.vy, p.vx);
-        g.fillStyle(color, 0.88 * alpha);
-        g.fillCircle(x, y, sz * 0.68);
-        g.lineStyle(sz * 0.75, color, 0.65 * alpha);
-        g.lineBetween(x, y, x - Math.cos(ang) * sz * 1.3, y - Math.sin(ang) * sz * 1.3);
-        break;
-      }
-      case 'diamond': {
-        const pts = [
-          new Phaser.Geom.Point(x, y - sz * 1.25),
-          new Phaser.Geom.Point(x + sz * 0.85, y),
-          new Phaser.Geom.Point(x, y + sz * 1.25),
-          new Phaser.Geom.Point(x - sz * 0.85, y)
-        ];
-        g.fillStyle(color, 0.85 * alpha);
-        g.fillPoints(pts, true);
-        g.lineStyle(1.2, 0xffffff, 0.8 * alpha);
-        g.strokePoints(pts, true);
-        break;
+        // White-hot inner filament
+        glowGfx.lineStyle(Math.max(1.1, 2.1 * w), b.coreColor, 0.98 * alpha);
+        this.strokePolyPts(glowGfx, pts);
       }
     }
   }
 
-  private drawComplexEffect(
-    fx: ComplexEffect,
-    baseGfx: Phaser.GameObjects.Graphics,
-    glowGfx: Phaser.GameObjects.Graphics
-  ): void {
-    const frac = fx.elapsed / fx.duration;
-    const ease = 1 - Math.pow(1 - frac, 3);
-    const alpha = Math.max(0, 1 - frac * frac);
-    const r = fx.maxRadius * (0.18 + 0.82 * ease);
-    const { x, y, color, secondaryColor, seed } = fx;
-
-    switch (fx.kind) {
-      case 'holy_judgment': {
-        // Octagonal cathedral halo + rotating radiant Templar Cross + 8 sunbeams!
-        const rot = fx.elapsed * 1.6;
-        this.strokePolygon(glowGfx, x, y, r, 8, rot, color, 3.2, 0.88 * alpha);
-        this.strokePolygon(glowGfx, x, y, r * 0.72, 8, -rot * 0.7, secondaryColor, 2.0, 0.72 * alpha);
-        // Glowing Templar Cross inside
-        const arm = r * 0.85;
-        glowGfx.lineStyle(10 * alpha, color, 0.48 * alpha);
-        glowGfx.lineBetween(x - arm, y, x + arm, y);
-        glowGfx.lineBetween(x, y - arm, x, y + arm);
-        glowGfx.lineStyle(3.4, 0xffffff, 0.95 * alpha);
-        glowGfx.lineBetween(x - arm * 0.92, y, x + arm * 0.92, y);
-        glowGfx.lineBetween(x, y - arm * 0.92, x, y + arm * 0.92);
-        // 8 Sunburst rays
-        glowGfx.lineStyle(2.2, secondaryColor, 0.75 * alpha);
-        for (let k = 0; k < 8; k++) {
-          const a = rot * 0.5 + (k / 8) * Math.PI * 2;
-          glowGfx.lineBetween(x + Math.cos(a) * r * 0.3, y + Math.sin(a) * r * 0.3, x + Math.cos(a) * r * 1.08, y + Math.sin(a) * r * 1.08);
-        }
-        break;
-      }
-
-      case 'arcane_rune': {
-        // 6-pointed Arcane Hexagram Star (two counter-rotating triangles) + rune ticks
-        const rot = fx.elapsed * 2.1 + seed;
-        this.strokePolygon(glowGfx, x, y, r * 0.92, 3, rot, color, 3.0, 0.9 * alpha);
-        this.strokePolygon(glowGfx, x, y, r * 0.92, 3, rot + Math.PI, secondaryColor, 2.6, 0.85 * alpha);
-        glowGfx.lineStyle(2.2, color, 0.7 * alpha);
-        glowGfx.strokeCircle(x, y, r);
-        glowGfx.strokeCircle(x, y, r * 0.52);
-        // 12 Glyph notches around perimeter
-        for (let k = 0; k < 12; k++) {
-          const a = -rot * 0.6 + (k / 12) * Math.PI * 2;
-          glowGfx.lineBetween(x + Math.cos(a) * r * 0.88, y + Math.sin(a) * r * 0.88, x + Math.cos(a) * r * 1.06, y + Math.sin(a) * r * 1.06);
-        }
-        break;
-      }
-
-      case 'solar_nova': {
-        // 12-petal blazing sun-flame bloom + inner supernova star
-        const rot = fx.elapsed * 1.8;
-        glowGfx.fillStyle(color, 0.22 * alpha);
-        this.fillStar(glowGfx, x, y, r * 1.05, r * 0.55, 12, rot);
-        glowGfx.lineStyle(3.4, color, 0.92 * alpha);
-        this.strokeStar(glowGfx, x, y, r * 1.05, r * 0.55, 12, rot);
-        glowGfx.lineStyle(2.2, secondaryColor, 0.95 * alpha);
-        this.strokeStar(glowGfx, x, y, r * 0.72, r * 0.34, 8, -rot * 1.4);
-        break;
-      }
-
-      case 'frost_shatter': {
-        // Giant 6-branch crystalline snowflake sigil!
-        const rot = fx.angle + fx.elapsed * 0.8;
-        glowGfx.lineStyle(3.2, color, 0.92 * alpha);
-        for (let k = 0; k < 6; k++) {
-          const a = rot + (k / 6) * Math.PI * 2;
-          const ex = x + Math.cos(a) * r;
-          const ey = y + Math.sin(a) * r;
-          glowGfx.lineBetween(x, y, ex, ey);
-          // V-shaped snowflake crystal barbs at 55% and 78%
-          for (const bf of [0.55, 0.78]) {
-            const bx = x + Math.cos(a) * r * bf;
-            const by = y + Math.sin(a) * r * bf;
-            const bLen = r * 0.22;
-            glowGfx.lineBetween(bx, by, bx + Math.cos(a + 0.65) * bLen, by + Math.sin(a + 0.65) * bLen);
-            glowGfx.lineBetween(bx, by, bx + Math.cos(a - 0.65) * bLen, by + Math.sin(a - 0.65) * bLen);
-          }
-        }
-        this.strokePolygon(glowGfx, x, y, r * 0.48, 6, rot, secondaryColor, 2.2, 0.9 * alpha);
-        break;
-      }
-
-      case 'wind_cyclone': {
-        // 3 sweeping logarithmic wind-spiral ribbons!
-        const rot = fx.elapsed * 7.5 + fx.angle;
-        for (let arm = 0; arm < 3; arm++) {
-          const baseA = rot + (arm / 3) * Math.PI * 2;
-          glowGfx.lineStyle(3.6, arm === 0 ? secondaryColor : color, 0.85 * alpha);
-          glowGfx.beginPath();
-          for (let s = 0; s <= 14; s++) {
-            const t = s / 14;
-            const sr = r * (0.2 + 0.85 * t);
-            const sa = baseA + t * 2.1;
-            const px = x + Math.cos(sa) * sr;
-            const py = y + Math.sin(sa) * sr;
-            if (s === 0) glowGfx.moveTo(px, py);
-            else glowGfx.lineTo(px, py);
-          }
-          glowGfx.strokePath();
-        }
-        break;
-      }
-
-      case 'shadow_cross': {
-        // Twin razor X-cross moon slashes + crescent frame
-        const a1 = fx.angle + Math.PI / 4;
-        const a2 = fx.angle - Math.PI / 4;
-        const len = r * 1.1;
-        for (const a of [a1, a2]) {
-          glowGfx.lineStyle(12 * alpha, color, 0.55 * alpha);
-          glowGfx.lineBetween(x - Math.cos(a) * len, y - Math.sin(a) * len, x + Math.cos(a) * len, y + Math.sin(a) * len);
-          glowGfx.lineStyle(3.2, 0xffffff, 0.96 * alpha);
-          glowGfx.lineBetween(x - Math.cos(a) * len * 0.9, y - Math.sin(a) * len * 0.9, x + Math.cos(a) * len * 0.9, y + Math.sin(a) * len * 0.9);
-        }
-        glowGfx.lineStyle(3, color, 0.78 * alpha);
-        glowGfx.beginPath();
-        glowGfx.arc(x, y, r * 0.82, fx.angle - 1.2, fx.angle + 1.2);
-        glowGfx.strokePath();
-        glowGfx.beginPath();
-        glowGfx.arc(x, y, r * 0.82, fx.angle + Math.PI - 1.2, fx.angle + Math.PI + 1.2);
-        glowGfx.strokePath();
-        break;
-      }
-
-      case 'necro_eruption': {
-        // Necrotic pentagram + 8 bone-spike triangles erupting outward!
-        const rot = fx.elapsed * 1.4 + seed;
-        baseGfx.fillStyle(0x0c2418, 0.35 * alpha);
-        baseGfx.fillCircle(x, y, r * 0.88);
-        // 5-point pentagram star
-        glowGfx.lineStyle(2.6, color, 0.88 * alpha);
-        glowGfx.beginPath();
-        for (let k = 0; k <= 5; k++) {
-          const idx = (k * 2) % 5;
-          const a = rot + (idx / 5) * Math.PI * 2;
-          const px = x + Math.cos(a) * r * 0.85;
-          const py = y + Math.sin(a) * r * 0.85;
-          if (k === 0) glowGfx.moveTo(px, py);
-          else glowGfx.lineTo(px, py);
-        }
-        glowGfx.strokePath();
-        // 8 jagged bone spikes on outer rim
-        baseGfx.fillStyle(0xdfffe8, 0.82 * alpha);
-        for (let k = 0; k < 8; k++) {
-          const a = -rot * 0.5 + (k / 8) * Math.PI * 2;
-          const b1x = x + Math.cos(a - 0.12) * r * 0.72;
-          const b1y = y + Math.sin(a - 0.12) * r * 0.72;
-          const b2x = x + Math.cos(a + 0.12) * r * 0.72;
-          const b2y = y + Math.sin(a + 0.12) * r * 0.72;
-          const tx = x + Math.cos(a) * r * 1.12;
-          const ty = y + Math.sin(a) * r * 1.12;
-          baseGfx.fillTriangle(b1x, b1y, b2x, b2y, tx, ty);
-        }
-        break;
-      }
-
-      case 'tectonic_fissure':
-      case 'volcanic_eruption': {
-        // 8 jagged earth cracks tearing outward with dark crevice + glowing molten magma core!
-        const rays = fx.kind === 'volcanic_eruption' ? 9 : 8;
-        for (let k = 0; k < rays; k++) {
-          const baseA = seed + (k / rays) * Math.PI * 2 + Math.sin(seed + k * 3.1) * 0.18;
-          const pts: Array<[number, number]> = [[x, y]];
-          for (let s = 1; s <= 4; s++) {
-            const dist = r * (s / 4);
-            const zig = Math.sin(seed * 7 + k * 13 + s * 5) * 0.22;
-            pts.push([x + Math.cos(baseA + zig) * dist, y + Math.sin(baseA + zig) * dist]);
-          }
-          // Dark ground fissure outline
-          baseGfx.lineStyle(6.5, 0x160908, 0.72 * alpha);
-          baseGfx.beginPath();
-          baseGfx.moveTo(pts[0][0], pts[0][1]);
-          for (let s = 1; s < pts.length; s++) baseGfx.lineTo(pts[s][0], pts[s][1]);
-          baseGfx.strokePath();
-
-          // Glowing lava/shock crack inner vein
-          glowGfx.lineStyle(3.2, color, 0.92 * alpha);
-          glowGfx.beginPath();
-          glowGfx.moveTo(pts[0][0], pts[0][1]);
-          for (let s = 1; s < pts.length; s++) glowGfx.lineTo(pts[s][0], pts[s][1]);
-          glowGfx.strokePath();
-
-          glowGfx.lineStyle(1.4, secondaryColor, 0.95 * alpha);
-          glowGfx.beginPath();
-          glowGfx.moveTo(pts[0][0], pts[0][1]);
-          for (let s = 1; s < pts.length; s++) glowGfx.lineTo(pts[s][0], pts[s][1]);
-          glowGfx.strokePath();
-        }
-        // Jagged outer shock polygon
-        this.strokeStar(glowGfx, x, y, r * 1.02, r * 0.84, rays, seed, color, 2.6, 0.72 * alpha);
-        break;
-      }
-
-      case 'gear_matrix': {
-        // Spinning brass/cyan mechanical cogwheel + 4 corner lock brackets!
-        const rot = fx.elapsed * 3.4;
-        const teeth = 10;
-        const pts: Phaser.Geom.Point[] = [];
-        for (let k = 0; k < teeth * 2; k++) {
-          const a = rot + (k / (teeth * 2)) * Math.PI * 2;
-          const tr = k % 2 === 0 ? r : r * 0.82;
-          pts.push(new Phaser.Geom.Point(x + Math.cos(a) * tr, y + Math.sin(a) * tr));
-        }
-        glowGfx.lineStyle(3, color, 0.9 * alpha);
-        glowGfx.strokePoints(pts, true);
-        glowGfx.lineStyle(2, 0xffd56b, 0.78 * alpha);
-        glowGfx.strokeCircle(x, y, r * 0.52);
-        // 4 Mechanical spokes
-        for (let k = 0; k < 4; k++) {
-          const a = rot + (k / 4) * Math.PI * 2;
-          glowGfx.lineBetween(x + Math.cos(a) * r * 0.2, y + Math.sin(a) * r * 0.2, x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8);
-        }
-        break;
-      }
-
-      case 'angel_wings': {
-        // Twin golden sweeping feathered angel-wing arcs unfolding on left & right!
-        const span = r * 1.08;
-        for (const side of [-1, 1]) {
-          for (let feather = 0; feather < 4; feather++) {
-            const fFrac = feather / 4;
-            const fLen = span * (1 - fFrac * 0.2);
-            const ang = (side === 1 ? -0.45 : Math.PI + 0.45) + side * (fFrac * 0.34 - frac * 0.25);
-            const midX = x + Math.cos(ang - side * 0.22) * fLen * 0.56;
-            const midY = y + Math.sin(ang - side * 0.22) * fLen * 0.56 - 12;
-            const tipX = x + Math.cos(ang) * fLen;
-            const tipY = y + Math.sin(ang) * fLen - 18 * (1 - fFrac);
-            glowGfx.lineStyle(6 - feather, color, 0.72 * alpha);
-            glowGfx.beginPath();
-            glowGfx.moveTo(x + side * 10, y);
-            glowGfx.lineTo(midX, midY);
-            glowGfx.lineTo(tipX, tipY);
-            glowGfx.strokePath();
-            glowGfx.lineStyle(2, 0xffffff, 0.9 * alpha);
-            glowGfx.lineBetween(midX, midY, tipX, tipY);
-          }
-        }
-        this.strokePolygon(glowGfx, x, y, r * 0.55, 8, fx.elapsed * 1.2, secondaryColor, 2.2, 0.8 * alpha);
-        break;
-      }
-
-      case 'coin_fountain': {
-        // 8-point Golden Fortune Star + radial magnetic rays
-        const rot = fx.elapsed * 2.8;
-        this.strokeStar(glowGfx, x, y, r, r * 0.42, 8, rot, color, 3.2, 0.92 * alpha);
-        this.strokePolygon(glowGfx, x, y, r * 0.68, 4, -rot, secondaryColor, 2.4, 0.85 * alpha);
-        break;
-      }
-
-      case 'clockwork_dial': {
-        // Giant Cyan Clock Face with 12 Roman ticks + fast spinning hour & minute hands!
-        glowGfx.fillStyle(color, 0.12 * alpha);
-        glowGfx.fillCircle(x, y, r);
-        glowGfx.lineStyle(3.2, color, 0.92 * alpha);
-        glowGfx.strokeCircle(x, y, r);
-        glowGfx.lineStyle(1.8, secondaryColor, 0.72 * alpha);
-        glowGfx.strokeCircle(x, y, r * 0.82);
-        // 12 Clock Ticks
-        for (let k = 0; k < 12; k++) {
-          const a = (k / 12) * Math.PI * 2;
-          const major = k % 3 === 0;
-          glowGfx.lineStyle(major ? 3.2 : 1.6, major ? 0xffffff : color, 0.9 * alpha);
-          glowGfx.lineBetween(
-            x + Math.cos(a) * r * (major ? 0.76 : 0.84),
-            y + Math.sin(a) * r * (major ? 0.76 : 0.84),
-            x + Math.cos(a) * r * 0.97,
-            y + Math.sin(a) * r * 0.97
-          );
-        }
-        // Rapidly sweeping clock hands (time distortion!)
-        const minA = -Math.PI / 2 + fx.elapsed * 16;
-        const hrA = -Math.PI / 2 + fx.elapsed * 3.8;
-        glowGfx.lineStyle(3.4, 0xffffff, 0.96 * alpha);
-        glowGfx.lineBetween(x, y, x + Math.cos(minA) * r * 0.74, y + Math.sin(minA) * r * 0.74);
-        glowGfx.lineStyle(4.4, color, 0.95 * alpha);
-        glowGfx.lineBetween(x, y, x + Math.cos(hrA) * r * 0.48, y + Math.sin(hrA) * r * 0.48);
-        break;
-      }
-
-      case 'blood_vortex': {
-        // 6 spiraling crimson fang-tendrils whipping outward!
-        const rot = fx.elapsed * 5.2 + seed;
-        baseGfx.fillStyle(0x5c081a, 0.25 * alpha);
-        baseGfx.fillCircle(x, y, r * 0.78);
-        for (let arm = 0; arm < 6; arm++) {
-          const ba = rot + (arm / 6) * Math.PI * 2;
-          glowGfx.lineStyle(4.5 * alpha + 1.5, color, 0.9 * alpha);
-          glowGfx.beginPath();
-          for (let s = 0; s <= 10; s++) {
-            const u = s / 10;
-            const sr = r * (0.15 + 0.9 * u);
-            const sa = ba + u * 1.35;
-            const px = x + Math.cos(sa) * sr;
-            const py = y + Math.sin(sa) * sr;
-            if (s === 0) glowGfx.moveTo(px, py);
-            else glowGfx.lineTo(px, py);
-          }
-          glowGfx.strokePath();
-        }
-        break;
-      }
-
-      case 'plague_burst': {
-        // Biohazard triad rings + bubbling corrosive wave
-        const rot = fx.elapsed * 2.2;
-        baseGfx.fillStyle(0x16421f, 0.28 * alpha);
-        baseGfx.fillCircle(x, y, r * 0.9);
-        for (let k = 0; k < 3; k++) {
-          const a = rot + (k / 3) * Math.PI * 2;
-          const cx = x + Math.cos(a) * r * 0.34;
-          const cy = y + Math.sin(a) * r * 0.34;
-          glowGfx.lineStyle(3.2, color, 0.88 * alpha);
-          glowGfx.strokeCircle(cx, cy, r * 0.44);
-        }
-        glowGfx.lineStyle(2.2, secondaryColor, 0.75 * alpha);
-        glowGfx.strokeCircle(x, y, r * 0.96);
-        break;
-      }
-
-      case 'muzzle_starburst': {
-        // Sharp directional golden muzzle flash cone!
-        const a = fx.angle;
-        for (let k = -2; k <= 2; k++) {
-          const sa = a + k * 0.16;
-          const len = r * (k === 0 ? 1.2 : 0.82 - Math.abs(k) * 0.12);
-          glowGfx.lineStyle(k === 0 ? 6 : 3.2, k === 0 ? 0xffffff : color, 0.95 * alpha);
-          glowGfx.lineBetween(x, y, x + Math.cos(sa) * len, y + Math.sin(sa) * len);
-        }
-        break;
-      }
-
-      case 'sniper_lock': {
-        // Contracting High-Noon sniper crosshair reticle!
-        const lockR = fx.maxRadius * (1.25 - 0.65 * ease);
-        glowGfx.lineStyle(2.8, color, 0.95 * alpha);
-        glowGfx.strokeCircle(x, y, lockR);
-        this.strokePolygon(glowGfx, x, y, lockR * 0.55, 4, Math.PI / 4 + fx.elapsed * 3, 0xffffff, 2.2, 0.95 * alpha);
-        const tick = lockR * 0.55;
-        glowGfx.lineBetween(x - lockR - tick, y, x - lockR * 0.5, y);
-        glowGfx.lineBetween(x + lockR * 0.5, y, x + lockR + tick, y);
-        glowGfx.lineBetween(x, y - lockR - tick, x, y - lockR * 0.5);
-        glowGfx.lineBetween(x, y + lockR * 0.5, x, y + lockR + tick);
-        break;
-      }
-
-      case 'mirror_shatter': {
-        // 8-faceted glass prism ring + radial fracture spiderweb lines!
-        const rot = fx.elapsed * 2.0 + seed;
-        this.strokePolygon(glowGfx, x, y, r, 8, rot, color, 3.0, 0.92 * alpha);
-        this.strokePolygon(glowGfx, x, y, r * 0.58, 8, rot + Math.PI / 8, 0xffffff, 2.0, 0.85 * alpha);
-        for (let k = 0; k < 8; k++) {
-          const a = rot + (k / 8) * Math.PI * 2;
-          glowGfx.lineStyle(1.8, secondaryColor, 0.82 * alpha);
-          glowGfx.lineBetween(x + Math.cos(a) * r * 0.2, y + Math.sin(a) * r * 0.2, x + Math.cos(a) * r * 1.12, y + Math.sin(a) * r * 1.12);
-        }
-        break;
-      }
-
-      case 'lotus_chi': {
-        // Spinning 8-petal Eastern Golden Lotus Mandala!
-        const rot = fx.elapsed * 2.2;
-        const petals = 8;
-        for (let k = 0; k < petals; k++) {
-          const a = rot + (k / petals) * Math.PI * 2;
-          const tipX = x + Math.cos(a) * r;
-          const tipY = y + Math.sin(a) * r;
-          const leftX = x + Math.cos(a - 0.34) * r * 0.58;
-          const leftY = y + Math.sin(a - 0.34) * r * 0.58;
-          const rightX = x + Math.cos(a + 0.34) * r * 0.58;
-          const rightY = y + Math.sin(a + 0.34) * r * 0.58;
-          const baseX = x + Math.cos(a) * r * 0.16;
-          const baseY = y + Math.sin(a) * r * 0.16;
-          glowGfx.fillStyle(color, 0.18 * alpha);
-          glowGfx.fillPoints(
-            [
-              new Phaser.Geom.Point(baseX, baseY),
-              new Phaser.Geom.Point(leftX, leftY),
-              new Phaser.Geom.Point(tipX, tipY),
-              new Phaser.Geom.Point(rightX, rightY)
-            ],
-            true
-          );
-          glowGfx.lineStyle(2.4, k % 2 === 0 ? color : secondaryColor, 0.9 * alpha);
-          glowGfx.strokePoints(
-            [
-              new Phaser.Geom.Point(baseX, baseY),
-              new Phaser.Geom.Point(leftX, leftY),
-              new Phaser.Geom.Point(tipX, tipY),
-              new Phaser.Geom.Point(rightX, rightY)
-            ],
-            true
-          );
-        }
-        glowGfx.lineStyle(2, 0xffffff, 0.72 * alpha);
-        glowGfx.strokeCircle(x, y, r * 0.34);
-        break;
-      }
-
-      case 'peace_symphony': {
-        // Double sinusoidal harmonic soundwave rings!
-        for (let ring = 0; ring < 2; ring++) {
-          const rr = r * (ring === 0 ? 1.0 : 0.68);
-          const pts: Phaser.Geom.Point[] = [];
-          const segs = 36;
-          for (let k = 0; k < segs; k++) {
-            const a = (k / segs) * Math.PI * 2;
-            const wave = Math.sin(a * 6 + fx.elapsed * 9 + ring * 2) * (6 + rr * 0.04);
-            pts.push(new Phaser.Geom.Point(x + Math.cos(a) * (rr + wave), y + Math.sin(a) * (rr + wave)));
-          }
-          glowGfx.lineStyle(ring === 0 ? 3.2 : 2.0, ring === 0 ? color : 0xffffff, 0.88 * alpha);
-          glowGfx.strokePoints(pts, true);
-        }
-        break;
-      }
-
-      case 'slime_splash': {
-        // Undulating gelatinous emerald splash wave!
-        const pts: Phaser.Geom.Point[] = [];
-        const segs = 28;
-        for (let k = 0; k < segs; k++) {
-          const a = (k / segs) * Math.PI * 2;
-          const wobble = Math.sin(a * 7 + seed + fx.elapsed * 10) * (r * 0.14);
-          pts.push(new Phaser.Geom.Point(x + Math.cos(a) * (r + wobble), y + Math.sin(a) * (r + wobble)));
-        }
-        baseGfx.fillStyle(color, 0.24 * alpha);
-        baseGfx.fillPoints(pts, true);
-        glowGfx.lineStyle(3.6, color, 0.92 * alpha);
-        glowGfx.strokePoints(pts, true);
-        glowGfx.lineStyle(2, secondaryColor, 0.78 * alpha);
-        glowGfx.strokeCircle(x, y, r * 0.54);
-        break;
-      }
-
-      case 'cyber_glitch': {
-        // Neon Cyan/Magenta Hexagon Holo-Grid + horizontal glitch scanline bars!
-        const rot = fx.elapsed * 2.5;
-        this.strokePolygon(glowGfx, x, y, r, 6, rot, color, 3.2, 0.92 * alpha);
-        this.strokePolygon(glowGfx, x, y, r * 0.66, 6, -rot * 1.2, secondaryColor, 2.4, 0.88 * alpha);
-        // Horizontal neon glitch bars!
-        for (let k = 0; k < 5; k++) {
-          const gy = y + (k - 2) * (r * 0.34);
-          const halfW = r * (0.65 + Math.sin(seed + k * 7 + fx.elapsed * 45) * 0.35);
-          const shift = Math.cos(seed + k * 11 + fx.elapsed * 60) * 14;
-          glowGfx.lineStyle(2.8, k % 2 === 0 ? color : secondaryColor, 0.85 * alpha);
-          glowGfx.lineBetween(x - halfW + shift, gy, x + halfW + shift, gy);
-        }
-        break;
-      }
-
-      case 'reaper_scythe': {
-        // Twin opposing giant sweeping violet-black crescent scythe arcs!
-        const rot = fx.elapsed * 8.2 + fx.angle;
-        for (let side = 0; side < 2; side++) {
-          const startA = rot + side * Math.PI;
-          const endA = startA + 2.05;
-          baseGfx.lineStyle(15, 0x1a082b, 0.72 * alpha);
-          baseGfx.beginPath();
-          baseGfx.arc(x, y, r * 0.88, startA, endA);
-          baseGfx.strokePath();
-
-          glowGfx.lineStyle(8, color, 0.85 * alpha);
-          glowGfx.beginPath();
-          glowGfx.arc(x, y, r * 0.92, startA, endA);
-          glowGfx.strokePath();
-
-          glowGfx.lineStyle(2.8, 0xffffff, 0.96 * alpha);
-          glowGfx.beginPath();
-          glowGfx.arc(x, y, r * 0.96, startA + 0.1, endA - 0.1);
-          glowGfx.strokePath();
-        }
-        break;
-      }
-
-      case 'reaper_execute': {
-        // Dramatic giant dark-violet X-Execution Cross!
-        const arm = r * 1.15;
-        for (const a of [Math.PI / 4, -Math.PI / 4]) {
-          baseGfx.lineStyle(14, 0x1a0629, 0.85 * alpha);
-          baseGfx.lineBetween(x - Math.cos(a) * arm, y - Math.sin(a) * arm, x + Math.cos(a) * arm, y + Math.sin(a) * arm);
-          glowGfx.lineStyle(7, color, 0.95 * alpha);
-          glowGfx.lineBetween(x - Math.cos(a) * arm, y - Math.sin(a) * arm, x + Math.cos(a) * arm, y + Math.sin(a) * arm);
-          glowGfx.lineStyle(2.4, 0xffffff, 0.98 * alpha);
-          glowGfx.lineBetween(x - Math.cos(a) * arm * 0.9, y - Math.sin(a) * arm * 0.9, x + Math.cos(a) * arm * 0.9, y + Math.sin(a) * arm * 0.9);
-        }
-        break;
-      }
-
-      case 'gravity_astrolabe': {
-        // Counter-rotating sapphire & gold elliptical orbital rings + inward suction rays!
-        const rot = fx.elapsed * 3.2;
-        this.strokeTiltedEllipse(glowGfx, x, y, r, r * 0.44, rot, color, 3.0, 0.92 * alpha);
-        this.strokeTiltedEllipse(glowGfx, x, y, r, r * 0.44, -rot + Math.PI / 2, secondaryColor, 2.6, 0.88 * alpha);
-        // Inward pulling gravity streaks (shrink from outer rim toward center!)
-        const inFrac = 1 - frac;
-        glowGfx.lineStyle(2.2, 0xffffff, 0.8 * alpha);
-        for (let k = 0; k < 10; k++) {
-          const a = seed + (k / 10) * Math.PI * 2;
-          const r1 = fx.maxRadius * (0.28 + 0.72 * inFrac);
-          const r2 = Math.max(8, r1 - fx.maxRadius * 0.28);
-          glowGfx.lineBetween(x + Math.cos(a) * r1, y + Math.sin(a) * r1, x + Math.cos(a) * r2, y + Math.sin(a) * r2);
-        }
-        break;
-      }
-
-      case 'electro_surge': {
-        // Jagged electric plasma ring with crackling zigzag spikes!
-        const pts: Phaser.Geom.Point[] = [];
-        const segs = 24;
-        for (let k = 0; k < segs; k++) {
-          const a = (k / segs) * Math.PI * 2;
-          const jag = (k % 2 === 0 ? 1 : -1) * (10 + Math.sin(seed + k * 7 + fx.elapsed * 60) * 6);
-          pts.push(new Phaser.Geom.Point(x + Math.cos(a) * (r + jag), y + Math.sin(a) * (r + jag)));
-        }
-        glowGfx.lineStyle(5, color, 0.55 * alpha);
-        glowGfx.strokePoints(pts, true);
-        glowGfx.lineStyle(2.2, 0xffffff, 0.96 * alpha);
-        glowGfx.strokePoints(pts, true);
-        break;
-      }
+  private strokePolyPts(g: Phaser.GameObjects.Graphics, pts: Array<[number, number]>): void {
+    g.beginPath();
+    g.moveTo(pts[0][0], pts[0][1]);
+    for (let k = 1; k < pts.length; k++) {
+      g.lineTo(pts[k][0], pts[k][1]);
     }
-  }
-
-  private strokePolygon(
-    g: Phaser.GameObjects.Graphics,
-    x: number,
-    y: number,
-    r: number,
-    sides: number,
-    rot: number,
-    color: number,
-    lineWidth: number,
-    alpha: number
-  ): void {
-    const pts: Phaser.Geom.Point[] = [];
-    for (let k = 0; k < sides; k++) {
-      const a = rot + (k / sides) * Math.PI * 2;
-      pts.push(new Phaser.Geom.Point(x + Math.cos(a) * r, y + Math.sin(a) * r));
-    }
-    g.lineStyle(lineWidth, color, alpha);
-    g.strokePoints(pts, true);
-  }
-
-  private fillStar(
-    g: Phaser.GameObjects.Graphics,
-    x: number,
-    y: number,
-    outerR: number,
-    innerR: number,
-    points: number,
-    rot: number
-  ): void {
-    const pts: Phaser.Geom.Point[] = [];
-    for (let k = 0; k < points * 2; k++) {
-      const a = rot + (k / (points * 2)) * Math.PI * 2;
-      const rad = k % 2 === 0 ? outerR : innerR;
-      pts.push(new Phaser.Geom.Point(x + Math.cos(a) * rad, y + Math.sin(a) * rad));
-    }
-    g.fillPoints(pts, true);
-  }
-
-  private strokeStar(
-    g: Phaser.GameObjects.Graphics,
-    x: number,
-    y: number,
-    outerR: number,
-    innerR: number,
-    points: number,
-    rot: number,
-    color?: number,
-    lineWidth?: number,
-    alpha?: number
-  ): void {
-    const pts: Phaser.Geom.Point[] = [];
-    for (let k = 0; k < points * 2; k++) {
-      const a = rot + (k / (points * 2)) * Math.PI * 2;
-      const rad = k % 2 === 0 ? outerR : innerR;
-      pts.push(new Phaser.Geom.Point(x + Math.cos(a) * rad, y + Math.sin(a) * rad));
-    }
-    if (color !== undefined && lineWidth !== undefined && alpha !== undefined) {
-      g.lineStyle(lineWidth, color, alpha);
-    }
-    g.strokePoints(pts, true);
-  }
-
-  private strokeTiltedEllipse(
-    g: Phaser.GameObjects.Graphics,
-    x: number,
-    y: number,
-    rx: number,
-    ry: number,
-    rot: number,
-    color: number,
-    lineWidth: number,
-    alpha: number
-  ): void {
-    const cosR = Math.cos(rot);
-    const sinR = Math.sin(rot);
-    const pts: Phaser.Geom.Point[] = [];
-    const segs = 28;
-    for (let k = 0; k < segs; k++) {
-      const a = (k / segs) * Math.PI * 2;
-      const lx = Math.cos(a) * rx;
-      const ly = Math.sin(a) * ry;
-      pts.push(new Phaser.Geom.Point(x + lx * cosR - ly * sinR, y + lx * sinR + ly * cosR));
-    }
-    g.lineStyle(lineWidth, color, alpha);
-    g.strokePoints(pts, true);
+    g.strokePath();
   }
 }
