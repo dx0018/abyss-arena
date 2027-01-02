@@ -244,6 +244,8 @@ export class GameUI {
   private selectedLockEnchantId: EnchantId | null = null;
   private talentsToastMsg = '';
   private shopSidebarTab: 'stats' | 'relics' = 'stats';
+  private mobileLobbyTab: 'hero' | 'battle' = 'hero';
+  private mobileShopTab: 'goods' | 'gear' = 'goods';
   private showAllStats = false;
   private showShopHeroDetails = false;
   private keyboardHiddenJoystick = false;
@@ -889,11 +891,15 @@ export class GameUI {
 
     this.root.innerHTML = `
       <div class="screen-overlay v7-lobby-screen">
-        <div class="v7-lobby-shell">
+        <div class="v7-lobby-shell" data-mobile-lobby-tab="${this.mobileLobbyTab}">
           <div class="v7-lobby-topbar">
             <div class="v7-lobby-left">
               <button class="v7-ghost-btn" id="btn-back-home">← ${t('首页', 'Home')}</button>
               <span class="v7-lobby-heading">${t('备战出征', 'PREPARE FOR BATTLE')}</span>
+              <div class="mobile-only-tabs" role="tablist">
+                <button class="mobile-tab-btn ${this.mobileLobbyTab === 'hero' ? 'active' : ''}" data-mob-lobby-tab="hero">🧙 ${t('选英雄', 'Hero')}</button>
+                <button class="mobile-tab-btn ${this.mobileLobbyTab === 'battle' ? 'active' : ''}" data-mob-lobby-tab="battle">🗺️ ${t('战场', 'Arena')}</button>
+              </div>
             </div>
             <div class="v7-lobby-actions">
               <div class="soul-pill v7-soul-compact">💎 <span>${metaSave.soulShards}</span></div>
@@ -902,6 +908,7 @@ export class GameUI {
               <button class="v7-ghost-btn" id="btn-open-codex">🗡️ ${t('图鉴', 'Codex')}</button>
               <button class="v7-icon-btn" id="btn-open-settings" title="${t('设置', 'Settings')}">⚙️</button>
               <button class="v7-icon-btn v7-lang-btn" id="btn-toggle-lang">${isEn() ? '中文' : 'EN'}</button>
+              <button class="btn btn-primary mobile-quick-launch" id="btn-start-run-top" ${selHeroUnlock.unlocked ? '' : 'disabled'}>⚔️ ${t('开战', 'Play')}</button>
             </div>
           </div>
 
@@ -1045,6 +1052,18 @@ export class GameUI {
         this.selectedRunMode = el.dataset.runMode as RunModeId;
         this.renderMenu(metaSave);
       });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-mob-lobby-tab]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.mobileLobbyTab = el.dataset.mobLobbyTab as 'hero' | 'battle';
+        this.renderMenu(metaSave);
+      });
+    });
+
+    this.root.querySelector('#btn-start-run-top')?.addEventListener('click', () => {
+      if (!selHeroUnlock.unlocked) return;
+      this.actions.onStartRun(this.selectedHeroId, this.selectedMapId, this.selectedDifficultyId, this.selectedRunMode);
     });
 
     this.root.querySelector('#btn-back-home')?.addEventListener('click', () => this.actions.onGoHome());
@@ -2835,7 +2854,7 @@ export class GameUI {
 
     this.root.innerHTML = `
       <div class="screen-overlay transparent-dim">
-        <div class="shop-shell v7-shop-shell">
+        <div class="shop-shell v7-shop-shell" data-mobile-shop-tab="${this.mobileShopTab}">
           <div class="shop-topbar v7-shop-topbar">
             <div class="v7-shop-title-group">
               <div class="modal-title v7-shop-heading">${t(`第 ${state.wave} 波 · 战间商店`, `Wave ${state.wave} · Shop`)}</div>
@@ -2847,6 +2866,10 @@ export class GameUI {
                 <span>❤️ <strong style="color:#ff7b8d">${Math.ceil(state.hp)}/${eff.maxHp}</strong></span>
                 ${isNextBoss ? `<span class="v7-next-alert boss">👑 ${t('下波大首领', 'MAJOR BOSS NEXT')}</span>` : isNextMiniBoss ? `<span class="v7-next-alert miniboss">⚔️ ${t('下波小首领', 'MINI-BOSS NEXT')}</span>` : isNextElite ? `<span class="v7-next-alert elite">⚠️ ${t('下波精英', 'ELITE NEXT')}</span>` : ''}
               </div>
+            </div>
+            <div class="mobile-only-tabs" role="tablist">
+              <button class="mobile-tab-btn ${this.mobileShopTab === 'goods' ? 'active' : ''}" data-mob-shop-tab="goods">🛒 ${t('商品', 'Goods')}</button>
+              <button class="mobile-tab-btn ${this.mobileShopTab === 'gear' ? 'active' : ''}" data-mob-shop-tab="gear">🎒 ${t('装备', 'Gear')} (${state.weapons.length}/${maxSlots})</button>
             </div>
             <div class="v7-shop-controls">
               <div class="v7-gold-badge">🪙 <strong>${state.gold}</strong></div>
@@ -2931,6 +2954,13 @@ export class GameUI {
         </div>
       </div>
     `;
+
+    this.root.querySelectorAll<HTMLElement>('[data-mob-shop-tab]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.mobileShopTab = el.dataset.mobShopTab as 'goods' | 'gear';
+        this.renderShop(state);
+      });
+    });
 
     this.root.querySelector('#btn-toggle-shop-hero-details')?.addEventListener('click', () => {
       this.showShopHeroDetails = !this.showShopHeroDetails;

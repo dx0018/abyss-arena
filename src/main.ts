@@ -202,18 +202,20 @@ class GameApp {
     bindScene(this.scene);
 
     const containerEl = document.getElementById('game-container');
+    const getRenderDpr = (): number => Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+    const initDpr = getRenderDpr();
     const initW = Math.max(320, containerEl?.clientWidth || window.innerWidth || 1280);
     const initH = Math.max(240, containerEl?.clientHeight || window.innerHeight || 720);
     const preferredRenderer = pickSafePhaserRenderer(initW, initH);
     const makeConfig = (rendererType: number, sc: ArenaScene): Phaser.Types.Core.GameConfig => ({
       type: rendererType,
       parent: 'game-container',
-      width: initW,
-      height: initH,
+      width: Math.round(initW * initDpr),
+      height: Math.round(initH * initDpr),
       backgroundColor: '#07090f',
       pixelArt: false,
       antialias: true,
-      roundPixels: true,
+      roundPixels: false,
       powerPreference: 'high-performance',
       disablePreFX: true,
       disablePostFX: true,
@@ -225,8 +227,9 @@ class GameApp {
         gamepad: true
       },
       scale: {
-        mode: Phaser.Scale.RESIZE,
-        autoCenter: Phaser.Scale.CENTER_BOTH
+        mode: Phaser.Scale.NONE,
+        width: Math.round(initW * initDpr),
+        height: Math.round(initH * initDpr)
       },
       scene: [sc]
     });
@@ -310,8 +313,19 @@ class GameApp {
       document.body.classList.toggle('is-mobile-landscape', isMobileLandscape);
       document.body.classList.toggle('is-mobile-portrait', isMobilePortrait);
 
-      if (this.game?.scale && (this.game.scale.width !== w || this.game.scale.height !== h)) {
-        this.game.scale.resize(w, h);
+      const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+      const targetW = Math.round(w * dpr);
+      const targetH = Math.round(h * dpr);
+      if (this.game?.canvas) {
+        this.game.canvas.style.width = `${w}px`;
+        this.game.canvas.style.height = `${h}px`;
+        this.game.canvas.style.display = 'block';
+      }
+      if (this.game?.scale) {
+        if (this.game.scale.width !== targetW || this.game.scale.height !== targetH) {
+          this.game.scale.resize(targetW, targetH);
+        }
+        this.game.scale.refresh();
       }
 
       if (isLandscape) {

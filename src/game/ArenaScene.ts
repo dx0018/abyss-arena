@@ -755,16 +755,18 @@ export class ArenaScene extends Phaser.Scene {
     this.activeQuality = isTouchOrSmall ? 'medium' : 'high';
     this.applyGraphicsSettings();
 
+    const textDpr = Math.min(Math.max(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 1), 2);
     this.textPool = [];
     for (let i = 0; i < MAX_FLOATING_TEXTS; i++) {
       const obj = this.add
         .text(-9999, -9999, '', {
           fontFamily: '"Microsoft YaHei", system-ui, sans-serif',
-          fontSize: '14px',
+          fontSize: '15px',
           fontStyle: 'bold',
           color: '#ffffff',
           stroke: '#090b12',
-          strokeThickness: 4
+          strokeThickness: 4,
+          resolution: textDpr
         })
         .setOrigin(0.5)
         .setDepth(55)
@@ -1041,20 +1043,24 @@ export class ArenaScene extends Phaser.Scene {
   private updateResponsiveCameraZoom(): void {
     const cam = this.cameras?.main;
     if (!cam) return;
-    const w = this.scale.width || window.innerWidth;
-    const h = this.scale.height || window.innerHeight;
+    const dpr = Math.min(Math.max(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 1), 2);
+    const w = this.scale.width || Math.round(window.innerWidth * dpr);
+    const h = this.scale.height || Math.round(window.innerHeight * dpr);
+    const cssW = w / dpr;
+    const cssH = h / dpr;
     cam.setViewport(0, 0, w, h);
-    if (w >= 1060 && h >= 620) {
-      cam.setZoom(1);
-    } else if (h > w) {
-      // Mobile portrait fallback: keep generous tactical visibility around hero
-      const z = Phaser.Math.Clamp(Math.min(w / 680, h / 960), 0.52, 0.82);
-      cam.setZoom(z);
+
+    let baseZoom = 1;
+    if (cssW >= 1060 && cssH >= 620) {
+      baseZoom = 1;
+    } else if (cssH > cssW) {
+      // Mobile portrait fallback: crisp hero readability + generous surrounding view
+      baseZoom = Phaser.Math.Clamp(Math.min(cssW / 580, cssH / 840), 0.62, 0.9);
     } else {
-      // Mobile landscape (e.g. 640x360, 844x390, 915x412): show ~1180x600 world area cleanly
-      const z = Phaser.Math.Clamp(Math.min(w / 1180, h / 600), 0.56, 0.92);
-      cam.setZoom(z);
+      // Mobile landscape (e.g. 740x360, 844x390, 915x412): keep heroes & enemies crisp and readable (0.72~1.0)
+      baseZoom = Phaser.Math.Clamp(Math.min(cssW / 960, cssH / 470), 0.72, 1.0);
     }
+    cam.setZoom(baseZoom * dpr);
   }
 
   public setVirtualMove(vx: number, vy: number): void {

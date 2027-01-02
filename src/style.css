@@ -5659,27 +5659,32 @@ body {
     display: none !important;
   }
 
-  /* 3. COMBAT HUD — compact corners, wide clear battlefield, ergonomic thumb controls! */
+  /* 3. COMBAT HUD — compact corners, wide clear battlefield, ergonomic ARPG circular thumb controls! */
   .touch-joy-zone {
     display: block !important;
-    top: 24%;
+    top: 18%;
     width: 48%;
   }
 
   .touch-joy-base {
-    width: 102px !important;
-    height: 102px !important;
+    width: 124px !important;
+    height: 124px !important;
+    border-width: 2px !important;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.08), rgba(10, 14, 26, 0.36)) !important;
+    border-color: rgba(255, 224, 140, 0.38) !important;
   }
 
   .touch-joy-knob {
-    width: 42px !important;
-    height: 42px !important;
+    width: 52px !important;
+    height: 52px !important;
+    background: radial-gradient(circle at 35% 30%, rgba(255, 240, 190, 0.92), rgba(246, 186, 66, 0.72)) !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55) !important;
   }
 
   .touch-joy-zone.joy-mode-fixed .touch-joy-base,
   .touch-joy-zone.joy-mode-fixed .touch-joy-base.active {
-    left: max(66px, calc(env(safe-area-inset-left) + 58px)) !important;
-    bottom: max(18px, calc(env(safe-area-inset-bottom) + 14px)) !important;
+    left: max(84px, calc(env(safe-area-inset-left) + 74px)) !important;
+    bottom: max(20px, calc(env(safe-area-inset-bottom) + 16px)) !important;
     top: auto !important;
     transform: translate(-50%, 0) !important;
   }
@@ -5693,62 +5698,64 @@ body {
   }
 
   .v7-hud-vitals {
-    width: 174px !important;
-    padding: 5px 7px !important;
+    width: 164px !important;
+    padding: 4px 6px !important;
     border-radius: 10px !important;
-    gap: 3px !important;
+    gap: 2px !important;
+    background: rgba(8, 10, 18, 0.72) !important;
   }
 
   .v7-vitals-head {
-    gap: 6px !important;
+    gap: 5px !important;
   }
 
   .v7-hud-avatar {
-    width: 30px !important;
-    height: 30px !important;
+    width: 28px !important;
+    height: 28px !important;
     border-radius: 7px !important;
   }
 
   .v7-hud-avatar img {
-    width: 26px !important;
-    height: 26px !important;
+    width: 24px !important;
+    height: 24px !important;
   }
 
   .v7-hud-vitals .bar-row {
-    height: 13px !important;
+    height: 12px !important;
   }
 
   .v7-hud-vitals .bar-row.mp-slim,
   .v7-hud-vitals .bar-row.xp-hairline {
-    height: 11px !important;
+    height: 10px !important;
   }
 
   .v7-hud-vitals .bar-text {
-    font-size: 9px !important;
+    font-size: 8.8px !important;
     padding: 0 4px !important;
   }
 
   .v7-hud-vitals .hud-meta-row {
-    font-size: 10px !important;
+    font-size: 9.5px !important;
   }
 
   .hud-fps-pill {
-    font-size: 9px !important;
+    font-size: 8.5px !important;
     padding: 1px 5px !important;
   }
 
   .v7-wave-pill {
-    min-width: 106px !important;
-    padding: 3px 12px !important;
-    border-radius: 11px !important;
+    min-width: 98px !important;
+    padding: 3px 10px !important;
+    border-radius: 10px !important;
+    background: rgba(8, 10, 18, 0.74) !important;
   }
 
   .v7-wave-pill .wave-label {
-    font-size: 9px !important;
+    font-size: 8.8px !important;
   }
 
   .v7-wave-pill .wave-timer {
-    font-size: 17px !important;
+    font-size: 16px !important;
     line-height: 1.05 !important;
   }
 
@@ -5759,8 +5766,8 @@ body {
   }
 
   .boss-bar-wrap {
-    max-width: 270px !important;
-    padding: 4px 8px !important;
+    max-width: 260px !important;
+    padding: 3px 8px !important;
     margin-top: 3px !important;
   }
 
@@ -5769,11 +5776,11 @@ body {
   }
 
   .boss-bar-track {
-    height: 10px !important;
+    height: 9px !important;
   }
 
   .v7-hud-actions {
-    gap: 4px !important;
+    gap: 5px !important;
   }
 
   #hud-aim-btn {
@@ -5781,31 +5788,31 @@ body {
   }
 
   .v7-minimap {
-    padding: 3px !important;
-    border-radius: 9px !important;
+    padding: 2px !important;
+    border-radius: 8px !important;
   }
 
   .v7-minimap #hud-minimap {
-    width: 82px !important;
-    height: 56px !important;
+    width: 72px !important;
+    height: 48px !important;
     border-radius: 6px !important;
   }
 
   .combo-box {
-    padding: 3px 8px !important;
-    min-width: 78px !important;
+    padding: 2px 7px !important;
+    min-width: 68px !important;
     border-radius: 8px !important;
   }
 
   .combo-num {
-    font-size: 14px !important;
+    font-size: 13px !important;
   }
 
   .combo-tag {
-    font-size: 8px !important;
+    font-size: 7.8px !important;
   }
 
-  /* Bottom-Right Mobile Thumb Skill Cluster (leaves bottom-left 100% open for Joystick!) */
+  /* Bottom-Right Mobile ARPG Circular Thumb Arc (Ultimate + Skill + Dodge) */
   .hud-bottom {
     justify-content: flex-end !important;
     align-items: flex-end !important;
@@ -5813,124 +5820,253 @@ body {
 
   .hud-bottom-stack {
     align-items: flex-end !important;
-    gap: 4px !important;
-    max-width: 68vw;
+    gap: 0 !important;
+    max-width: 210px;
   }
 
-  .hud-synergy-row {
+  .hud-synergy-row,
+  .v7-key-badge,
+  .v7-skill-dock .weapon-hud-strip {
     display: none !important;
   }
 
   .skill-dock.v7-skill-dock {
-    display: flex !important;
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-    justify-content: flex-end !important;
-    align-items: flex-end !important;
-    gap: 6px !important;
+    position: relative !important;
+    width: 176px !important;
+    height: 152px !important;
+    display: block !important;
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
     padding: 0 !important;
-  }
-
-  .v7-key-badge {
-    display: none !important;
-  }
-
-  .v7-skill-dock .weapon-hud-strip {
-    order: -1;
-    border-left: none !important;
-    padding: 3px 5px !important;
-    gap: 3px !important;
-    background: rgba(10, 12, 22, 0.72) !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    border-radius: 9px !important;
-    align-self: flex-end;
-  }
-
-  .v7-skill-dock .weapon-hud-slot {
-    width: 24px !important;
-    height: 24px !important;
-    border-radius: 5px !important;
-  }
-
-  .v7-skill-dock .weapon-hud-slot img {
-    width: 20px !important;
-    height: 20px !important;
-  }
-
-  .v7-skill-dock .weapon-hud-slot .tier-dot {
-    font-size: 7px !important;
-  }
-
-  .v7-noweapon-hud-badge {
-    height: 28px !important;
-    padding: 0 8px !important;
-    font-size: 9.5px !important;
+    pointer-events: none;
   }
 
   .v7-skill-dock .skill-btn-box {
-    min-width: 82px !important;
-    height: 44px !important;
-    border-radius: 22px !important;
-    padding: 4px 10px !important;
-    background: rgba(12, 16, 28, 0.9) !important;
+    position: absolute !important;
+    pointer-events: auto !important;
+    border-radius: 50% !important;
+    padding: 4px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+    min-width: 0 !important;
+    background: radial-gradient(circle at 32% 28%, rgba(30, 38, 64, 0.92), rgba(10, 12, 24, 0.92)) !important;
+    border: 2px solid rgba(130, 210, 255, 0.6) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
     touch-action: manipulation;
+    transition: transform 0.08s ease;
   }
 
-  .v7-skill-dock .skill-btn-box.dodge {
-    min-width: 68px !important;
-    height: 40px !important;
+  .v7-skill-dock .skill-btn-box:active {
+    transform: scale(0.91) !important;
   }
 
+  /* Primary right-thumb anchor: Ultimate (bottom-right, 68x68 circle) */
   .v7-skill-dock .skill-btn-box.ult {
-    min-width: 88px !important;
-    height: 48px !important;
+    right: 6px !important;
+    bottom: 6px !important;
+    width: 68px !important;
+    height: 68px !important;
+    border-color: rgba(255, 206, 86, 0.85) !important;
+    background: radial-gradient(circle at 32% 28%, rgba(78, 52, 18, 0.94), rgba(20, 13, 8, 0.94)) !important;
+  }
+
+  /* Mid-thumb arc: Active Skill (left of Ult, 58x58 circle) */
+  .v7-skill-dock .skill-btn-box:not(.ult):not(.dodge) {
+    right: 84px !important;
+    bottom: 22px !important;
+    width: 58px !important;
+    height: 58px !important;
+    border-color: rgba(110, 224, 255, 0.8) !important;
+  }
+
+  /* Upper-thumb arc: Dodge (above Ult, 52x52 circle) */
+  .v7-skill-dock .skill-btn-box.dodge {
+    right: 14px !important;
+    bottom: 84px !important;
+    width: 52px !important;
+    height: 52px !important;
+    border-color: rgba(107, 255, 171, 0.78) !important;
+    background: radial-gradient(circle at 32% 28%, rgba(20, 62, 46, 0.92), rgba(10, 24, 18, 0.92)) !important;
   }
 
   .v7-skill-dock .skill-main-lbl {
-    font-size: 10.5px !important;
+    font-size: 9.5px !important;
+    line-height: 1.1 !important;
     white-space: nowrap;
-    max-width: 82px;
+    max-width: 54px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   .v7-skill-dock .skill-sub-lbl {
-    font-size: 8.5px !important;
+    font-size: 8px !important;
+    opacity: 0.9;
   }
 
-  /* 4. DARK SHOP — side-by-side compact 2-column landscape layout */
+  /* 4. ZERO-SCROLL MOBILE LOBBY (2-Tab Switcher: Hero | Arena + Top Quick Launch) */
+  .mobile-only-tabs {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    padding: 2px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .mobile-tab-btn {
+    border: none;
+    background: transparent;
+    color: rgba(235, 228, 212, 0.78);
+    font-size: 11px;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .mobile-tab-btn.active {
+    background: linear-gradient(135deg, rgba(246, 201, 99, 0.28), rgba(217, 134, 42, 0.34));
+    color: #fff3d1;
+    box-shadow: 0 0 0 1px rgba(246, 201, 99, 0.5);
+  }
+
+  .mobile-quick-launch {
+    display: inline-flex !important;
+    padding: 5px 12px !important;
+    font-size: 12px !important;
+    border-radius: 8px !important;
+  }
+
+  .v7-lobby-screen {
+    padding:
+      max(4px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right))
+      max(4px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left)) !important;
+    overflow: hidden !important;
+  }
+
+  .v7-lobby-shell {
+    height: 100% !important;
+    max-height: 100dvh !important;
+    padding: 6px 8px !important;
+    gap: 6px !important;
+    overflow: hidden !important;
+  }
+
+  .v7-lobby-heading {
+    display: none !important;
+  }
+
+  .v7-lobby-grid {
+    flex: 1 !important;
+    min-height: 0 !important;
+    display: block !important;
+    overflow: hidden !important;
+  }
+
+  .v7-lobby-shell[data-mobile-lobby-tab="hero"] .v7-battle-col {
+    display: none !important;
+  }
+
+  .v7-lobby-shell[data-mobile-lobby-tab="battle"] .v7-lobby-col:not(.v7-battle-col) {
+    display: none !important;
+  }
+
+  .v7-lobby-col {
+    height: 100% !important;
+    overflow: hidden !important;
+    gap: 6px !important;
+  }
+
+  .v7-lobby-shell[data-mobile-lobby-tab="hero"] .v7-pane-label {
+    display: none !important;
+  }
+
+  .v7-lobby-shell[data-mobile-lobby-tab="hero"] .v7-hero-spotlight {
+    padding: 6px 8px !important;
+    gap: 4px !important;
+  }
+
+  .v7-lobby-shell[data-mobile-lobby-tab="hero"] .v7-pros-cons {
+    display: none !important;
+  }
+
+  .v7-lobby-shell[data-mobile-lobby-tab="hero"] .v7-skill-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+  }
+
+  .v7-lobby-shell[data-mobile-lobby-tab="hero"] .v7-hero-roster.v7-roster-24 {
+    grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+    flex: 1 !important;
+    align-content: start !important;
+  }
+
+  .v7-lobby-shell[data-mobile-lobby-tab="battle"] .v7-battle-col {
+    display: grid !important;
+    grid-template-columns: 1.15fr 0.85fr !important;
+    gap: 8px !important;
+    align-items: stretch !important;
+  }
+
+  .v7-lobby-shell[data-mobile-lobby-tab="battle"] .v7-map-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+  }
+
+  .v7-lobby-shell[data-mobile-lobby-tab="battle"] .v7-setup-summary {
+    display: none !important;
+  }
+
+  .v7-lobby-shell[data-mobile-lobby-tab="battle"] .v7-launch-wrap {
+    position: static !important;
+    background: none !important;
+    padding-top: 0 !important;
+    margin-top: 6px !important;
+  }
+
+  /* 5. ZERO-SCROLL MOBILE SHOP (4-Column Single-Row Offers | Gear & Stats Tab) */
   .v7-shop-shell {
     width: 100% !important;
-    padding: 8px 10px !important;
-    gap: 8px !important;
+    height: calc(100dvh - 10px) !important;
+    max-height: calc(100dvh - 10px) !important;
+    padding: 6px 8px !important;
+    gap: 6px !important;
     border-radius: 12px !important;
-    max-height: calc(100dvh - 14px) !important;
-    overflow-y: auto !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
   }
 
   .v7-shop-topbar {
     flex-direction: row !important;
     align-items: center !important;
     justify-content: space-between !important;
-    padding-bottom: 6px !important;
+    padding-bottom: 5px !important;
     gap: 6px !important;
+    flex-shrink: 0 !important;
   }
 
   .v7-shop-heading {
-    font-size: 15px !important;
+    font-size: 13.5px !important;
   }
 
   .v7-shop-sub {
-    font-size: 10px !important;
+    font-size: 9.5px !important;
   }
 
   .v7-gold-badge {
-    padding: 4px 9px !important;
-    font-size: 12.5px !important;
+    padding: 3px 8px !important;
+    font-size: 12px !important;
   }
 
   .v7-shop-controls .btn {
@@ -5938,70 +6074,125 @@ body {
     font-size: 11px !important;
   }
 
-  .v7-shop-body {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) 210px !important;
-    gap: 10px !important;
+  .v7-shop-shell .v7-inrun-hero-bar {
+    display: none !important;
   }
 
-  .v7-shop-main {
+  .v7-shop-body {
+    flex: 1 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+
+  /* Tab 1: Goods — 4 cards side-by-side in 1 row, ZERO scrolling! */
+  .v7-shop-shell[data-mobile-shop-tab="goods"] .v7-shop-body {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  .v7-shop-shell[data-mobile-shop-tab="goods"] .v7-arsenal-section,
+  .v7-shop-shell[data-mobile-shop-tab="goods"] .v7-shop-sidebar {
+    display: none !important;
+  }
+
+  .v7-shop-shell[data-mobile-shop-tab="goods"] .v7-shop-main {
+    flex: 1 !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+  }
+
+  .v7-shop-shell[data-mobile-shop-tab="goods"] .v7-offers-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    height: 100% !important;
+  }
+
+  .v7-shop-shell[data-mobile-shop-tab="goods"] .offer-card {
+    padding: 7px 7px !important;
+    gap: 4px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+  }
+
+  .v7-shop-shell[data-mobile-shop-tab="goods"] .offer-icon {
+    width: 34px !important;
+    height: 34px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .v7-shop-shell[data-mobile-shop-tab="goods"] .offer-card .card-title {
+    font-size: 12px !important;
+  }
+
+  .v7-shop-shell[data-mobile-shop-tab="goods"] .offer-card .card-sub {
+    font-size: 9.5px !important;
+  }
+
+  .v7-shop-shell[data-mobile-shop-tab="goods"] .offer-card .card-desc {
+    font-size: 10px !important;
+    margin: 3px 0 !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+  }
+
+  .v7-shop-shell[data-mobile-shop-tab="goods"] .offer-stats {
+    font-size: 9.8px !important;
+  }
+
+  .v7-shop-shell[data-mobile-shop-tab="goods"] .offer-actions .btn {
+    padding: 6px 6px !important;
+    font-size: 11px !important;
+  }
+
+  /* Tab 2: Gear & Stats — Weapons left + Stats/Relics right, ZERO scrolling! */
+  .v7-shop-shell[data-mobile-shop-tab="gear"] .v7-offers-grid {
+    display: none !important;
+  }
+
+  .v7-shop-shell[data-mobile-shop-tab="gear"] .v7-shop-body {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr) !important;
     gap: 8px !important;
   }
 
-  .v7-offers-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 6px !important;
-  }
-
-  .v7-offers-grid .offer-card {
+  .v7-shop-shell[data-mobile-shop-tab="gear"] .v7-arsenal-section {
     padding: 7px 8px !important;
-    gap: 5px !important;
-  }
-
-  .v7-arsenal-section {
-    padding: 7px 9px !important;
     gap: 6px !important;
+    height: 100% !important;
+    overflow-y: auto !important;
   }
 
   .inventory-grid,
   .inventory-grid.slots-7 {
-    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
-    gap: 4px !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 5px !important;
   }
 
   .v7-inv-slot {
-    padding: 5px 4px !important;
+    padding: 5px 5px !important;
   }
 
   .v7-inv-empty {
-    min-height: 76px !important;
+    min-height: 70px !important;
   }
 
   .v7-shop-sidebar {
     padding: 7px !important;
     gap: 6px !important;
+    height: 100% !important;
+    overflow-y: auto !important;
   }
 
-  .v7-inrun-hero-bar {
-    padding: 6px 8px !important;
-    gap: 4px !important;
-  }
-
-  .v7-inrun-hero-avatar {
-    width: 32px !important;
-    height: 32px !important;
-  }
-
-  .v7-inrun-hero-avatar img {
-    width: 28px !important;
-    height: 28px !important;
-  }
-
-  /* 5. MODALS (Level Up, Abyss Pact, Wave Report, Settings, Talents, Quests, Codex, Pause, Game Over) */
+  /* 6. COMPACT ZERO-SCROLL MODALS (Level Up, Abyss Pact, Wave Report, Revive, Pause, Game Over) */
   .modal-box {
-    padding: 10px 12px !important;
+    padding: 8px 12px !important;
     border-radius: 13px !important;
-    max-height: calc(100dvh - 14px) !important;
+    max-height: calc(100dvh - 10px) !important;
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch;
   }
@@ -6010,44 +6201,59 @@ body {
     flex-direction: row !important;
     align-items: center !important;
     justify-content: space-between !important;
-    margin-bottom: 8px !important;
+    margin-bottom: 6px !important;
     gap: 8px !important;
   }
 
   .modal-title {
-    font-size: 15.5px !important;
+    font-size: 14.5px !important;
   }
 
-  /* Side-by-side 3-card level-up & pact grids in landscape! */
   .upgrade-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 7px !important;
+    gap: 6px !important;
   }
 
   .upgrade-card {
-    padding: 8px !important;
-    gap: 5px !important;
+    padding: 7px !important;
+    gap: 4px !important;
+  }
+
+  .revive-options-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+
+  .revive-option-card {
+    padding: 8px 6px !important;
+    gap: 4px !important;
   }
 
   .ledger-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 7px !important;
+    gap: 6px !important;
   }
 
   .talents-grid,
   .talents-grid.five-col {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 6px !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 5px !important;
   }
 
   .codex-scroll-wrap {
-    max-height: calc(100dvh - 110px) !important;
+    max-height: calc(100dvh - 100px) !important;
   }
 
   .setting-row.col-mobile {
     flex-direction: row !important;
     align-items: center !important;
   }
+}
+
+/* Desktop hides mobile-only tab switchers & quick launch */
+.mobile-only-tabs,
+.mobile-quick-launch {
+  display: none;
 }
 
 /* Extra-compact phones in landscape (e.g. 640x360, 740x360) */
@@ -6059,14 +6265,11 @@ body {
     width: min(440px, 94vw);
   }
   .v7-hud-vitals {
-    width: 158px !important;
+    width: 152px !important;
   }
   .v7-minimap #hud-minimap {
-    width: 70px !important;
-    height: 48px !important;
-  }
-  .v7-skill-dock .weapon-hud-strip {
-    display: none !important;
+    width: 64px !important;
+    height: 44px !important;
   }
 }
 

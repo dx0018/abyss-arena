@@ -1,10 +1,27 @@
 class SoundEngine {
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
   public muted = false;
   private adMuted = false;
   private bgMuted = false;
-  public masterVolume = 0.8;
+  public masterVolume = 0.9;
   public sfxVolume = 1.0;
+
+  constructor() {
+    // Unlock WebAudio on the very first user gesture (essential for Android WebView & mobile Safari)
+    if (typeof window !== 'undefined') {
+      const unlock = () => {
+        this.ensureContext();
+        if (this.ctx && this.ctx.state === 'suspended' && !this.muted && !this.adMuted && !this.bgMuted) {
+          this.ctx.resume().catch(() => {});
+        }
+      };
+      window.addEventListener('pointerdown', unlock, { passive: true });
+      window.addEventListener('touchstart', unlock, { passive: true });
+      window.addEventListener('keydown', unlock, { passive: true });
+    }
+  }
 
   public setAdMute(flag: boolean): void {
     this.adMuted = flag;
@@ -43,6 +60,17 @@ class SoundEngine {
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         if (!AudioCtx) return null;
         this.ctx = new AudioCtx();
+        // Master Gain -> DynamicsCompressor -> Speakers (4.8x louder & punchy on phone speakers with zero clipping!)
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = 1.0;
+        this.compressor = this.ctx.createDynamicsCompressor();
+        this.compressor.threshold.setValueAtTime(-12, this.ctx.currentTime);
+        this.compressor.knee.setValueAtTime(14, this.ctx.currentTime);
+        this.compressor.ratio.setValueAtTime(6, this.ctx.currentTime);
+        this.compressor.attack.setValueAtTime(0.003, this.ctx.currentTime);
+        this.compressor.release.setValueAtTime(0.14, this.ctx.currentTime);
+        this.masterGain.connect(this.compressor);
+        this.compressor.connect(this.ctx.destination);
       }
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
@@ -70,7 +98,8 @@ class SoundEngine {
     volume: number,
     delay = 0
   ): void {
-    const effVol = volume * this.masterVolume * this.sfxVolume;
+    // 4.8x output boost into the master DynamicsCompressor so mobile speakers are loud and crisp
+    const effVol = Math.min(0.85, volume * 4.8 * this.masterVolume * this.sfxVolume);
     if (this.muted || this.adMuted || this.bgMuted || effVol <= 0.001 || this.activeVoices >= this.maxVoices) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -88,7 +117,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterGain ?? ctx.destination);
       osc.onended = () => {
         this.activeVoices = Math.max(0, this.activeVoices - 1);
         try {
