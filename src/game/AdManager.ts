@@ -1,4 +1,6 @@
-import { AD_CONFIG, MONETIZATION_RULES } from './AdConfig';
+import { Capacitor } from '@capacitor/core';
+import { AdMob, RewardAdOptions } from '@capacitor-community/admob';
+import { AD_CONFIG, getBuildPlatform, isAdsEnabled, MONETIZATION_RULES } from './AdConfig';
 import { GameSettings, getSettings } from './SettingsManager';
 import { sound } from './SoundEngine';
 import { t } from './i18n';
@@ -56,11 +58,11 @@ export interface RewardedAdRequest {
 export interface RewardedAdResult {
   rewarded: boolean;
   status: 'viewed' | 'dismissed' | 'unavailable' | 'error';
-  provider: 'google_h5' | 'demo';
+  provider: 'admob_native' | 'google_h5' | 'demo' | 'disabled';
 }
 
 export interface AdProviderStatus {
-  mode: 'google_h5' | 'demo';
+  mode: 'admob_native' | 'google_h5' | 'demo' | 'disabled';
   publisherId: string;
   testMode: boolean;
   sdkReady: boolean;
@@ -130,7 +132,13 @@ class AdManager {
   private initialized = false;
   private sdkReady = false;
   private adPlaying = false;
+  private admobPrepared = false;
+  private admobPreparing = false;
   private quota: DailyAdQuota = loadDailyQuota();
+
+  private isNativeAndroid(): boolean {
+    return Capacitor.isNativePlatform() && getBuildPlatform() === 'android';
+  }
 
   private hasValidGoogleClient(): boolean {
     return /^ca-pub-\d{10,}$/.test(AD_CONFIG.ADSENSE_PUBLISHER_ID);
@@ -140,6 +148,13 @@ class AdManager {
     if (this.initialized) return;
     this.initialized = true;
     this.quota = loadDailyQuota();
+
+    if (!isAdsEnabled()) return;
+
+    if (this.isNativeAndroid()) {
+      void this.initNativeAdMob();
+      return;
+    }
 
     if (this.hasValidGoogleClient()) {
       this.injectGoogleH5AdsSdk(AD_CONFIG.ADSENSE_PUBLISHER_ID, AD_CONFIG.ADSENSE_TEST_MODE);
@@ -155,6 +170,40 @@ class AdManager {
         }
       }
     });
+  }
+
+  private async initNativeAdMob(): Promise<void> {
+    try {
+      await AdMob.initialize({
+        initializeForTesting: AD_CONFIG.ADMOB_TEST_MODE
+      });
+      this.sdkReady = true;
+      void this.preloadNativeRewardedAd();
+    } catch (err) {
+      console.warn('[AdManager] Native AdMob init failed:', err);
+      this.sdkReady = false;
+    }
+  }
+
+  private async preloadNativeRewardedAd(): Promise<boolean> {
+    if (!this.isNativeAndroid() || this.admobPreparing) return this.admobPrepared;
+    if (this.admobPrepared) return true;
+    this.admobPreparing = true;
+    try {
+      const options: RewardAdOptions = {
+        adId: AD_CONFIG.ADMOB_REWARDED_AD_UNIT_ID,
+        isTesting: AD_CONFIG.ADMOB_TEST_MODE
+      };
+      await AdMob.prepareRewardVideoAd(options);
+      this.admobPrepared = true;
+      return true;
+    } catch (err) {
+      console.warn('[AdManager] AdMob prepareRewardVideoAd failed:', err);
+      this.admobPrepared = false;
+      return false;
+    } finally {
+      this.admobPreparing = false;
+    }
   }
 
   private injectGoogleH5AdsSdk(clientId: string, testMode: boolean): void {
@@ -201,6 +250,24 @@ class AdManager {
 
   public getStatus(): AdProviderStatus {
     this.quota = loadDailyQuota();
+    if (!isAdsEnabled()) {
+      return {
+        mode: 'disabled',
+        publisherId: '',
+        testMode: false,
+        sdkReady: false,
+        totalAdsWatched: this.quota.totalAdsWatched
+      };
+    }
+    if (this.isNativeAndroid()) {
+      return {
+        mode: 'admob_native',
+        publisherId: AD_CONFIG.ADMOB_REWARDED_AD_UNIT_ID,
+        testMode: AD_CONFIG.ADMOB_TEST_MODE,
+        sdkReady: this.sdkReady,
+        totalAdsWatched: this.quota.totalAdsWatched
+      };
+    }
     return {
       mode: this.hasValidGoogleClient() ? 'google_h5' : 'demo',
       publisherId: AD_CONFIG.ADSENSE_PUBLISHER_ID,
@@ -242,28 +309,71 @@ class AdManager {
   }
 
   /**
-   * 展示激励视频广告（严格遵循 Google H5 Games Ads Ad Placement API 规范）：
-   * - 仅由玩家主动点击触发（Opt-in）
-   * - 播放期间强制静音游戏音频并暂停游戏（beforeAd）
-   * - 完整看完触发 adViewed 才发放奖励；提前关闭触发 adDismissed 不发放奖励
-   * - 结束时无论成败均恢复音频与游戏状态（adBreakDone）
+   * 展示激励视频广告（三端自动适配）：
+   * - Android 原生：调用 Google AdMob 激励视频 SDK（绝不弹出网页模拟广告）
+   * - Web 网页版：已配 AdSense 用 H5 Ads，否则走内置演示模拟器方便测试流程
+   * - Steam PC 版：禁用广告直接返回 unavailable
    */
   public showRewardedAd(req: RewardedAdRequest): Promise<RewardedAdResult> {
+    if (!isAdsEnabled()) {
+      return Promise.resolve({
+        rewarded: false,
+        status: 'unavailable',
+        provider: 'disabled'
+      });
+    }
+
     if (this.adPlaying) {
       return Promise.resolve({
         rewarded: false,
         status: 'unavailable',
-        provider: this.hasValidGoogleClient() ? 'google_h5' : 'demo'
+        provider: this.isNativeAndroid() ? 'admob_native' : this.hasValidGoogleClient() ? 'google_h5' : 'demo'
       });
     }
 
     this.init();
     this.adPlaying = true;
 
+    if (this.isNativeAndroid()) {
+      return this.runNativeAdMobRewardedAd(req);
+    }
+
     if (this.hasValidGoogleClient() && typeof window.adBreak === 'function') {
       return this.runGoogleH5RewardedAd(req);
     }
     return this.runDemoRewardedAdOverlay(req);
+  }
+
+  private async runNativeAdMobRewardedAd(req: RewardedAdRequest): Promise<RewardedAdResult> {
+    sound.setAdMute(true);
+    req.onPause?.();
+    try {
+      if (!this.sdkReady) {
+        await this.initNativeAdMob();
+      }
+      const ready = await this.preloadNativeRewardedAd();
+      if (!ready) {
+        return { rewarded: false, status: 'unavailable', provider: 'admob_native' };
+      }
+
+      this.admobPrepared = false;
+      const reward = await AdMob.showRewardVideoAd();
+      const granted = Boolean(reward && (typeof reward.amount !== 'number' || reward.amount > 0));
+      if (granted) {
+        this.recordAdWatched();
+        return { rewarded: true, status: 'viewed', provider: 'admob_native' };
+      }
+      return { rewarded: false, status: 'dismissed', provider: 'admob_native' };
+    } catch (err) {
+      console.warn('[AdManager] AdMob showRewardVideoAd error:', err);
+      return { rewarded: false, status: 'dismissed', provider: 'admob_native' };
+    } finally {
+      sound.setAdMute(false);
+      req.onResume?.();
+      this.adPlaying = false;
+      // Preload the next rewarded video in the background for instant playback
+      void this.preloadNativeRewardedAd();
+    }
   }
 
   private runGoogleH5RewardedAd(req: RewardedAdRequest): Promise<RewardedAdResult> {
@@ -298,7 +408,6 @@ class AdManager {
           },
           beforeReward: (showAdFn) => {
             window.clearTimeout(safetyTimer);
-            // Player already clicked explicit Rewarded Ad opt-in CTA in game UI
             showAdFn();
           },
           adDismissed: () => {
@@ -324,8 +433,7 @@ class AdManager {
   }
 
   /**
-   * 尚未填入真实 Google AdSense Publisher ID 时的内置仿真激励广告播放器
-   * 完整模拟 Google H5 Ads 的 beforeAd(静音/暂停) -> 倒计时 -> adDismissed(提前退出无奖励) / adViewed(完播发奖) -> adBreakDone 生命周期
+   * 网页测试用内置仿真激励广告播放器（仅 Web 预览模式使用，Android APK 原生走 AdMob）
    */
   private runDemoRewardedAdOverlay(req: RewardedAdRequest): Promise<RewardedAdResult> {
     return new Promise((resolve) => {
@@ -333,7 +441,6 @@ class AdManager {
       let leftMs = totalSec * 1000;
       let finishedCountdown = false;
 
-      // beforeAd: pause & mute
       sound.setAdMute(true);
       req.onPause?.();
 
@@ -345,7 +452,7 @@ class AdManager {
           <div class="ad-sim-topbar">
             <div class="ad-sim-badge">
               <span class="ad-dot"></span>
-              <span>Google H5 Games Ads · ${t('演示模拟模式', 'Preview Simulator')}</span>
+              <span>Web Test Ads · ${t('网页测试模拟模式', 'Web Preview Simulator')}</span>
             </div>
             <button class="ad-sim-skip-btn" id="ad-sim-close-btn">✕ ${t('跳过（放弃奖励）', 'Skip (No Reward)')}</button>
           </div>
@@ -369,8 +476,8 @@ class AdManager {
 
             <div class="ad-sim-note" id="ad-sim-note">
               ${t(
-                '当前为本地演示模式（游戏音频已自动静音）。填入你的 Google AdSense ca-pub ID 后将自动拉取真实 Google 激励视频广告。',
-                'Demo preview mode (game audio auto-muted). Configure your Google AdSense ca-pub ID in AdConfig.ts to serve live Google H5 rewarded ads.'
+                '当前为网页测试模拟模式（游戏音频已自动静音）。打包 Android APK 后将自动调用原生 Google AdMob 激励广告。',
+                'Web test simulator (game audio auto-muted). Native Android builds automatically use Google AdMob rewarded ads.'
               )}
             </div>
           </div>
@@ -401,7 +508,6 @@ class AdManager {
       const cleanupAndResolve = (result: RewardedAdResult) => {
         window.clearInterval(timer);
         overlay.remove();
-        // adBreakDone: restore audio & game state
         sound.setAdMute(false);
         req.onResume?.();
         this.adPlaying = false;
@@ -441,8 +547,8 @@ class AdManager {
           }
           if (noteEl) {
             noteEl.textContent = t(
-              '激励广告播放完成，已触发 adViewed 回调，点击下方按钮即可领取奖励！',
-              'Rewarded ad completed (adViewed triggered). Click below to claim your reward!'
+              '激励广告播放完成，点击下方按钮即可领取奖励！',
+              'Rewarded ad completed. Click below to claim your reward!'
             );
           }
         }

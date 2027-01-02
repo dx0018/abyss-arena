@@ -54,7 +54,7 @@ import { getSpriteDataUrl } from '../game/PixelTextures';
 import { sound } from '../game/SoundEngine';
 import { getSettings, GraphicsQuality, JoystickMode, updateSettings } from '../game/SettingsManager';
 import { adManager } from '../game/AdManager';
-import { MONETIZATION_RULES } from '../game/AdConfig';
+import { isAdsEnabled, MONETIZATION_RULES } from '../game/AdConfig';
 import {
   getStatLabel,
   getTierName,
@@ -549,34 +549,43 @@ export class GameUI {
               </div>
             </div>
 
-            <div class="settings-card">
-              <div class="settings-section-title">🎬 ${t('激励广告与 Google H5 Ads 接口', 'Rewarded Ads · Google H5 Games Ads')}</div>
+            ${
+              isAdsEnabled()
+                ? `<div class="settings-card">
+              <div class="settings-section-title">🎬 ${t('激励广告引擎状态', 'Rewarded Ads Provider')}</div>
               <div class="setting-row">
                 <div>
                   <div>${t('当前广告引擎', 'Active Ad Provider')}</div>
                   <div class="card-sub" style="font-size:10.5px;">
                     ${
-                      adStat.mode === 'google_h5'
+                      adStat.mode === 'admob_native'
+                        ? t(
+                            `已接入 Google AdMob 原生 SDK${adStat.testMode ? ' · 官方测试广告位' : ' · 正式广告位'}`,
+                            `Google AdMob Native SDK${adStat.testMode ? ' · Test Ad Unit' : ' · Live'}`
+                          )
+                        : adStat.mode === 'google_h5'
                         ? t(
                             `已接入 Google AdSense H5 (${adStat.publisherId})${adStat.testMode ? ' · 测试模式' : ' · 正式模式'}`,
                             `Google H5 Games Ads (${adStat.publisherId})${adStat.testMode ? ' · Test Mode' : ' · Live'}`
                           )
                         : t(
-                            '演示模拟模式（可在 src/game/AdConfig.ts 填入 ca-pub ID 切换真实 Google 广告）',
-                            'Preview Simulator (add your ca-pub ID in src/game/AdConfig.ts for live Google H5 Ads)'
+                            '网页演示模拟模式（可在 src/game/AdConfig.ts 填入正式广告 ID）',
+                            'Web Preview Simulator (set live IDs in src/game/AdConfig.ts)'
                           )
                     }
                   </div>
                 </div>
-                <span class="ad-status-pill ${adStat.mode === 'google_h5' ? 'live' : 'demo'}">
-                  ${adStat.mode === 'google_h5' ? 'Google H5' : t('演示模式', 'Demo')}
+                <span class="ad-status-pill ${adStat.mode === 'admob_native' || adStat.mode === 'google_h5' ? 'live' : 'demo'}">
+                  ${adStat.mode === 'admob_native' ? 'AdMob' : adStat.mode === 'google_h5' ? 'Google H5' : t('演示模式', 'Demo')}
                 </span>
               </div>
               <div class="setting-row">
                 <span class="card-sub" style="font-size:11px;">${t(`已完整观看激励广告：${adStat.totalAdsWatched} 次`, `Rewarded Ads Watched: ${adStat.totalAdsWatched}`)}</span>
                 <button class="btn btn-sm btn-ad" id="set-test-ad">🎬 ${t('试看激励广告', 'Preview Rewarded Ad')}</button>
               </div>
-            </div>
+            </div>`
+                : ''
+            }
           </div>
         </div>
       </div>
@@ -1442,8 +1451,9 @@ export class GameUI {
 
   private renderTalentsModal(metaSave: MetaSaveData): void {
     const anyAllocated = Object.values(metaSave.talents).some((r) => r > 0);
-    const shardAdsLeft = adManager.getDailyTalentShardAdsLeft();
-    const freeUpAdsLeft = adManager.getDailyTalentFreeUpgradeAdsLeft();
+    const adsOn = isAdsEnabled();
+    const shardAdsLeft = adsOn ? adManager.getDailyTalentShardAdsLeft() : 0;
+    const freeUpAdsLeft = adsOn ? adManager.getDailyTalentFreeUpgradeAdsLeft() : 0;
     const shardBonus = MONETIZATION_RULES.DAILY_TALENT_AD_SHARDS_AMOUNT;
 
     const cards = META_TALENTS.map((rawT) => {
@@ -1498,9 +1508,13 @@ export class GameUI {
               )}</div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-sm btn-ad" id="btn-ad-talent-shards" ${shardAdsLeft <= 0 ? 'disabled' : ''}>
+              ${
+                adsOn
+                  ? `<button class="btn btn-sm btn-ad" id="btn-ad-talent-shards" ${shardAdsLeft <= 0 ? 'disabled' : ''}>
                 🎬 ${t(`看广告领 +${shardBonus}💎`, `Ad +${shardBonus}💎`)} (${shardAdsLeft}/${MONETIZATION_RULES.DAILY_TALENT_AD_SHARDS_LIMIT})
-              </button>
+              </button>`
+                  : ''
+              }
               <button class="btn btn-sm btn-danger" id="btn-reset-talents" ${anyAllocated ? '' : 'disabled'}>♻️ ${t('免费洗点', 'Free Reset')}</button>
               <div class="soul-pill">💎 ${metaSave.soulShards} ${t('魂晶', 'Shards')}</div>
               <button class="btn btn-primary" id="btn-close-talents" style="padding:8px 18px;font-size:14px;">${t('返回大厅', 'Back')}</button>
@@ -2590,9 +2604,10 @@ export class GameUI {
     const isNextMiniBoss = !isNextBoss && nextWave % 5 === 0;
     const isNextElite = !isNextBoss && !isNextMiniBoss && (nextWave === 3 || nextWave === 7 || nextWave === 9 || nextWave === 12 || nextWave === 14 || nextWave >= 16);
 
-    const adClaimAvail = state.shopAdClaimUsedWave !== state.wave;
-    const adGoldAvail = state.shopAdGoldUsedWave !== state.wave;
-    const adRerollAvail = state.shopAdRerollUsedWave !== state.wave;
+    const adsOn = isAdsEnabled();
+    const adClaimAvail = adsOn && state.shopAdClaimUsedWave !== state.wave;
+    const adGoldAvail = adsOn && state.shopAdGoldUsedWave !== state.wave;
+    const adRerollAvail = adsOn && state.shopAdRerollUsedWave !== state.wave;
     const adGoldBonus = MONETIZATION_RULES.SHOP_AD_GOLD_BASE + state.wave * MONETIZATION_RULES.SHOP_AD_GOLD_PER_WAVE;
 
     const offersHtml = state.shopOffers
@@ -3072,7 +3087,7 @@ export class GameUI {
             }
           </button>
           ${
-            !state.freeEnchantAvailable && state.gold < randCost && state.shopAdForgeUsedWave !== state.wave
+            isAdsEnabled() && !state.freeEnchantAvailable && state.gold < randCost && state.shopAdForgeUsedWave !== state.wave
               ? `<button class="btn btn-ad" id="btn-forge-ad-free">
                   🎬 ${t('没钱？看广告免费附魔（本波 1 次）', 'Short on Gold? Free Ad Enchant (1/wave)')}
                 </button>`
@@ -3168,7 +3183,9 @@ export class GameUI {
             </button>
           </div>
 
-          <div class="revive-option-card featured ${noCurrency ? 'pulse-focus' : ''}">
+          ${
+            isAdsEnabled()
+              ? `<div class="revive-option-card featured ${noCurrency ? 'pulse-focus' : ''}">
             <div class="revive-opt-tag">${noCurrency ? t('没钱救命推荐', 'FREE RESCUE') : t('免费复活', 'FREE')}</div>
             <div class="revive-opt-icon">🎬</div>
             <div class="revive-opt-title">${t('看广告免费复活', 'Watch Ad · Free Revive')}</div>
@@ -3176,7 +3193,9 @@ export class GameUI {
             <button class="btn btn-ad" id="btn-revive-ad">
               🎬 ${t('观看广告 · 免费复活', 'Watch Ad · Revive Free')}
             </button>
-          </div>
+          </div>`
+              : ''
+          }
         </div>
 
         <div style="text-align:center;margin-top:14px;">
@@ -3264,6 +3283,46 @@ export class GameUI {
       return;
     }
     this.openLeaveRunModal();
+  }
+
+  public closeTopOverlayOrSubModal(metaSave: MetaSaveData): boolean {
+    const settingsOverlay = this.root.querySelector('#settings-modal-overlay');
+    if (settingsOverlay) {
+      settingsOverlay.remove();
+      this.syncJoystickModeUI();
+      return true;
+    }
+    const leaveModal = this.root.querySelector('#leave-run-modal');
+    if (leaveModal) {
+      leaveModal.remove();
+      return true;
+    }
+    const closeForgeBtn = this.root.querySelector<HTMLButtonElement>('#btn-close-forge');
+    if (closeForgeBtn) {
+      closeForgeBtn.click();
+      return true;
+    }
+    if (this.activeSubModal !== 'none') {
+      this.renderBackFromSubModal(metaSave);
+      return true;
+    }
+    return false;
+  }
+
+  public showExitToast(message: string): void {
+    document.getElementById('abyss-exit-toast')?.remove();
+    const toast = document.createElement('div');
+    toast.id = 'abyss-exit-toast';
+    toast.textContent = message;
+    toast.style.cssText =
+      'position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:9999;' +
+      'padding:10px 20px;border-radius:999px;background:rgba(12,16,28,0.92);' +
+      'border:1px solid rgba(255,213,79,0.45);color:#fff2cc;font-size:13.5px;font-weight:700;' +
+      'box-shadow:0 8px 24px rgba(0,0,0,0.55);pointer-events:none;white-space:nowrap;';
+    document.body.appendChild(toast);
+    window.setTimeout(() => {
+      toast.remove();
+    }, 1850);
   }
 
   private openLeaveRunModal(): void {

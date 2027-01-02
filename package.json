@@ -6,12 +6,17 @@
   "scripts": {
     "dev": "vite --port 5173",
     "build": "tsc && vite build",
+    "build:web": "tsc && vite build",
+    "build:steam": "node -e \"process.env.VITE_PLATFORM='steam'; require('child_process').execSync('npm run build', {stdio:'inherit'})\"",
     "preview": "vite preview --port 4173",
-    "android:sync": "npm run build && npx cap sync android",
-    "android:apk": "npm run build && npx cap sync android && ./android/gradlew -p android assembleRelease"
+    "android:sync": "node scripts/build-android.mjs --sync-only",
+    "android:apk": "node scripts/build-android.mjs --apk",
+    "android:aab": "node scripts/build-android.mjs --aab"
   },
   "dependencies": {
+    "@capacitor-community/admob": "^7.2.0",
     "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.6.11",
     "phaser": "^3.88.2"
   },

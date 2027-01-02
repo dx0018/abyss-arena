@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import './style.css';
 import {
   AbyssPactOption,
@@ -100,6 +102,7 @@ class GameApp {
   private currentPacts: AbyssPactOption[] = [];
   private lastRunSummary: RunSummary | null = null;
   private isPaused = false;
+  private lastBackTapAt = 0;
   private currentUpgradeCards: UpgradeCard[] = [];
   private upgradeRerollCost = 5;
 
@@ -239,6 +242,7 @@ class GameApp {
     }
 
     this.installViewportAndOrientationSync();
+    this.installNativeAppLifecycle();
 
     window.addEventListener('keydown', (ev: KeyboardEvent) => {
       if (ev.key !== 'Escape') return;
@@ -368,6 +372,77 @@ class GameApp {
     );
 
     scheduleSync();
+  }
+
+  private installNativeAppLifecycle(): void {
+    const onBackground = () => {
+      sound.setBackgroundMute(true);
+      if (this.screenMode === 'combat' && !this.isPaused) {
+        this.handleTogglePause();
+      }
+    };
+
+    const onForeground = () => {
+      sound.setBackgroundMute(false);
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) onBackground();
+      else onForeground();
+    });
+
+    if (!Capacitor.isNativePlatform()) return;
+
+    void CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) onForeground();
+      else onBackground();
+    }).catch(() => {});
+
+    void CapApp.addListener('backButton', () => {
+      // 1. Close any open overlay / sub-modal (settings, leave-run, forge, talents, quests, codex)
+      if (this.ui.closeTopOverlayOrSubModal(this.metaSave)) {
+        return;
+      }
+
+      // 2. In active combat, toggle pause menu
+      if (this.screenMode === 'combat') {
+        this.handleTogglePause();
+        return;
+      }
+
+      // 3. On inter-wave modals (shop / report / levelup / pact / chest), toggle leave-run confirm
+      if (
+        this.screenMode === 'shop' ||
+        this.screenMode === 'wavereport' ||
+        this.screenMode === 'levelup' ||
+        this.screenMode === 'pact' ||
+        this.screenMode === 'chest'
+      ) {
+        this.ui.toggleLeaveRunModal();
+        return;
+      }
+
+      // 4. On revive modal, give up to go to run summary
+      if (this.screenMode === 'revive') {
+        this.handleGiveUpRevive();
+        return;
+      }
+
+      // 5. On lobby or game over screen, return to Home
+      if (this.screenMode === 'menu' || this.screenMode === 'gameover') {
+        this.returnToHome();
+        return;
+      }
+
+      // 6. On Home screen, double-tap Back within 2s to exit app cleanly
+      const now = Date.now();
+      if (now - this.lastBackTapAt < 2000) {
+        void CapApp.exitApp();
+      } else {
+        this.lastBackTapAt = now;
+        this.ui.showExitToast(t('再按一次返回键退出游戏', 'Press Back again to exit'));
+      }
+    }).catch(() => {});
   }
 
   private handleUpgradeTalent(talentId: string): void {

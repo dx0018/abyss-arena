@@ -2,18 +2,40 @@ class SoundEngine {
   private ctx: AudioContext | null = null;
   public muted = false;
   private adMuted = false;
+  private bgMuted = false;
   public masterVolume = 0.8;
   public sfxVolume = 1.0;
 
   public setAdMute(flag: boolean): void {
     this.adMuted = flag;
+    this.syncAudioContextState();
+  }
+
+  public setBackgroundMute(flag: boolean): void {
+    this.bgMuted = flag;
+    this.syncAudioContextState();
+  }
+
+  private syncAudioContextState(): void {
+    if (!this.ctx) return;
+    try {
+      if (this.muted || this.adMuted || this.bgMuted) {
+        if (this.ctx.state === 'running') {
+          this.ctx.suspend().catch(() => {});
+        }
+      } else if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    } catch {
+      // ignore
+    }
   }
   private lastPlayTime: Record<string, number> = {};
   private activeVoices = 0;
   private readonly maxVoices = 16;
 
   private ensureContext(): AudioContext | null {
-    if (this.muted || this.adMuted) return null;
+    if (this.muted || this.adMuted || this.bgMuted) return null;
     try {
       if (!this.ctx) {
         const AudioCtx =
@@ -49,7 +71,7 @@ class SoundEngine {
     delay = 0
   ): void {
     const effVol = volume * this.masterVolume * this.sfxVolume;
-    if (this.muted || this.adMuted || effVol <= 0.001 || this.activeVoices >= this.maxVoices) return;
+    if (this.muted || this.adMuted || this.bgMuted || effVol <= 0.001 || this.activeVoices >= this.maxVoices) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
