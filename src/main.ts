@@ -210,9 +210,17 @@ class GameApp {
       backgroundColor: '#07090f',
       pixelArt: false,
       antialias: true,
-      roundPixels: false,
+      roundPixels: true,
+      powerPreference: 'high-performance',
       disablePreFX: true,
       disablePostFX: true,
+      fps: {
+        target: 60,
+        smoothStep: true
+      },
+      input: {
+        gamepad: true
+      },
       scale: {
         mode: Phaser.Scale.RESIZE,
         autoCenter: Phaser.Scale.CENTER_BOTH
@@ -230,6 +238,8 @@ class GameApp {
       this.game = new Phaser.Game(makeConfig(Phaser.CANVAS, this.scene));
     }
 
+    this.installViewportAndOrientationSync();
+
     window.addEventListener('keydown', (ev: KeyboardEvent) => {
       if (ev.key !== 'Escape') return;
       if (
@@ -243,6 +253,121 @@ class GameApp {
         this.ui.toggleLeaveRunModal();
       }
     });
+  }
+
+  private installViewportAndOrientationSync(): void {
+    let portraitDismissed = false;
+    let resizeTimer: number | null = null;
+    const isNativeCapacitor = Boolean(
+      (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+    );
+
+    const ensureGuardEl = (): HTMLElement => {
+      let guard = document.getElementById('portrait-rotate-guard');
+      if (!guard) {
+        guard = document.createElement('div');
+        guard.id = 'portrait-rotate-guard';
+        guard.className = 'portrait-rotate-guard';
+        document.getElementById('app')?.appendChild(guard);
+      }
+      return guard;
+    };
+
+    const tryLockLandscape = async (): Promise<void> => {
+      try {
+        const docEl = document.documentElement as HTMLElement & {
+          webkitRequestFullscreen?: () => Promise<void>;
+        };
+        if (!document.fullscreenElement) {
+          if (docEl.requestFullscreen) await docEl.requestFullscreen().catch(() => {});
+          else if (docEl.webkitRequestFullscreen) await docEl.webkitRequestFullscreen().catch(() => {});
+        }
+        const ori = screen.orientation as ScreenOrientation & { lock?: (type: string) => Promise<void> };
+        if (ori?.lock) {
+          await ori.lock('landscape').catch(() => {});
+        }
+      } catch {
+        // Ignore browser restriction errors (e.g. iOS Safari)
+      }
+    };
+
+    const syncNow = () => {
+      const container = document.getElementById('game-container');
+      const vv = window.visualViewport;
+      const w = Math.max(320, Math.round(container?.clientWidth || vv?.width || window.innerWidth || 1280));
+      const h = Math.max(240, Math.round(container?.clientHeight || vv?.height || window.innerHeight || 720));
+
+      const isTouch = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+      const isLandscape = w >= h;
+      const isMobileLandscape = isLandscape && (h <= 560 || (isTouch && h <= 640));
+      const isMobilePortrait = !isLandscape && w <= 760 && isTouch;
+
+      document.body.classList.toggle('is-touch-device', isTouch);
+      document.body.classList.toggle('is-mobile-landscape', isMobileLandscape);
+      document.body.classList.toggle('is-mobile-portrait', isMobilePortrait);
+
+      if (this.game?.scale && (this.game.scale.width !== w || this.game.scale.height !== h)) {
+        this.game.scale.resize(w, h);
+      }
+
+      if (isLandscape) {
+        portraitDismissed = false;
+      }
+
+      // Show a clean rotation helper on mobile web browsers held in portrait (Android APK forces landscape natively)
+      const guard = ensureGuardEl();
+      if (isMobilePortrait && !isNativeCapacitor && !portraitDismissed) {
+        guard.innerHTML = `
+          <div class="portrait-guard-card">
+            <div class="portrait-phone-ico">📱↻</div>
+            <div class="portrait-guard-title">${t('请横屏游玩《深渊裂隙》', 'Rotate to Landscape')}</div>
+            <div class="portrait-guard-sub">${t('横屏模式下可获得完整视野与最佳摇杆技能手感', 'Landscape mode gives full arena visibility and ergonomic touch controls')}</div>
+            <div class="portrait-guard-actions">
+              <button class="btn btn-primary" id="btn-force-landscape">🔄 ${t('一键横屏全屏', 'Enter Landscape')}</button>
+              <button class="btn btn-sm" id="btn-ignore-portrait">${t('仍以竖屏继续', 'Continue in Portrait')}</button>
+            </div>
+          </div>
+        `;
+        guard.classList.add('visible');
+        guard.querySelector('#btn-force-landscape')?.addEventListener('click', () => {
+          void tryLockLandscape().finally(() => scheduleSync());
+        });
+        guard.querySelector('#btn-ignore-portrait')?.addEventListener('click', () => {
+          portraitDismissed = true;
+          guard.classList.remove('visible');
+        });
+      } else {
+        guard.classList.remove('visible');
+      }
+    };
+
+    const scheduleSync = () => {
+      syncNow();
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        resizeTimer = null;
+        syncNow();
+      }, 160);
+    };
+
+    window.addEventListener('resize', scheduleSync);
+    window.addEventListener('orientationchange', scheduleSync);
+    document.addEventListener('fullscreenchange', scheduleSync);
+    window.visualViewport?.addEventListener('resize', scheduleSync);
+
+    // Opportunistically lock landscape on first tap in mobile browsers when fullscreen is active
+    window.addEventListener(
+      'pointerdown',
+      () => {
+        if (document.fullscreenElement) {
+          const ori = screen.orientation as ScreenOrientation & { lock?: (type: string) => Promise<void> };
+          void ori?.lock?.('landscape')?.catch(() => {});
+        }
+      },
+      { passive: true }
+    );
+
+    scheduleSync();
   }
 
   private handleUpgradeTalent(talentId: string): void {
@@ -419,6 +544,13 @@ class GameApp {
     this.isPaused = false;
     this.screenMode = 'combat';
     this.ui.mountCombatHud(this.runState);
+    const isBoss =
+      this.runState.isEndless
+        ? this.runState.wave % 10 === 0
+        : this.runState.runMode === 'expedition_20'
+        ? this.runState.wave === 10 || this.runState.wave >= 20
+        : this.runState.wave >= this.runState.totalWaves;
+    this.ui.triggerWaveTransition(isBoss);
     this.scene.startWave(this.runState);
   }
 

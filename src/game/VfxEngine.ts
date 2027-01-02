@@ -123,6 +123,16 @@ export class VfxEngine {
   private bolts: BranchedBolt[] = [];
   private tethers: EnergyTether[] = [];
   private lines: DirectionalBeamLine[] = [];
+  private qualityParticleMult = 1;
+  private maxPoolCap = MAX_POOL_SPRITES;
+
+  public onLightPulse?: (x: number, y: number, radius: number, color: number, intensity: number, duration: number) => void;
+  public onShockwave?: (x: number, y: number, radius: number, strength: number) => void;
+
+  public setQualityTier(tier: 'high' | 'medium' | 'low'): void {
+    this.qualityParticleMult = tier === 'high' ? 1 : tier === 'medium' ? 0.78 : 0.52;
+    this.maxPoolCap = tier === 'high' ? MAX_POOL_SPRITES : tier === 'medium' ? 280 : 190;
+  }
 
   public bindScene(scene: Phaser.Scene): void {
     this.destroyPool();
@@ -190,7 +200,7 @@ export class VfxEngine {
     }
 
     if (!slot) {
-      if (this.pool.length < MAX_POOL_SPRITES) {
+      if (this.pool.length < this.maxPoolCap) {
         const img = this.scene.add.image(-9999, -9999, texKey).setVisible(false).setActive(false);
         slot = {
           img,
@@ -302,6 +312,10 @@ export class VfxEngine {
       maxAlpha: 0.85,
       additive: true
     });
+    if (radius >= 68) {
+      this.onLightPulse?.(x, y, Math.min(240, radius * 1.35), color, 0.62, Math.min(0.32, duration));
+      this.onShockwave?.(x, y, radius * 1.15, 0.72);
+    }
   }
 
   public spawnCustomGhost(
@@ -340,8 +354,14 @@ export class VfxEngine {
   ): void {
     const sec = opts?.secondaryColor ?? 0xfff4c2;
     const angle = opts?.angle ?? 0;
-    const pScale = opts?.particleScale ?? 1;
+    const pScale = (opts?.particleScale ?? 1) * this.qualityParticleMult;
     const n = (count: number) => Math.max(2, Math.round(count * pScale));
+
+    // Automatically couple every signature spell/explosion into pixel dynamic lighting & interactive foliage!
+    this.onLightPulse?.(x, y, Math.max(115, Math.min(310, radius * 1.55)), color, 0.82, Math.min(0.42, duration * 0.85));
+    if (radius >= 75) {
+      this.onShockwave?.(x, y, radius * 1.25, Math.min(1.4, radius / 130));
+    }
 
     switch (kind) {
       case 'holy_judgment': {
@@ -1177,6 +1197,9 @@ export class VfxEngine {
     // Volumetric bloom halo + optical flare star + flying comet sparks at EVERY jumped target!
     for (let i = 1; i < nodes.length; i++) {
       const [nx, ny] = nodes[i];
+      if (i <= 2) {
+        this.onLightPulse?.(nx, ny, 145, color, 0.78, Math.min(0.26, duration));
+      }
       this.acquireSprite('vfx_glow_soft', {
         x: nx,
         y: ny,
@@ -1200,7 +1223,7 @@ export class VfxEngine {
         maxAlpha: 0.96,
         duration: duration * 0.78
       });
-      this.spawnBurstParticles(nx, ny, 'spark', color, 5, {
+      this.spawnBurstParticles(nx, ny, 'spark', color, Math.max(2, Math.round(5 * this.qualityParticleMult)), {
         speedMin: 110,
         speedMax: 260,
         sizeMin: 5,
@@ -1258,6 +1281,9 @@ export class VfxEngine {
     const height = opts?.height ?? 340;
     const rot = Math.atan2(tiltX, height); // Slight diagonal tilt for comets/starfall!
     const widthScale = Math.max(0.45, ((opts?.width ?? 22) / 22) * Math.min(1.5, impactRadius / 85));
+
+    this.onLightPulse?.(x, y, Math.max(170, impactRadius * 2.1), color, 0.96, dur);
+    this.onShockwave?.(x, y, Math.max(130, impactRadius * 1.4), 1.15);
 
     // Volumetric feathered column sprite anchored at ground impact point!
     this.acquireSprite('vfx_sky_pillar', {
@@ -1350,6 +1376,7 @@ export class VfxEngine {
     secondaryColor = 0xffffff
   ): void {
     const sc = Math.max(0.42, (radius / 118) * Math.min(1.3, Math.max(0.8, spread / 1.6)));
+    this.onLightPulse?.(x + Math.cos(angle) * radius * 0.42, y + Math.sin(angle) * radius * 0.42, Math.min(165, radius * 1.15), color, 0.52, 0.18);
     // Outer tinted luminous blade trail
     this.acquireSprite('vfx_slash_crescent', {
       x,

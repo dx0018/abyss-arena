@@ -52,7 +52,7 @@ import {
 } from '../game/MetaProgression';
 import { getSpriteDataUrl } from '../game/PixelTextures';
 import { sound } from '../game/SoundEngine';
-import { getSettings, JoystickMode, updateSettings } from '../game/SettingsManager';
+import { getSettings, GraphicsQuality, JoystickMode, updateSettings } from '../game/SettingsManager';
 import { adManager } from '../game/AdManager';
 import { MONETIZATION_RULES } from '../game/AdConfig';
 import {
@@ -248,6 +248,49 @@ export class GameUI {
   private showShopHeroDetails = false;
   private keyboardHiddenJoystick = false;
   private joyCleanupFn: (() => void) | null = null;
+  private hudDom: {
+    hpFill: HTMLElement | null;
+    hpTrail: HTMLElement | null;
+    shieldFill: HTMLElement | null;
+    hpText: HTMLElement | null;
+    mpFill: HTMLElement | null;
+    mpText: HTMLElement | null;
+    xpFill: HTMLElement | null;
+    lvlText: HTMLElement | null;
+    xpText: HTMLElement | null;
+    gold: HTMLElement | null;
+    kills: HTMLElement | null;
+    lowHp: HTMLElement | null;
+    pendingLvl: HTMLElement | null;
+    waveLabel: HTMLElement | null;
+    waveBox: HTMLElement | null;
+    waveTimer: HTMLElement | null;
+    groundLoot: HTMLElement | null;
+    waveEvent: HTMLElement | null;
+    aimBtn: HTMLElement | null;
+    muteBtn: HTMLElement | null;
+    dodgeBox: HTMLElement | null;
+    dodgeCd: HTMLElement | null;
+    dodgeSub: HTMLElement | null;
+    skillBox: HTMLElement | null;
+    skillCd: HTMLElement | null;
+    skillSub: HTMLElement | null;
+    ultBox: HTMLElement | null;
+    ultCd: HTMLElement | null;
+    ultSub: HTMLElement | null;
+    comboContainer: HTMLElement | null;
+    bossContainer: HTMLElement | null;
+    bannerContainer: HTMLElement | null;
+    fpsPill: HTMLElement | null;
+    irisEl: HTMLElement | null;
+    minimapCanvas: HTMLCanvasElement | null;
+    minimapCtx: CanvasRenderingContext2D | null;
+  } | null = null;
+  private lastPendingHtml = '';
+  private lastGroundLootHtml = '';
+  private lastWaveEventHtml = '';
+  private lastComboTier = '';
+  private lastBossKey = '';
 
   public setTalentsToast(msg: string): void {
     this.talentsToastMsg = msg;
@@ -399,13 +442,13 @@ export class GameUI {
     const wrap = isOverlay ? document.createElement('div') : null;
     const html = `
       <div class="screen-overlay ${isOverlay ? 'transparent-dim' : ''}" id="settings-modal-overlay" style="${isOverlay ? 'z-index:50;' : ''}">
-        <div class="modal-box" style="max-width:620px;border-color:var(--border-gold);">
-          <div class="modal-header" style="margin-bottom:14px;">
+        <div class="modal-box" style="max-width:620px;border-color:var(--border-gold);padding-top:0;">
+          <div class="modal-header" style="position:sticky;top:0;z-index:4;padding:18px 0 12px;margin-bottom:12px;background:rgba(17,20,33,0.97);border-bottom:1px solid rgba(255,213,74,0.16);">
             <div>
               <div class="modal-title">⚙️ ${t('游戏设置', 'Game Settings')}</div>
               <div class="card-sub">${t('所有设置自动保存 · 随时可在首页、备战厅或暂停菜单调整', 'Auto-saved · Change anytime from Home, Lobby, or Pause')}</div>
             </div>
-            <button class="btn btn-primary" id="btn-close-settings" style="padding:7px 18px;font-size:13.5px;">${t('完成返回', 'Done')}</button>
+            <button class="btn btn-primary" id="btn-close-settings" style="padding:7px 18px;font-size:13.5px;flex-shrink:0;">${t('完成返回', 'Done')}</button>
           </div>
 
           <div class="settings-sections">
@@ -453,6 +496,40 @@ export class GameUI {
                   <div class="card-sub" style="font-size:10.5px;">${t('电脑键鼠游玩时自动隐藏屏幕摇杆，触屏时立即恢复', 'Hides joystick on keyboard movement; reappears on touch')}</div>
                 </div>
                 <button class="btn btn-sm ${s.autoHideJoyOnKeyboard ? 'btn-gold' : ''}" id="set-toggle-kb-hide">${s.autoHideJoyOnKeyboard ? `✅ ${t('开启', 'ON')}` : `⬜ ${t('关闭', 'OFF')}`}</button>
+              </div>
+            </div>
+
+            <div class="settings-card">
+              <div class="settings-section-title">✨ ${t('像素光影与 60 帧画质优化', 'Pixel Lighting & 60 FPS Graphics')}</div>
+              <div class="setting-row col-mobile">
+                <div>
+                  <div>${t('画质与性能档位', 'Graphics Quality Preset')}</div>
+                  <div class="card-sub" style="font-size:10.5px;">${t('智能模式会在 APK/低配设备上自动微调光影分辨率，确保顺滑 60 帧', 'Auto adjusts lighting & foliage resolution dynamically to lock 60 FPS on mobile & PC')}</div>
+                </div>
+                <div class="seg-group">
+                  <button class="btn btn-sm ${s.graphicsQuality === 'auto' ? 'btn-gold' : ''}" data-gfx-mode="auto">⚡ ${t('智能60帧', 'Auto')}</button>
+                  <button class="btn btn-sm ${s.graphicsQuality === 'high' ? 'btn-gold' : ''}" data-gfx-mode="high">${t('高', 'High')}</button>
+                  <button class="btn btn-sm ${s.graphicsQuality === 'medium' ? 'btn-gold' : ''}" data-gfx-mode="medium">${t('中', 'Med')}</button>
+                  <button class="btn btn-sm ${s.graphicsQuality === 'low' ? 'btn-gold' : ''}" data-gfx-mode="low">${t('省电', 'Low')}</button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div>🕯️ ${t('像素动态光影与投射阴影', 'Pixel Dynamic Lighting & Shadows')}</div>
+                  <div class="card-sub" style="font-size:10.5px;">${t('阶梯抖动像素光照、火盆摇曳、技能闪光与2.5D方向阴影', 'Bayer-dithered pixel light pools, flickering braziers, spell flashes & 2.5D cast shadows')}</div>
+                </div>
+                <button class="btn btn-sm ${s.pixelLighting ? 'btn-gold' : ''}" id="set-toggle-lighting">${s.pixelLighting ? `✅ ${t('开启', 'ON')}` : `⬜ ${t('关闭', 'OFF')}`}</button>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div>🌿 ${t('动态摇曳草丛与脚印交互', 'Interactive Foliage & Ground Tracks')}</div>
+                  <div class="card-sub" style="font-size:10.5px;">${t('风浪摆动草丛/晶体、角色拨草、雪地沙地脚印与遮挡透视', 'Wind-wave grass/crystals, physical entity parting, biome footprints & pillar see-through')}</div>
+                </div>
+                <button class="btn btn-sm ${s.dynamicFoliage ? 'btn-gold' : ''}" id="set-toggle-foliage">${s.dynamicFoliage ? `✅ ${t('开启', 'ON')}` : `⬜ ${t('关闭', 'OFF')}`}</button>
+              </div>
+              <div class="setting-row">
+                <span>📊 ${t('战斗界面显示实时 FPS', 'Show Live FPS Counter')}</span>
+                <button class="btn btn-sm ${s.showFps ? 'btn-gold' : ''}" id="set-toggle-fps">${s.showFps ? `✅ ${t('开启', 'ON')}` : `⬜ ${t('关闭', 'OFF')}`}</button>
               </div>
             </div>
 
@@ -516,12 +593,14 @@ export class GameUI {
       container = this.root;
     }
 
+    let cleanupEsc: (() => void) | null = null;
+    const modalBoxEl = container.querySelector<HTMLElement>('.modal-box');
     const rerender = () => {
-      if (isOverlay) {
-        this.renderSettingsModal(onClose, true);
-      } else {
-        this.renderSettingsModal(onClose, false);
-      }
+      const prevScroll = modalBoxEl?.scrollTop ?? 0;
+      cleanupEsc?.();
+      this.renderSettingsModal(onClose, isOverlay);
+      const nextBox = (isOverlay ? this.root.querySelector('#settings-modal-overlay') : this.root)?.querySelector<HTMLElement>('.modal-box');
+      if (nextBox && prevScroll > 0) nextBox.scrollTop = prevScroll;
     };
 
     const masterSlider = container.querySelector<HTMLInputElement>('#set-master-vol');
@@ -562,6 +641,25 @@ export class GameUI {
       this.syncJoystickModeUI();
       rerender();
     });
+    container.querySelectorAll<HTMLElement>('[data-gfx-mode]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const mode = el.dataset.gfxMode as GraphicsQuality;
+        updateSettings({ graphicsQuality: mode });
+        rerender();
+      });
+    });
+    container.querySelector('#set-toggle-lighting')?.addEventListener('click', () => {
+      updateSettings({ pixelLighting: !getSettings().pixelLighting });
+      rerender();
+    });
+    container.querySelector('#set-toggle-foliage')?.addEventListener('click', () => {
+      updateSettings({ dynamicFoliage: !getSettings().dynamicFoliage });
+      rerender();
+    });
+    container.querySelector('#set-toggle-fps')?.addEventListener('click', () => {
+      updateSettings({ showFps: !getSettings().showFps });
+      rerender();
+    });
     container.querySelector('#set-toggle-shake')?.addEventListener('click', () => {
       updateSettings({ screenShake: !getSettings().screenShake });
       rerender();
@@ -582,10 +680,24 @@ export class GameUI {
       });
       rerender();
     });
-    container.querySelector('#btn-close-settings')?.addEventListener('click', () => {
+    const onEsc = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        closeSettings();
+      }
+    };
+    cleanupEsc = () => window.removeEventListener('keydown', onEsc);
+    const closeSettings = () => {
+      cleanupEsc?.();
       if (isOverlay) container.remove();
       onClose();
+    };
+    window.addEventListener('keydown', onEsc);
+    const overlayEl = isOverlay ? container : container.querySelector<HTMLElement>('#settings-modal-overlay');
+    overlayEl?.addEventListener('click', (ev) => {
+      if (ev.target === overlayEl) closeSettings();
     });
+    container.querySelector('#btn-close-settings')?.addEventListener('click', closeSettings);
   }
 
   public renderMenu(metaSave: MetaSaveData): void {
@@ -1459,6 +1571,7 @@ export class GameUI {
     this.root.innerHTML = `
       <div class="combat-vignette"></div>
       <div class="low-hp-vignette" id="hud-low-hp"></div>
+      <div class="wave-iris-transition" id="hud-wave-iris"></div>
       <div class="touch-joy-zone" id="touch-joy-zone">
         <div class="touch-joy-base" id="touch-joy-base">
           <div class="touch-joy-knob" id="touch-joy-knob"></div>
@@ -1473,6 +1586,7 @@ export class GameUI {
               </div>
               <div class="v7-vitals-bars">
                 <div class="bar-row">
+                  <div class="bar-fill hp-trail" id="hud-hp-trail" style="width:100%"></div>
                   <div class="bar-fill hp" id="hud-hp-fill" style="width:100%"></div>
                   <div class="bar-fill shield" id="hud-shield-fill" style="width:0%"></div>
                   <div class="bar-text"><span>HP</span><span id="hud-hp-text">-- / --</span></div>
@@ -1492,6 +1606,7 @@ export class GameUI {
               <span>💀 <span id="hud-kills">0</span></span>
               <span id="hud-pending-lvl"></span>
             </div>
+            <div class="hud-fps-pill ${getSettings().showFps ? 'visible' : ''}" id="hud-fps-pill">60 FPS</div>
           </div>
 
           <div class="hud-center">
@@ -1547,6 +1662,53 @@ export class GameUI {
       </div>
     `;
 
+    // Cache every HUD DOM node once so 12.5Hz HUD ticks perform zero querySelector scans!
+    const minimapCanvas = this.root.querySelector<HTMLCanvasElement>('#hud-minimap');
+    this.hudDom = {
+      hpFill: this.root.querySelector('#hud-hp-fill'),
+      hpTrail: this.root.querySelector('#hud-hp-trail'),
+      shieldFill: this.root.querySelector('#hud-shield-fill'),
+      hpText: this.root.querySelector('#hud-hp-text'),
+      mpFill: this.root.querySelector('#hud-mp-fill'),
+      mpText: this.root.querySelector('#hud-mp-text'),
+      xpFill: this.root.querySelector('#hud-xp-fill'),
+      lvlText: this.root.querySelector('#hud-lvl-text'),
+      xpText: this.root.querySelector('#hud-xp-text'),
+      gold: this.root.querySelector('#hud-gold'),
+      kills: this.root.querySelector('#hud-kills'),
+      lowHp: this.root.querySelector('#hud-low-hp'),
+      pendingLvl: this.root.querySelector('#hud-pending-lvl'),
+      waveLabel: this.root.querySelector('#hud-wave-label'),
+      waveBox: this.root.querySelector('#hud-wave-box'),
+      waveTimer: this.root.querySelector('#hud-wave-timer'),
+      groundLoot: this.root.querySelector('#hud-ground-loot'),
+      waveEvent: this.root.querySelector('#hud-wave-event'),
+      aimBtn: this.root.querySelector('#hud-aim-btn'),
+      muteBtn: this.root.querySelector('#hud-mute-btn'),
+      dodgeBox: this.root.querySelector('#hud-dodge-box'),
+      dodgeCd: this.root.querySelector('#hud-dodge-cd'),
+      dodgeSub: this.root.querySelector('#hud-dodge-sub'),
+      skillBox: this.root.querySelector('#hud-skill-box'),
+      skillCd: this.root.querySelector('#hud-skill-cd'),
+      skillSub: this.root.querySelector('#hud-skill-sub'),
+      ultBox: this.root.querySelector('#hud-ult-box'),
+      ultCd: this.root.querySelector('#hud-ult-cd'),
+      ultSub: this.root.querySelector('#hud-ult-sub'),
+      comboContainer: this.root.querySelector('#hud-combo-container'),
+      bossContainer: this.root.querySelector('#hud-boss-container'),
+      bannerContainer: this.root.querySelector('#hud-banner-container'),
+      fpsPill: this.root.querySelector('#hud-fps-pill'),
+      irisEl: this.root.querySelector('#hud-wave-iris'),
+      minimapCanvas,
+      minimapCtx: minimapCanvas ? minimapCanvas.getContext('2d') : null
+    };
+    this.lastPendingHtml = '';
+    this.lastGroundLootHtml = '';
+    this.lastWaveEventHtml = '';
+    this.lastComboTier = '';
+    this.lastBossKey = '';
+    this.lastBannerText = '';
+
     this.root.querySelector<HTMLButtonElement>('#hud-aim-btn')?.addEventListener('click', (e) => {
       (e.currentTarget as HTMLButtonElement).blur();
       this.actions.onToggleAimMode();
@@ -1578,6 +1740,16 @@ export class GameUI {
     bindActionBtn('#hud-ult-box', () => this.actions.onTriggerUlt());
 
     this.bindVirtualJoystick();
+  }
+
+  public triggerWaveTransition(isBoss = false): void {
+    const iris = this.hudDom?.irisEl ?? this.root.querySelector<HTMLElement>('#hud-wave-iris');
+    if (!iris) return;
+    iris.classList.remove('play', 'boss-iris');
+    if (isBoss) iris.classList.add('boss-iris');
+    // Force single frame reflow only on wave transition start (never during combat)
+    void iris.offsetWidth;
+    iris.classList.add('play');
   }
 
   private cleanupJoystickListeners(): void {
@@ -1724,27 +1896,27 @@ export class GameUI {
   }
 
   public updateCombatHud(snap: HudSnapshot, muted: boolean): void {
-    if (!this.hudMounted) return;
+    if (!this.hudMounted || !this.hudDom) return;
+    const dom = this.hudDom;
 
     const hpPct = Math.max(0, Math.min(100, (snap.hp / Math.max(1, snap.maxHp)) * 100));
     const shieldPct = Math.max(0, Math.min(100, (snap.shield / Math.max(1, snap.maxHp)) * 100));
     const mpPct = Math.max(0, Math.min(100, (snap.mp / Math.max(1, snap.maxMp)) * 100));
     const xpPct = Math.max(0, Math.min(100, (snap.xp / Math.max(1, snap.xpToNext)) * 100));
 
-    const setW = (id: string, pct: number) => {
-      const el = this.root.querySelector<HTMLElement>(id);
-      if (el) el.style.width = `${pct}%`;
+    const setW = (el: HTMLElement | null, pct: number) => {
+      if (el) el.style.width = `${pct.toFixed(1)}%`;
     };
-    const setT = (id: string, txt: string) => {
-      const el = this.root.querySelector<HTMLElement>(id);
-      if (el) el.textContent = txt;
+    const setT = (el: HTMLElement | null, txt: string) => {
+      if (el && el.textContent !== txt) el.textContent = txt;
     };
 
     const isNarrow = window.innerWidth <= 600;
-    setW('#hud-hp-fill', hpPct);
-    setW('#hud-shield-fill', shieldPct);
+    setW(dom.hpFill, hpPct);
+    setW(dom.hpTrail, hpPct);
+    setW(dom.shieldFill, shieldPct);
     setT(
-      '#hud-hp-text',
+      dom.hpText,
       snap.shield > 0
         ? isNarrow
           ? `${snap.hp}/${snap.maxHp}+${snap.shield}`
@@ -1753,23 +1925,36 @@ export class GameUI {
         ? `${snap.hp}/${snap.maxHp}`
         : `${snap.hp} / ${snap.maxHp}`
     );
-    setW('#hud-mp-fill', mpPct);
-    setT('#hud-mp-text', isNarrow ? `${snap.mp}/${snap.maxMp}` : `${snap.mp} / ${snap.maxMp} (+${snap.mpRegen}/s)`);
-    setW('#hud-xp-fill', xpPct);
-    setT('#hud-lvl-text', `Lv.${snap.level}`);
-    setT('#hud-xp-text', `${snap.xp} / ${snap.xpToNext}`);
-    setT('#hud-gold', `${snap.gold}`);
-    setT('#hud-kills', `${snap.kills}`);
+    setW(dom.mpFill, mpPct);
+    setT(dom.mpText, isNarrow ? `${snap.mp}/${snap.maxMp}` : `${snap.mp} / ${snap.maxMp} (+${snap.mpRegen}/s)`);
+    setW(dom.xpFill, xpPct);
+    setT(dom.lvlText, `Lv.${snap.level}`);
+    setT(dom.xpText, `${snap.xp} / ${snap.xpToNext}`);
+    setT(dom.gold, `${snap.gold}`);
+    setT(dom.kills, `${snap.kills}`);
 
-    const lowHpEl = this.root.querySelector<HTMLElement>('#hud-low-hp');
-    if (lowHpEl) lowHpEl.classList.toggle('active', snap.lowHpWarning);
+    if (dom.lowHp) dom.lowHp.classList.toggle('active', snap.lowHpWarning);
 
-    const pendingEl = this.root.querySelector<HTMLElement>('#hud-pending-lvl');
-    if (pendingEl) {
-      pendingEl.innerHTML =
+    if (dom.fpsPill) {
+      const showFps = getSettings().showFps;
+      dom.fpsPill.classList.toggle('visible', showFps);
+      if (showFps && snap.fps !== undefined) {
+        const qTag = snap.activeQuality ? ` · ${snap.activeQuality.toUpperCase()}` : '';
+        setT(dom.fpsPill, `${snap.fps} FPS${qTag}`);
+        dom.fpsPill.classList.toggle('warn', snap.fps < 55 && snap.fps >= 42);
+        dom.fpsPill.classList.toggle('low', snap.fps < 42);
+      }
+    }
+
+    if (dom.pendingLvl) {
+      const nextPending =
         snap.pendingLevelUps > 0
           ? `<span class="pending-lvl-badge">${isNarrow ? `⬆+${snap.pendingLevelUps}` : t(`待选强化 +${snap.pendingLevelUps}`, `Upgrades +${snap.pendingLevelUps}`)}</span>`
           : '';
+      if (nextPending !== this.lastPendingHtml) {
+        this.lastPendingHtml = nextPending;
+        dom.pendingLvl.innerHTML = nextPending;
+      }
     }
 
     const waveTitle = snap.isEndless
@@ -1778,95 +1963,89 @@ export class GameUI {
       ? `👑 ${t(`第 ${snap.wave} 波 BOSS 战`, `Wave ${snap.wave} BOSS`)}`
       : t(`第 ${snap.wave} / ${snap.totalWaves} 波`, `Wave ${snap.wave} / ${snap.totalWaves}`);
 
-    setT('#hud-wave-label', `${waveTitle} · ${snap.difficultyName}`);
+    setT(dom.waveLabel, `${waveTitle} · ${snap.difficultyName}`);
 
-    const waveBox = this.root.querySelector<HTMLElement>('#hud-wave-box');
-    const waveTimer = this.root.querySelector<HTMLElement>('#hud-wave-timer');
-    if (waveBox) waveBox.classList.toggle('final-five', snap.isFinalFiveSec);
-    if (waveTimer) {
-      waveTimer.textContent = snap.isBossWave ? t('BOSS战', 'BOSS') : `${snap.waveTimeLeft}s`;
-      waveTimer.style.color = snap.isBossWave ? '#ff6978' : snap.isFinalFiveSec ? '#ffd44d' : '#f0f4fc';
+    if (dom.waveBox) dom.waveBox.classList.toggle('final-five', snap.isFinalFiveSec);
+    if (dom.waveTimer) {
+      const timerTxt = snap.isBossWave ? t('BOSS战', 'BOSS') : `${snap.waveTimeLeft}s`;
+      setT(dom.waveTimer, timerTxt);
+      const timerCol = snap.isBossWave ? '#ff6978' : snap.isFinalFiveSec ? '#ffd44d' : '#f0f4fc';
+      if (dom.waveTimer.style.color !== timerCol) dom.waveTimer.style.color = timerCol;
     }
 
-    const groundLootEl = this.root.querySelector<HTMLElement>('#hud-ground-loot');
-    if (groundLootEl) {
+    if (dom.groundLoot) {
+      let nextLoot = '';
       if (snap.uncollectedGold > 0 || snap.uncollectedChests > 0) {
         const chestStr = snap.uncollectedChests > 0 ? ` · 🎁${snap.uncollectedChests}` : '';
         const urgentPrefix = snap.isFinalFiveSec ? `⚠️ ${t('速捡！', 'GRAB! ')}` : '';
-        groundLootEl.innerHTML = `<div class="ground-loot-pill ${snap.isFinalFiveSec ? 'urgent' : ''}">${urgentPrefix}${t('地面未捡', 'On Floor')}: 🪙${snap.uncollectedGold}${chestStr}</div>`;
-      } else {
-        groundLootEl.innerHTML = '';
+        nextLoot = `<div class="ground-loot-pill ${snap.isFinalFiveSec ? 'urgent' : ''}">${urgentPrefix}${t('地面未捡', 'On Floor')}: 🪙${snap.uncollectedGold}${chestStr}</div>`;
+      }
+      if (nextLoot !== this.lastGroundLootHtml) {
+        this.lastGroundLootHtml = nextLoot;
+        dom.groundLoot.innerHTML = nextLoot;
       }
     }
 
-    const waveEventEl = this.root.querySelector<HTMLElement>('#hud-wave-event');
-    if (waveEventEl) {
+    if (dom.waveEvent) {
       const nextHtml = snap.waveEventLabel ? `<div class="wave-event-pill">${snap.waveEventLabel}</div>` : '';
-      if (waveEventEl.innerHTML !== nextHtml) waveEventEl.innerHTML = nextHtml;
-    }
-
-    setT('#hud-aim-btn', snap.aimMode === 'auto' ? '🎯' : '🖱️');
-    setT('#hud-mute-btn', muted ? '🔇' : '🔊');
-
-    const dodgeBox = this.root.querySelector<HTMLElement>('#hud-dodge-box');
-    const dodgeCd = this.root.querySelector<HTMLElement>('#hud-dodge-cd');
-    const dodgeSub = this.root.querySelector<HTMLElement>('#hud-dodge-sub');
-    if (dodgeBox && dodgeCd && dodgeSub) {
-      if (snap.dodgeCooldownLeft <= 0) {
-        dodgeBox.classList.add('ready');
-        dodgeCd.style.width = '100%';
-        dodgeSub.textContent = t('就绪', 'Ready');
-      } else {
-        dodgeBox.classList.remove('ready');
-        const pct = Math.max(0, Math.min(100, (1 - snap.dodgeCooldownLeft / Math.max(0.1, snap.dodgeCooldownMax)) * 100));
-        dodgeCd.style.width = `${pct}%`;
-        dodgeSub.textContent = `${snap.dodgeCooldownLeft.toFixed(1)}s`;
+      if (nextHtml !== this.lastWaveEventHtml) {
+        this.lastWaveEventHtml = nextHtml;
+        dom.waveEvent.innerHTML = nextHtml;
       }
     }
 
-    const skillBox = this.root.querySelector<HTMLElement>('#hud-skill-box');
-    const skillCd = this.root.querySelector<HTMLElement>('#hud-skill-cd');
-    const skillSub = this.root.querySelector<HTMLElement>('#hud-skill-sub');
-    if (skillBox && skillCd && skillSub) {
+    setT(dom.aimBtn, snap.aimMode === 'auto' ? '🎯' : '🖱️');
+    setT(dom.muteBtn, muted ? '🔇' : '🔊');
+
+    if (dom.dodgeBox && dom.dodgeCd && dom.dodgeSub) {
+      if (snap.dodgeCooldownLeft <= 0) {
+        dom.dodgeBox.classList.add('ready');
+        setW(dom.dodgeCd, 100);
+        setT(dom.dodgeSub, t('就绪', 'Ready'));
+      } else {
+        dom.dodgeBox.classList.remove('ready');
+        const pct = Math.max(0, Math.min(100, (1 - snap.dodgeCooldownLeft / Math.max(0.1, snap.dodgeCooldownMax)) * 100));
+        setW(dom.dodgeCd, pct);
+        setT(dom.dodgeSub, `${snap.dodgeCooldownLeft.toFixed(1)}s`);
+      }
+    }
+
+    if (dom.skillBox && dom.skillCd && dom.skillSub) {
       const hasMp = snap.mp >= snap.skillManaCost;
       if (snap.skillCooldownLeft <= 0) {
-        skillBox.classList.toggle('ready', hasMp);
-        skillBox.classList.toggle('no-mp', !hasMp);
-        skillCd.style.width = hasMp ? '100%' : '0%';
-        skillSub.textContent = hasMp ? `${snap.skillManaCost} MP` : t('缺蓝', 'Low MP');
+        dom.skillBox.classList.toggle('ready', hasMp);
+        dom.skillBox.classList.toggle('no-mp', !hasMp);
+        setW(dom.skillCd, hasMp ? 100 : 0);
+        setT(dom.skillSub, hasMp ? `${snap.skillManaCost} MP` : t('缺蓝', 'Low MP'));
       } else {
-        skillBox.classList.remove('ready', 'no-mp');
+        dom.skillBox.classList.remove('ready', 'no-mp');
         const pct = Math.max(0, Math.min(100, (1 - snap.skillCooldownLeft / Math.max(0.1, snap.skillCooldownMax)) * 100));
-        skillCd.style.width = `${pct}%`;
-        skillSub.textContent = `${snap.skillCooldownLeft.toFixed(1)}s`;
+        setW(dom.skillCd, pct);
+        setT(dom.skillSub, `${snap.skillCooldownLeft.toFixed(1)}s`);
       }
     }
 
-    const ultBox = this.root.querySelector<HTMLElement>('#hud-ult-box');
-    const ultCd = this.root.querySelector<HTMLElement>('#hud-ult-cd');
-    const ultSub = this.root.querySelector<HTMLElement>('#hud-ult-sub');
-    if (ultBox && ultCd && ultSub) {
+    if (dom.ultBox && dom.ultCd && dom.ultSub) {
       const hasMp = snap.mp >= snap.ultManaCost;
       if (snap.ultActiveLeft > 0) {
-        ultBox.classList.add('ready');
-        ultBox.classList.remove('no-mp');
-        ultCd.style.width = '100%';
-        ultSub.textContent = `${snap.ultActiveLeft.toFixed(1)}s`;
+        dom.ultBox.classList.add('ready');
+        dom.ultBox.classList.remove('no-mp');
+        setW(dom.ultCd, 100);
+        setT(dom.ultSub, `${snap.ultActiveLeft.toFixed(1)}s`);
       } else if (snap.ultCooldownLeft <= 0) {
-        ultBox.classList.toggle('ready', hasMp);
-        ultBox.classList.toggle('no-mp', !hasMp);
-        ultCd.style.width = hasMp ? '100%' : '0%';
-        ultSub.textContent = hasMp ? `${snap.ultManaCost} MP` : t('缺蓝', 'Low MP');
+        dom.ultBox.classList.toggle('ready', hasMp);
+        dom.ultBox.classList.toggle('no-mp', !hasMp);
+        setW(dom.ultCd, hasMp ? 100 : 0);
+        setT(dom.ultSub, hasMp ? `${snap.ultManaCost} MP` : t('缺蓝', 'Low MP'));
       } else {
-        ultBox.classList.remove('ready', 'no-mp');
+        dom.ultBox.classList.remove('ready', 'no-mp');
         const pct = Math.max(0, Math.min(100, (1 - snap.ultCooldownLeft / Math.max(0.1, snap.ultCooldownMax)) * 100));
-        ultCd.style.width = `${pct}%`;
-        ultSub.textContent = `${snap.ultCooldownLeft.toFixed(1)}s`;
+        setW(dom.ultCd, pct);
+        setT(dom.ultSub, `${snap.ultCooldownLeft.toFixed(1)}s`);
       }
     }
 
-    const comboContainer = this.root.querySelector<HTMLElement>('#hud-combo-container');
-    if (comboContainer) {
+    if (dom.comboContainer) {
       if (snap.combo >= 3) {
         const tierTxt =
           snap.combo >= 40
@@ -1874,43 +2053,67 @@ export class GameUI {
             : snap.combo >= 15
             ? t('⚡ 疾风连斩 (+9%移速)', '⚡ Gale Streak (+9% Spd)')
             : t('⚔️ 连杀进行中', '⚔️ Combo Active');
-        comboContainer.innerHTML = `
-          <div class="combo-box">
-            <div class="combo-num">${snap.combo} COMBO</div>
-            <div class="combo-tag">${tierTxt}</div>
-            <div class="combo-bar"><div class="combo-bar-fill" style="width:${snap.comboTimerPct}%"></div></div>
-          </div>
-        `;
-      } else {
-        comboContainer.innerHTML = '';
+        if (this.lastComboTier === '') {
+          dom.comboContainer.innerHTML = `
+            <div class="combo-box">
+              <div class="combo-num" id="hud-combo-num">${snap.combo} COMBO</div>
+              <div class="combo-tag" id="hud-combo-tag">${tierTxt}</div>
+              <div class="combo-bar"><div class="combo-bar-fill" id="hud-combo-fill" style="width:${snap.comboTimerPct.toFixed(1)}%"></div></div>
+            </div>
+          `;
+          this.lastComboTier = tierTxt;
+        } else {
+          setT(dom.comboContainer.querySelector('#hud-combo-num'), `${snap.combo} COMBO`);
+          if (this.lastComboTier !== tierTxt) {
+            this.lastComboTier = tierTxt;
+            setT(dom.comboContainer.querySelector('#hud-combo-tag'), tierTxt);
+          }
+          setW(dom.comboContainer.querySelector('#hud-combo-fill'), snap.comboTimerPct);
+        }
+      } else if (this.lastComboTier !== '') {
+        this.lastComboTier = '';
+        dom.comboContainer.innerHTML = '';
       }
     }
 
-    const bossContainer = this.root.querySelector<HTMLElement>('#hud-boss-container');
-    if (bossContainer) {
+    if (dom.bossContainer) {
       if (snap.bossBar) {
         const pct = Math.max(0, Math.min(100, (snap.bossBar.hp / Math.max(1, snap.bossBar.maxHp)) * 100));
         const icon = snap.bossBar.isMiniBoss ? '⚔️ ' : snap.bossBar.isBoss ? '👑 ' : '⚠️ ';
-        bossContainer.innerHTML = `
-          <div class="boss-bar-wrap ${snap.bossBar.isMiniBoss ? 'is-miniboss' : ''}">
-            <div class="boss-bar-title">
-              <span>${icon}${snap.bossBar.name}${snap.bossBar.title ? ` · ${snap.bossBar.title}` : ''}</span>
-              <span>${snap.bossBar.hp} / ${snap.bossBar.maxHp}</span>
+        const bossKey = `${snap.bossBar.name}|${snap.bossBar.isMiniBoss ? 1 : 0}`;
+        const label = `${icon}${snap.bossBar.name}${snap.bossBar.title ? ` · ${snap.bossBar.title}` : ''}`;
+        const hpStr = `${snap.bossBar.hp} / ${snap.bossBar.maxHp}`;
+        if (this.lastBossKey !== bossKey) {
+          this.lastBossKey = bossKey;
+          dom.bossContainer.innerHTML = `
+            <div class="boss-bar-wrap ${snap.bossBar.isMiniBoss ? 'is-miniboss' : ''}">
+              <div class="boss-bar-title">
+                <span id="hud-boss-lbl">${label}</span>
+                <span id="hud-boss-hp">${hpStr}</span>
+              </div>
+              <div class="boss-bar-track">
+                <div class="boss-bar-trail" id="hud-boss-trail" style="width:${pct.toFixed(1)}%"></div>
+                <div class="boss-bar-fill" id="hud-boss-fill" style="width:${pct.toFixed(1)}%"></div>
+              </div>
             </div>
-            <div class="boss-bar-track"><div class="boss-bar-fill" style="width:${pct}%"></div></div>
-          </div>
-        `;
-      } else {
-        bossContainer.innerHTML = '';
+          `;
+        } else {
+          setT(dom.bossContainer.querySelector('#hud-boss-lbl'), label);
+          setT(dom.bossContainer.querySelector('#hud-boss-hp'), hpStr);
+          setW(dom.bossContainer.querySelector('#hud-boss-fill'), pct);
+          setW(dom.bossContainer.querySelector('#hud-boss-trail'), pct);
+        }
+      } else if (this.lastBossKey !== '') {
+        this.lastBossKey = '';
+        dom.bossContainer.innerHTML = '';
       }
     }
 
-    const bannerContainer = this.root.querySelector<HTMLElement>('#hud-banner-container');
-    if (bannerContainer) {
+    if (dom.bannerContainer) {
       const nextBanner = snap.banner ?? '';
       if (nextBanner !== this.lastBannerText) {
         this.lastBannerText = nextBanner;
-        bannerContainer.innerHTML = nextBanner ? `<div class="banner-toast">${nextBanner}</div>` : '';
+        dom.bannerContainer.innerHTML = nextBanner ? `<div class="banner-toast">${nextBanner}</div>` : '';
       }
     }
 
@@ -1918,10 +2121,9 @@ export class GameUI {
   }
 
   private drawTacticalMinimap(snap: HudSnapshot): void {
-    const canvas = this.root.querySelector<HTMLCanvasElement>('#hud-minimap');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const canvas = this.hudDom?.minimapCanvas;
+    const ctx = this.hudDom?.minimapCtx;
+    if (!canvas || !ctx) return;
 
     const cw = canvas.width;
     const ch = canvas.height;
@@ -1929,8 +2131,7 @@ export class GameUI {
     const sy = ch / Math.max(1, snap.radar.arenaH);
     const pulse = 0.65 + Math.sin(performance.now() * 0.012) * 0.35;
 
-    ctx.clearRect(0, 0, cw, ch);
-    ctx.fillStyle = 'rgba(8, 11, 20, 0.92)';
+    ctx.fillStyle = 'rgba(8, 11, 20, 0.94)';
     ctx.fillRect(0, 0, cw, ch);
 
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
@@ -1949,44 +2150,42 @@ export class GameUI {
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
     ctx.strokeRect(vx, vy, vw, vh);
 
-    for (const b of snap.radar.blips) {
+    const blips = snap.radar.blips;
+    for (let i = 0; i < blips.length; i++) {
+      const b = blips[i];
       const bx = b.x * sx;
       const by = b.y * sy;
-      if (b.kind === 'pillar') {
+      if (b.kind === 'enemy') {
+        ctx.fillStyle = 'rgba(239, 68, 89, 0.85)';
+        ctx.fillRect(bx - 1.2, by - 1.2, 2.4, 2.4);
+      } else if (b.kind === 'pillar') {
         ctx.fillStyle = 'rgba(148, 163, 184, 0.62)';
         ctx.fillRect(bx - 1.8, by - 1.8, 3.6, 3.6);
-      } else if (b.kind === 'wind') {
-        ctx.strokeStyle = '#63f2ff';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
-        ctx.stroke();
       } else if (b.kind === 'gold') {
         ctx.fillStyle = snap.isFinalFiveSec
           ? `rgba(255, 224, 71, ${pulse})`
           : 'rgba(255, 215, 87, 0.85)';
-        const r = snap.isFinalFiveSec ? 2.1 : 1.4;
-        ctx.beginPath();
-        ctx.arc(bx, by, r, 0, Math.PI * 2);
-        ctx.fill();
+        const sz = snap.isFinalFiveSec ? 3.8 : 2.6;
+        ctx.fillRect(bx - sz * 0.5, by - sz * 0.5, sz, sz);
       } else if (b.kind === 'barrel') {
         ctx.fillStyle = '#ff8c38';
-        ctx.beginPath();
-        ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(bx - 2, by - 2, 4, 4);
       } else if (b.kind === 'crystal' || b.kind === 'chest') {
         ctx.fillStyle = `rgba(255, 232, 85, ${pulse})`;
         ctx.fillRect(bx - 2.6, by - 2.6, 5.2, 5.2);
+      } else if (b.kind === 'ally') {
+        ctx.fillStyle = '#73f5ff';
+        ctx.fillRect(bx - 1.5, by - 1.5, 3, 3);
+      } else if (b.kind === 'wind') {
+        ctx.strokeStyle = '#63f2ff';
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(bx - 2.2, by - 2.2, 4.4, 4.4);
       } else if (b.kind === 'shrine') {
         ctx.fillStyle = '#63f5ff';
-        ctx.beginPath();
-        ctx.arc(bx, by, 3.3, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(bx - 3, by - 3, 6, 6);
       } else if (b.kind === 'alchemist') {
         ctx.fillStyle = '#58f5a6';
-        ctx.beginPath();
-        ctx.arc(bx, by, 3.5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(bx - 3, by - 3, 6, 6);
       } else if (b.kind === 'seal') {
         ctx.fillStyle = '#e85cff';
         ctx.beginPath();
@@ -1996,9 +2195,6 @@ export class GameUI {
         ctx.lineTo(bx - 3.5, by);
         ctx.closePath();
         ctx.fill();
-      } else if (b.kind === 'ally') {
-        ctx.fillStyle = '#73f5ff';
-        ctx.fillRect(bx - 1.5, by - 1.5, 3, 3);
       } else if (b.kind === 'goblin') {
         ctx.fillStyle = '#ffe047';
         ctx.beginPath();
@@ -2009,9 +2205,6 @@ export class GameUI {
         ctx.beginPath();
         ctx.arc(bx, by, b.kind === 'boss' ? 4.4 : 3.4, 0, Math.PI * 2);
         ctx.fill();
-      } else {
-        ctx.fillStyle = 'rgba(239, 68, 89, 0.85)';
-        ctx.fillRect(bx - 1.2, by - 1.2, 2.4, 2.4);
       }
     }
 

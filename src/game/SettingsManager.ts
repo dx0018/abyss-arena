@@ -1,6 +1,7 @@
 import { sound } from './SoundEngine';
 
 export type JoystickMode = 'floating' | 'fixed' | 'off';
+export type GraphicsQuality = 'auto' | 'high' | 'medium' | 'low';
 
 export interface GameSettings {
   masterVolume: number; // 0..100
@@ -10,6 +11,10 @@ export interface GameSettings {
   autoHideJoyOnKeyboard: boolean;
   screenShake: boolean;
   showDamageNumbers: boolean;
+  graphicsQuality: GraphicsQuality;
+  pixelLighting: boolean;
+  dynamicFoliage: boolean;
+  showFps: boolean;
 }
 
 const SETTINGS_KEY = 'abyss_arena_settings_v1';
@@ -21,7 +26,11 @@ const DEFAULT_SETTINGS: GameSettings = {
   joystickMode: 'floating',
   autoHideJoyOnKeyboard: true,
   screenShake: true,
-  showDamageNumbers: true
+  showDamageNumbers: true,
+  graphicsQuality: 'auto',
+  pixelLighting: true,
+  dynamicFoliage: true,
+  showFps: false
 };
 
 let currentSettings: GameSettings = loadSettings();
@@ -54,7 +63,18 @@ function loadSettings(): GameSettings {
       showDamageNumbers:
         typeof parsed.showDamageNumbers === 'boolean'
           ? parsed.showDamageNumbers
-          : DEFAULT_SETTINGS.showDamageNumbers
+          : DEFAULT_SETTINGS.showDamageNumbers,
+      graphicsQuality:
+        parsed.graphicsQuality === 'auto' ||
+        parsed.graphicsQuality === 'high' ||
+        parsed.graphicsQuality === 'medium' ||
+        parsed.graphicsQuality === 'low'
+          ? parsed.graphicsQuality
+          : DEFAULT_SETTINGS.graphicsQuality,
+      pixelLighting: typeof parsed.pixelLighting === 'boolean' ? parsed.pixelLighting : DEFAULT_SETTINGS.pixelLighting,
+      dynamicFoliage:
+        typeof parsed.dynamicFoliage === 'boolean' ? parsed.dynamicFoliage : DEFAULT_SETTINGS.dynamicFoliage,
+      showFps: typeof parsed.showFps === 'boolean' ? parsed.showFps : DEFAULT_SETTINGS.showFps
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

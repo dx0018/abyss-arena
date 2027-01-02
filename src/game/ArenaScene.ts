@@ -34,6 +34,9 @@ import { MONETIZATION_RULES } from './AdConfig';
 import { locDifficulty, locEnemy, locHero, locMap, t } from './i18n';
 import { VfxEngine } from './VfxEngine';
 import { generateVfxTextures } from './VfxTextures';
+import { LightingQualityTier, PixelLightingEngine, ShadowCaster } from './PixelLightingEngine';
+import { GroundScarKind, LivingWorldEngine } from './LivingWorldEngine';
+import { SpatialHash } from './SpatialHash';
 
 export type WaveEventId =
   | 'none'
@@ -114,6 +117,8 @@ export interface HudSnapshot {
     cloneCount?: number;
   };
   banner?: string;
+  fps?: number;
+  activeQuality?: 'high' | 'medium' | 'low';
   radar: {
     arenaW: number;
     arenaH: number;
@@ -161,6 +166,9 @@ interface EnemyEntity {
   lastTextTime: number;
   hitFlash: number;
   squashTimer: number;
+  hitTilt: number;
+  hpShake: number;
+  lastHitAngle: number;
   stunTimer: number;
   slowTimer: number;
   slowFactor: number;
@@ -283,7 +291,7 @@ interface GroundZone {
   damage: number;
   sourceKey: string;
   triggered: boolean;
-  gfx: Phaser.GameObjects.Graphics;
+  gfx?: Phaser.GameObjects.Graphics;
 }
 
 interface ObstaclePillar {
@@ -441,6 +449,18 @@ export class ArenaScene extends Phaser.Scene {
   private waveVictory = false;
   private reactionDepth = 0;
   private hitstopTimer = 0;
+  private microHitstopCd = 0;
+  private heroLeanRot = 0;
+  private heroSquashX = 1;
+  private heroSquashY = 1;
+  private prevGamepadBtns = { dodge: false, skill: false, ult: false, pause: false };
+
+  // Adaptive 60 FPS & Quality Governor
+  private avgFrameMs = 16.67;
+  private measuredFps = 60;
+  private perfPoorAccum = 0;
+  private perfGoodAccum = 0;
+  private activeQuality: LightingQualityTier = 'high';
 
   // Player
   private playerSprite!: Phaser.GameObjects.Image;
@@ -539,6 +559,8 @@ export class ArenaScene extends Phaser.Scene {
   private groundTile?: Phaser.GameObjects.TileSprite;
   private borderGfx?: Phaser.GameObjects.Graphics;
   private padGfx!: Phaser.GameObjects.Graphics;
+  private zonesGfx!: Phaser.GameObjects.Graphics;
+  private telegraphGfx!: Phaser.GameObjects.Graphics;
   private mapProps: Phaser.GameObjects.GameObject[] = [];
   private pillars: ObstaclePillar[] = [];
   private interactables: InteractableObject[] = [];
@@ -553,8 +575,23 @@ export class ArenaScene extends Phaser.Scene {
   private ambientDots: Array<{ x: number; y: number; vx: number; vy: number; size: number; alpha: number; color: number }> = [];
   private ambientGfx!: Phaser.GameObjects.Graphics;
 
-  // Zero-allocation VFX engine & Pooled Floating Texts
+  // Zero-allocation VFX, Pixel Lighting, Living World & Spatial Hash
   private vfx = new VfxEngine();
+  private pixelLighting = new PixelLightingEngine();
+  private livingWorld = new LivingWorldEngine();
+  private enemyHash = new SpatialHash<EnemyEntity>(2800, 2000, 100);
+  private readonly scratchEnemies: EnemyEntity[] = [];
+  private readonly scratchAoE: EnemyEntity[] = [];
+  private readonly scratchShadowCasters: ShadowCaster[] = [];
+  private readonly scratchPillarCasters: ShadowCaster[] = [];
+  private readonly scratchOccludePts: Array<{ x: number; y: number }> = [];
+
+  // Sprite/Shadow Pools (Zero GC churn during waves!)
+  private projSpritePool: Phaser.GameObjects.Image[] = [];
+  private pickupSpritePool: Phaser.GameObjects.Image[] = [];
+  private enemySpritePool: Phaser.GameObjects.Image[] = [];
+  private enemyShadowPool: Phaser.GameObjects.Ellipse[] = [];
+
   private vfxRings: VfxRing[] = [];
   private vfxArcs: VfxArcSlash[] = [];
   private vfxLines: VfxLine[] = [];
@@ -689,15 +726,34 @@ export class ArenaScene extends Phaser.Scene {
     generateAllPixelTextures(this);
     generateVfxTextures(this);
     this.vfx.bindScene(this);
+    this.pixelLighting.bindScene(this);
+    this.livingWorld.bindScene(this);
+
+    // Couple every spell/explosion/lightning/slash VFX into pixel lighting & foliage shockwaves!
+    this.vfx.onLightPulse = (x, y, radius, color, intensity, duration) => {
+      this.pixelLighting.addFlash(x, y, radius, color, intensity, duration);
+    };
+    this.vfx.onShockwave = (x, y, radius, strength) => {
+      this.livingWorld.applyShockwaveImpulse(x, y, radius, strength);
+    };
 
     this.padGfx = this.add.graphics().setDepth(5);
     this.spawnMarkerGfx = this.add.graphics().setDepth(12);
+    this.zonesGfx = this.add.graphics().setDepth(13);
+    this.telegraphGfx = this.add.graphics().setDepth(15);
     this.fxGfx = this.add.graphics().setDepth(44);
     this.fxGlowGfx = this.add.graphics().setDepth(46).setBlendMode(Phaser.BlendModes.ADD);
     this.enemyHpGfx = this.add.graphics().setDepth(49);
     this.playerAuraGfx = this.add.graphics().setDepth(17);
     this.ambientGfx = this.add.graphics().setDepth(41);
     this.aimReticle = this.add.graphics().setDepth(60);
+
+    // Determine initial platform quality tier (mobile/touch starts on medium in Auto mode to lock 60 FPS)
+    const isTouchOrSmall =
+      (typeof window !== 'undefined' && (window.innerWidth <= 900 || 'ontouchstart' in window)) ||
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+    this.activeQuality = isTouchOrSmall ? 'medium' : 'high';
+    this.applyGraphicsSettings();
 
     this.textPool = [];
     for (let i = 0; i < MAX_FLOATING_TEXTS; i++) {
@@ -780,6 +836,11 @@ export class ArenaScene extends Phaser.Scene {
     };
     window.addEventListener('keydown', onWindowKeyDown);
 
+    const onSettingsChanged = () => {
+      this.applyGraphicsSettings();
+    };
+    window.addEventListener('abyss-settings-changed', onSettingsChanged);
+
     const resetInputKeys = () => {
       this.input.keyboard?.resetKeys();
     };
@@ -789,7 +850,11 @@ export class ArenaScene extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       window.removeEventListener('keydown', onWindowKeyDown);
+      window.removeEventListener('abyss-settings-changed', onSettingsChanged);
       window.removeEventListener('blur', resetInputKeys);
+      this.destroyObjectPools();
+      this.pixelLighting.destroy();
+      this.livingWorld.destroy();
     });
 
     this.scale.on('resize', () => {
@@ -799,21 +864,195 @@ export class ArenaScene extends Phaser.Scene {
     this.callbacks?.onTexturesReady();
   }
 
+  private applyGraphicsSettings(): void {
+    const s = getSettings();
+    const tier: LightingQualityTier = s.graphicsQuality === 'auto' ? this.activeQuality : s.graphicsQuality;
+    this.activeQuality = tier;
+    this.pixelLighting.setConfig(s.pixelLighting, tier);
+    this.livingWorld.setConfig(s.dynamicFoliage, tier);
+    this.vfx.setQualityTier(tier);
+  }
+
+  private updateAdaptiveQuality(deltaMs: number): void {
+    const clampedMs = Math.max(4, Math.min(80, deltaMs));
+    this.avgFrameMs = this.avgFrameMs * 0.92 + clampedMs * 0.08;
+    this.measuredFps = Math.max(1, Math.min(120, Math.round(1000 / Math.max(8, this.avgFrameMs))));
+
+    const s = getSettings();
+    if (s.graphicsQuality !== 'auto') return;
+
+    const dt = clampedMs / 1000;
+    if (this.avgFrameMs > 19.8) {
+      this.perfPoorAccum += dt;
+      this.perfGoodAccum = 0;
+      if (this.perfPoorAccum >= 2.2) {
+        this.perfPoorAccum = 0;
+        if (this.activeQuality === 'high') {
+          this.activeQuality = 'medium';
+          this.applyGraphicsSettings();
+        } else if (this.activeQuality === 'medium') {
+          this.activeQuality = 'low';
+          this.applyGraphicsSettings();
+        }
+      }
+    } else if (this.avgFrameMs < 15.2) {
+      this.perfGoodAccum += dt;
+      this.perfPoorAccum = 0;
+      if (this.perfGoodAccum >= 7.5 && this.activeQuality === 'low') {
+        this.perfGoodAccum = 0;
+        this.activeQuality = 'medium';
+        this.applyGraphicsSettings();
+      }
+    } else {
+      this.perfPoorAccum = Math.max(0, this.perfPoorAccum - dt * 0.5);
+    }
+  }
+
+  private acquireProjSprite(x: number, y: number, texKey: string): Phaser.GameObjects.Image {
+    const pooled = this.projSpritePool.pop();
+    if (pooled && pooled.scene) {
+      pooled
+        .setTexture(texKey)
+        .setPosition(x, y)
+        .setRotation(0)
+        .setScale(1)
+        .setAlpha(1)
+        .setFlip(false, false)
+        .clearTint()
+        .setBlendMode(Phaser.BlendModes.NORMAL)
+        .setActive(true)
+        .setVisible(true);
+      return pooled;
+    }
+    return this.add.image(x, y, texKey);
+  }
+
+  private releaseProjSprite(sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Arc): void {
+    if (sprite instanceof Phaser.GameObjects.Image && this.projSpritePool.length < MAX_PROJECTILES) {
+      sprite.setActive(false).setVisible(false).setPosition(-9999, -9999);
+      this.projSpritePool.push(sprite);
+    } else {
+      sprite.destroy();
+    }
+  }
+
+  private acquirePickupSprite(x: number, y: number, texKey: string, scale: number): Phaser.GameObjects.Image {
+    const pooled = this.pickupSpritePool.pop();
+    if (pooled && pooled.scene) {
+      pooled
+        .setTexture(texKey)
+        .setPosition(x, y)
+        .setDepth(15)
+        .setScale(scale)
+        .setAlpha(1)
+        .setActive(true)
+        .setVisible(true);
+      return pooled;
+    }
+    return this.add.image(x, y, texKey).setDepth(15).setScale(scale);
+  }
+
+  private releasePickupSprite(sprite: Phaser.GameObjects.Image): void {
+    if (this.pickupSpritePool.length < MAX_GROUND_PICKUPS) {
+      sprite.setActive(false).setVisible(false).setPosition(-9999, -9999);
+      this.pickupSpritePool.push(sprite);
+    } else {
+      sprite.destroy();
+    }
+  }
+
+  private acquireEnemySprite(x: number, y: number, texKey: string, scale: number): Phaser.GameObjects.Image {
+    const pooled = this.enemySpritePool.pop();
+    if (pooled && pooled.scene) {
+      pooled
+        .setTexture(texKey)
+        .setPosition(x, y)
+        .setDepth(this.yDepth(y))
+        .setScale(scale)
+        .setRotation(0)
+        .setAlpha(1)
+        .setFlip(false, false)
+        .clearTint()
+        .setActive(true)
+        .setVisible(true);
+      return pooled;
+    }
+    return this.add.image(x, y, texKey).setDepth(this.yDepth(y)).setScale(scale);
+  }
+
+  private releaseEnemySprite(sprite: Phaser.GameObjects.Image): void {
+    if (this.enemySpritePool.length < 165) {
+      sprite.setActive(false).setVisible(false).setPosition(-9999, -9999).clearTint();
+      this.enemySpritePool.push(sprite);
+    } else {
+      sprite.destroy();
+    }
+  }
+
+  private acquireEnemyShadow(x: number, y: number, w: number, h: number, alpha: number): Phaser.GameObjects.Ellipse {
+    const pooled = this.enemyShadowPool.pop();
+    if (pooled && pooled.scene) {
+      pooled
+        .setPosition(x, y)
+        .setSize(w, h)
+        .setFillStyle(0x000000, alpha)
+        .setDepth(16)
+        .setActive(true)
+        .setVisible(true);
+      return pooled;
+    }
+    return this.add.ellipse(x, y, w, h, 0x000000, alpha).setDepth(16);
+  }
+
+  private releaseEnemyShadow(shadow: Phaser.GameObjects.Ellipse): void {
+    if (this.enemyShadowPool.length < 165) {
+      shadow.setActive(false).setVisible(false).setPosition(-9999, -9999);
+      this.enemyShadowPool.push(shadow);
+    } else {
+      shadow.destroy();
+    }
+  }
+
+  private destroyObjectPools(): void {
+    for (const s of this.projSpritePool) s.destroy();
+    this.projSpritePool.length = 0;
+    for (const s of this.pickupSpritePool) s.destroy();
+    this.pickupSpritePool.length = 0;
+    for (const s of this.enemySpritePool) s.destroy();
+    this.enemySpritePool.length = 0;
+    for (const s of this.enemyShadowPool) s.destroy();
+    this.enemyShadowPool.length = 0;
+  }
+
+  private rebuildEnemyHash(): void {
+    this.enemyHash.clear();
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.alive) this.enemyHash.insert(e);
+    }
+  }
+
+  private triggerMicroHitstop(sec: number): void {
+    if (this.microHitstopCd > 0) return;
+    this.microHitstopCd = 0.28;
+    this.hitstopTimer = Math.max(this.hitstopTimer, sec);
+  }
+
   private updateResponsiveCameraZoom(): void {
     const cam = this.cameras?.main;
     if (!cam) return;
     const w = this.scale.width || window.innerWidth;
     const h = this.scale.height || window.innerHeight;
-    const minDim = Math.min(w, h);
-    if (w >= 960 && h >= 620) {
+    cam.setViewport(0, 0, w, h);
+    if (w >= 1060 && h >= 620) {
       cam.setZoom(1);
     } else if (h > w) {
-      // Mobile portrait: zoom out slightly so player has wide tactical visibility around hero
-      const z = Phaser.Math.Clamp(minDim / 640, 0.56, 0.86);
+      // Mobile portrait fallback: keep generous tactical visibility around hero
+      const z = Phaser.Math.Clamp(Math.min(w / 680, h / 960), 0.52, 0.82);
       cam.setZoom(z);
     } else {
-      // Mobile landscape: balanced wider arena view
-      const z = Phaser.Math.Clamp(minDim / 540, 0.62, 0.88);
+      // Mobile landscape (e.g. 640x360, 844x390, 915x412): show ~1180x600 world area cleanly
+      const z = Phaser.Math.Clamp(Math.min(w / 1180, h / 600), 0.56, 0.92);
       cam.setZoom(z);
     }
   }
@@ -904,7 +1143,7 @@ export class ArenaScene extends Phaser.Scene {
     for (const z of this.zones) {
       if (z.alive && z.kind === 'enemy_slam') {
         z.alive = false;
-        z.gfx.destroy();
+        z.gfx?.destroy();
       }
     }
 
@@ -928,6 +1167,7 @@ export class ArenaScene extends Phaser.Scene {
     this.spawnRingEffect(this.playerX, this.playerY, shockRadius, 0xffe46b, 0.45);
     this.spawnRingEffect(this.playerX, this.playerY, 240, 0x70f8ff, 0.35);
     this.spawnDeathBurst(this.playerX, this.playerY, 0xffe46b, 26);
+    this.pixelLighting.addFlash(this.playerX, this.playerY, 340, 0xffe46b, 1.05, 0.55);
     this.shakeCamera(220, 0.01);
     sound.levelUp();
     this.showBanner(
@@ -948,11 +1188,15 @@ export class ArenaScene extends Phaser.Scene {
     this.padGfx.clear();
     this.aimReticle.clear();
     this.spawnMarkerGfx.clear();
+    this.zonesGfx.clear();
+    this.telegraphGfx.clear();
     this.fxGfx.clear();
     this.fxGlowGfx?.clear();
     this.enemyHpGfx.clear();
     this.playerAuraGfx.clear();
     this.ambientGfx.clear();
+    this.pixelLighting.clear();
+    this.livingWorld.clearTransient();
   }
 
   private getWaveStage(wave: number): number {
@@ -1161,6 +1405,21 @@ export class ArenaScene extends Phaser.Scene {
 
     const hero = getHeroById(state.heroId);
     const heroColor = Phaser.Display.Color.HexStringToColor(hero.accentColor).color;
+    this.heroLeanRot = 0;
+    this.heroSquashX = 1;
+    this.heroSquashY = 1;
+    this.microHitstopCd = 0;
+
+    // Configure dynamic pixel lighting, biome LUT, interactive foliage & pillar see-through!
+    this.pixelLighting.configureMap(map, this.pillars);
+    this.livingWorld.configureMap(map, this.pillars, hero.spriteKey, heroColor, this.playerX, this.playerY);
+    this.applyGraphicsSettings();
+    this.scratchPillarCasters.length = 0;
+    for (let i = 0; i < this.pillars.length; i++) {
+      const p = this.pillars[i];
+      this.scratchPillarCasters.push({ x: p.x, y: p.y, radius: p.radius, height: 64 });
+    }
+
     this.playerShadow = this.add.ellipse(this.playerX, this.playerY + 34, 48, 18, 0x000000, 0.58).setDepth(16);
     this.playerRing = this.add.ellipse(this.playerX, this.playerY + 31, 52, 21, heroColor, 0.16).setDepth(16);
     this.playerRing.setStrokeStyle(2, heroColor, 0.72);
@@ -1454,8 +1713,8 @@ export class ArenaScene extends Phaser.Scene {
 
     this.enemies.forEach((e) => {
       e.alive = false;
-      e.sprite.destroy();
-      e.shadow.destroy();
+      this.releaseEnemySprite(e.sprite);
+      this.releaseEnemyShadow(e.shadow);
       e.aura?.destroy();
       e.telegraphGfx?.destroy();
     });
@@ -1463,24 +1722,28 @@ export class ArenaScene extends Phaser.Scene {
 
     this.projectiles.forEach((p) => {
       p.alive = false;
-      p.sprite.destroy();
+      this.releaseProjSprite(p.sprite);
     });
     this.projectiles = [];
 
     this.pickups.forEach((p) => {
       p.alive = false;
-      p.sprite.destroy();
+      this.releasePickupSprite(p.sprite);
     });
     this.pickups = [];
 
     this.zones.forEach((z) => {
       z.alive = false;
-      z.gfx.destroy();
+      z.gfx?.destroy();
     });
     this.zones = [];
 
     this.spawnMarkers = [];
     this.spawnMarkerGfx?.clear();
+    this.zonesGfx?.clear();
+    this.telegraphGfx?.clear();
+    this.pixelLighting.clear();
+    this.livingWorld.clearTransient();
 
     this.vfx.clear();
     this.vfxRings = [];
@@ -1507,7 +1770,9 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     try {
+      this.updateAdaptiveQuality(deltaMs);
       const dt = Math.min(0.05, deltaMs / 1000);
+      if (this.microHitstopCd > 0) this.microHitstopCd = Math.max(0, this.microHitstopCd - dt);
       if (this.hitstopTimer > 0) {
         this.hitstopTimer -= dt;
         return;
@@ -1520,8 +1785,11 @@ export class ArenaScene extends Phaser.Scene {
       this.fxGlowGfx.clear();
       this.enemyHpGfx.clear();
       this.playerAuraGfx.clear();
+      this.zonesGfx.clear();
+      this.telegraphGfx.clear();
 
-      this.updateAmbientParticles(dt);
+      const camView = this.cameras.main.worldView;
+      this.updateAmbientParticles(dt, camView);
 
       if (this.bannerTimer > 0) {
         this.bannerTimer -= dt;
@@ -1536,6 +1804,7 @@ export class ArenaScene extends Phaser.Scene {
       if (this.endingWave) {
         // V5 Brotato-style: uncollected pickups already dissipated on wave clear!
         this.updatePooledVfxAndTexts(dt);
+        this.updateLightingAndLivingWorld(dt, camView);
         this.endWaveDelay -= dt;
         if (this.endWaveDelay <= 0) {
           this.active = false;
@@ -1566,16 +1835,19 @@ export class ArenaScene extends Phaser.Scene {
       this.updatePlayer(dt);
       if (!this.active) return;
 
+      this.rebuildEnemyHash();
       this.updateActiveUltimates(dt);
       this.updateChakrams(dt);
       this.updateAllies(dt);
       this.updateWeapons(dt);
       this.updateSpawning(dt, isBossWave);
       this.updateSpawnMarkers(dt);
+      this.rebuildEnemyHash();
       this.updateEnemies(dt);
       if (!this.active) return;
 
-      this.drawAllEnemyHpBars(dt);
+      this.rebuildEnemyHash();
+      this.drawAllEnemyHpBars(dt, camView);
       this.updateProjectiles(dt);
       if (!this.active) return;
 
@@ -1589,6 +1861,7 @@ export class ArenaScene extends Phaser.Scene {
       this.updateInteractables(dt);
       this.updatePickups(dt);
       this.updatePooledVfxAndTexts(dt);
+      this.updateLightingAndLivingWorld(dt, camView);
       this.drawOffscreenObjectivePointers();
       this.drawAimReticle();
 
@@ -1616,23 +1889,194 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private updateAmbientParticles(dt: number): void {
+  private updateAmbientParticles(dt: number, camView: Phaser.Geom.Rectangle): void {
     if (!this.mapDef) return;
     const g = this.ambientGfx;
     g.clear();
     const w = this.mapDef.arenaWidth;
     const h = this.mapDef.arenaHeight;
+    const minX = camView.x - 32;
+    const maxX = camView.right + 32;
+    const minY = camView.y - 32;
+    const maxY = camView.bottom + 32;
+    const step = this.activeQuality === 'low' ? 2 : 1;
 
-    for (const d of this.ambientDots) {
+    for (let i = 0; i < this.ambientDots.length; i += step) {
+      const d = this.ambientDots[i];
       d.x += d.vx * dt;
       d.y += d.vy * dt;
       if (d.x < 0) d.x += w;
       if (d.x > w) d.x -= w;
       if (d.y < 0) d.y += h;
       if (d.y > h) d.y -= h;
+      if (d.x < minX || d.x > maxX || d.y < minY || d.y > maxY) continue;
+      // Crisp pixel-art square motes (faster than fillCircle tessellation & authentic pixel feel!)
+      const sz = Math.max(2, Math.round(d.size));
       g.fillStyle(d.color, d.alpha);
-      g.fillCircle(d.x, d.y, d.size * 0.65);
+      g.fillRect(Math.round(d.x), Math.round(d.y), sz, sz);
     }
+  }
+
+  private updateLightingAndLivingWorld(dt: number, camView: Phaser.Geom.Rectangle): void {
+    if (!this.runState || !this.mapDef || !this.effStats) return;
+    const nowSec = this.time.now * 0.001;
+    const hero = getHeroById(this.runState.heroId);
+    const heroColor = Phaser.Display.Color.HexStringToColor(hero.accentColor).color;
+
+    // 1. Living World: Interactive wind-swept grass, footprints, ground scars, sanctuary ripples & 2.5D debris
+    let occCount = 0;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (!e.alive || e.isClone) continue;
+      if (e.def.role === 'boss' || e.def.role === 'miniboss') {
+        if (occCount < this.scratchOccludePts.length) {
+          this.scratchOccludePts[occCount].x = e.x;
+          this.scratchOccludePts[occCount].y = e.y;
+        } else {
+          this.scratchOccludePts.push({ x: e.x, y: e.y });
+        }
+        occCount++;
+      }
+    }
+    for (let i = 0; i < this.pickups.length; i++) {
+      const p = this.pickups[i];
+      if (p.alive && p.kind === 'chest') {
+        if (occCount < this.scratchOccludePts.length) {
+          this.scratchOccludePts[occCount].x = p.x;
+          this.scratchOccludePts[occCount].y = p.y;
+        } else {
+          this.scratchOccludePts.push({ x: p.x, y: p.y });
+        }
+        occCount++;
+      }
+    }
+
+    this.livingWorld.updatePillarOcclusion(
+      dt,
+      this.pillars,
+      this.playerSprite,
+      this.playerX,
+      this.playerY,
+      this.scratchOccludePts,
+      occCount
+    );
+    this.livingWorld.updateAndDraw(
+      dt,
+      nowSec,
+      camView,
+      this.playerX,
+      this.playerY,
+      this.playerDashTimer > 0,
+      this.enemyHash
+    );
+
+    // 2. Pixel Lighting: Populate dynamic frame lights (hero lantern, shrines, barrels, bosses, active spells)
+    this.pixelLighting.clearDynamicFrame();
+
+    const heroFlicker = 0.94 + Math.sin(nowSec * 5.2) * 0.06;
+    const heroStamp = PixelLightingEngine.colorToStamp(heroColor);
+    // Warm personal lantern core + hero elemental aura rim
+    this.pixelLighting.pushDynamicLight(this.playerX, this.playerY, 275 * heroFlicker, 'white', 0.72);
+    this.pixelLighting.pushDynamicLight(this.playerX, this.playerY, 175 * heroFlicker, heroStamp, 0.45);
+
+    let hasBoss = false;
+    let shadowCount = 0;
+    const pushShadow = (x: number, y: number, radius: number, height: number, alpha?: number) => {
+      if (shadowCount < this.scratchShadowCasters.length) {
+        const s = this.scratchShadowCasters[shadowCount];
+        s.x = x;
+        s.y = y;
+        s.radius = radius;
+        s.height = height;
+        s.alpha = alpha;
+      } else {
+        this.scratchShadowCasters.push({ x, y, radius, height, alpha });
+      }
+      shadowCount++;
+    };
+
+    // Hero directional ground shadow
+    pushShadow(this.playerX, this.playerY + 6, 25, 34, 0.46);
+
+    for (let i = 0; i < this.shrines.length; i++) {
+      const s = this.shrines[i];
+      if (!s.claimed) {
+        this.pixelLighting.pushDynamicLight(s.x, s.y, 195, 'cyan', 0.7);
+      }
+    }
+    if (this.cursedSeal && this.cursedSeal.state !== 'done') {
+      this.pixelLighting.pushDynamicLight(this.cursedSeal.x, this.cursedSeal.y, 210, 'crimson', 0.72);
+    }
+    if (this.alchemist && !this.alchemist.used) {
+      this.pixelLighting.pushDynamicLight(this.alchemist.x, this.alchemist.y, 185, 'emerald', 0.65);
+    }
+
+    for (let i = 0; i < this.interactables.length; i++) {
+      const obj = this.interactables[i];
+      if (!obj.alive) continue;
+      if (obj.x < camView.x - 160 || obj.x > camView.right + 160 || obj.y < camView.y - 160 || obj.y > camView.bottom + 160) continue;
+      pushShadow(obj.x, obj.y + 4, obj.radius * 0.9, 24, 0.36);
+      const stamp = obj.kind === 'crystal' ? 'gold' : PixelLightingEngine.colorToStamp(this.mapDef.palette.glowHex);
+      this.pixelLighting.pushDynamicLight(obj.x, obj.y, 118, stamp, 0.46);
+    }
+
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (!e.alive) continue;
+      const isMajor = e.def.role === 'boss' || e.def.role === 'miniboss' || e.def.role === 'elite';
+      if (e.def.role === 'boss' && !e.isClone) hasBoss = true;
+      if (e.x < camView.x - 160 || e.x > camView.right + 160 || e.y < camView.y - 160 || e.y > camView.bottom + 160) continue;
+      if (isMajor || e.def.role === 'tank') {
+        pushShadow(e.x, e.y + 4, e.def.radius * 1.05, e.def.role === 'boss' ? 52 : 34, 0.46);
+      }
+      if (isMajor || e.def.role === 'goblin_loot' || e.def.role === 'totem_ward') {
+        const stamp = e.def.role === 'goblin_loot' ? 'gold' : PixelLightingEngine.colorToStamp(e.def.color);
+        this.pixelLighting.pushDynamicLight(e.x, e.y, e.def.role === 'boss' ? 235 : 148, stamp, e.def.role === 'boss' ? 0.72 : 0.48);
+      }
+    }
+
+    // Traveling pixel lights for brightest visible player projectiles (strictly capped at 6!)
+    let projLights = 0;
+    for (let i = 0; i < this.projectiles.length && projLights < 6; i++) {
+      const p = this.projectiles[i];
+      if (!p.alive || !p.fromPlayer) continue;
+      if (p.x < camView.x - 90 || p.x > camView.right + 90 || p.y < camView.y - 90 || p.y > camView.bottom + 90) continue;
+      if (p.aoeRadius || p.radius >= 8 || p.sourceKey === 'flame_staff' || p.sourceKey === 'dragon_breath') {
+        this.pixelLighting.pushDynamicLight(p.x, p.y, 96, PixelLightingEngine.colorToStamp(p.color), 0.48);
+        projLights++;
+      }
+    }
+
+    // Active glowing ground zones (fire, sanctuary, frost, acid, void)
+    let zoneLights = 0;
+    for (let i = 0; i < this.zones.length && zoneLights < 5; i++) {
+      const z = this.zones[i];
+      if (!z.alive || z.warnLeft > 0) continue;
+      const zCol =
+        z.kind === 'player_meteor' || z.kind === 'hazard_lava'
+          ? 0xff6224
+          : z.kind === 'player_sanctuary'
+          ? 0xffe570
+          : z.kind === 'player_acid' || z.kind === 'hazard_spores'
+          ? 0x59e88c
+          : z.kind === 'hazard_frost'
+          ? 0x63dcff
+          : 0xc77dff;
+      this.pixelLighting.pushDynamicLight(z.x, z.y, z.radius * 1.4, PixelLightingEngine.colorToStamp(zCol), 0.52);
+      zoneLights++;
+    }
+
+    const lowHp = this.runState.hp / Math.max(1, this.effStats.maxHp) <= 0.28;
+    this.pixelLighting.setAtmosphereModifier(this.waveEvent, hasBoss, lowHp);
+    this.pixelLighting.drawDirectionalShadows(
+      camView,
+      this.scratchPillarCasters,
+      this.scratchShadowCasters,
+      shadowCount,
+      this.playerX,
+      this.playerY
+    );
+    this.pixelLighting.update(dt, nowSec, camView, this.playerX, this.playerY);
   }
 
   private getBerserkerRageBonuses(): { dmgPct: number; aspdPct: number } {
@@ -1728,8 +2172,7 @@ export class ArenaScene extends Phaser.Scene {
             tickAccum: 0,
             damage: starDmg,
             sourceKey: 'relic',
-            triggered: false,
-            gfx: this.add.graphics().setDepth(14)
+            triggered: false
           });
         }
       }
@@ -1865,6 +2308,33 @@ export class ArenaScene extends Phaser.Scene {
       iy = this.virtualMoveY;
     }
 
+    // Plug-and-play Gamepad support (Steam Deck / PC controllers / Android Bluetooth gamepads)
+    const pad = this.input.gamepad?.pad1;
+    if (pad && pad.connected) {
+      if (ix === 0 && iy === 0) {
+        const ax = pad.axes.length > 0 ? pad.axes[0].getValue() : 0;
+        const ay = pad.axes.length > 1 ? pad.axes[1].getValue() : 0;
+        if (Math.abs(ax) > 0.16) ix = ax;
+        if (Math.abs(ay) > 0.16) iy = ay;
+        if (pad.left) ix = -1;
+        else if (pad.right) ix = 1;
+        if (pad.up) iy = -1;
+        else if (pad.down) iy = 1;
+      }
+      const btnDodge = Boolean(pad.B || pad.L1);
+      const btnSkill = Boolean(pad.A || pad.X || pad.R1);
+      const btnUlt = Boolean(pad.Y || pad.R2 > 0.5);
+      const btnPause = Boolean(pad.buttons[9]?.pressed);
+      if (btnDodge && !this.prevGamepadBtns.dodge) this.tryDodgeRoll();
+      if (btnSkill && !this.prevGamepadBtns.skill) this.tryCastPrimarySkill();
+      if (btnUlt && !this.prevGamepadBtns.ult) this.tryCastUltimate();
+      if (btnPause && !this.prevGamepadBtns.pause) this.callbacks?.onPauseRequested();
+      this.prevGamepadBtns.dodge = btnDodge;
+      this.prevGamepadBtns.skill = btnSkill;
+      this.prevGamepadBtns.ult = btnUlt;
+      this.prevGamepadBtns.pause = btnPause;
+    }
+
     if (ix === 0 && iy === 0 && this.playerDashTimer <= 0) {
       this.standStillTimer += dt;
     } else {
@@ -1885,6 +2355,7 @@ export class ArenaScene extends Phaser.Scene {
       this.walkAnimTime += dt * 3.5;
     }
 
+    const wasDashing = this.playerDashTimer > 0;
     if (this.playerDashTimer > 0) {
       this.playerDashTimer -= dt;
       this.playerX += this.playerDashVx * dt;
@@ -1892,6 +2363,11 @@ export class ArenaScene extends Phaser.Scene {
       if (this.afterimageAccum <= 0) {
         this.afterimageAccum = 0.035;
         this.spawnAfterimage(0x70f5ff);
+      }
+      if (this.playerDashTimer <= 0 && wasDashing) {
+        // Tactile landing squash recovery at end of dodge roll!
+        this.heroSquashX = 1.16;
+        this.heroSquashY = 0.86;
       }
     } else {
       let speed = stats.moveSpeed;
@@ -1944,19 +2420,29 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    const pad = 54;
+    const padArena = 54;
     const resolved = this.resolvePillarCollisions(this.playerX, this.playerY, 17);
-    this.playerX = Phaser.Math.Clamp(resolved.x, pad, map.arenaWidth - pad);
-    this.playerY = Phaser.Math.Clamp(resolved.y, pad, map.arenaHeight - pad);
+    this.playerX = Phaser.Math.Clamp(resolved.x, padArena, map.arenaWidth - padArena);
+    this.playerY = Phaser.Math.Clamp(resolved.y, padArena, map.arenaHeight - padArena);
 
     const frameIdx = Math.floor(this.walkAnimTime) % 4;
     if (frameIdx !== this.playerLastFrame) {
       this.playerLastFrame = frameIdx;
       this.playerSprite.setTexture(`${hero.spriteKey}_${frameIdx}`);
     }
+
+    // Living motion: smooth velocity lean + spring-recovering squash & stretch!
+    const targetLean = this.playerDashTimer > 0 ? Math.sign(this.playerDashVx || ix) * 0.16 : ix * 0.075;
+    this.heroLeanRot += (targetLean - this.heroLeanRot) * Math.min(1, dt * 16);
+    const sqLerp = Math.min(1, dt * 14);
+    this.heroSquashX += (1 - this.heroSquashX) * sqLerp;
+    this.heroSquashY += (1 - this.heroSquashY) * sqLerp;
+    const baseHeroScale = this.colossusAvatarTimer > 0 ? 1.18 : 1.0;
+
     this.playerSprite.setPosition(this.playerX, this.playerY);
     this.playerSprite.setDepth(this.yDepth(this.playerY));
-    this.playerSprite.setScale(this.colossusAvatarTimer > 0 ? 1.18 : 1.0);
+    this.playerSprite.setScale(baseHeroScale * this.heroSquashX, baseHeroScale * this.heroSquashY);
+    this.playerSprite.setRotation(this.heroLeanRot);
     if (ix !== 0) this.playerSprite.setFlipX(ix < 0);
 
     if (this.playerInvuln > 0) {
@@ -2046,6 +2532,7 @@ export class ArenaScene extends Phaser.Scene {
     this.shakeCamera(165, 0.009 * scale);
     this.vfx.spawnEffect('volcanic_eruption', this.playerX, this.playerY, rad, 0xff5a22, 0.42, { secondaryColor: 0xffd54a });
     this.vfx.spawnEffect('solar_nova', this.playerX, this.playerY, rad * 0.65, 0xffa834, 0.3, { particleScale: 0.5 });
+    this.livingWorld.addGroundScar(this.playerX, this.playerY, rad * 0.42, 'scorch', 0xff5a22, 12);
     this.damageInteractablesInRadius(this.playerX, this.playerY, rad, dmg);
     for (const e of [...this.enemies]) {
       if (!e.alive) continue;
@@ -2099,6 +2586,13 @@ export class ArenaScene extends Phaser.Scene {
     this.lastMoveY = dy;
     this.playerDashVx = dx * 830;
     this.playerDashVy = dy * 830;
+
+    // Elastic dodge launch stretch + biome dash dust + crisp pixel light burst!
+    this.heroSquashX = 1.24;
+    this.heroSquashY = 0.8;
+    this.livingWorld.spawnDashDust(this.playerX, this.playerY, dx, dy);
+    this.livingWorld.applyShockwaveImpulse(this.playerX, this.playerY, 96, 0.9);
+    this.pixelLighting.addFlash(this.playerX, this.playerY, 165, 0x78f4ff, 0.72, 0.24);
 
     sound.dash();
     const dashAng = Math.atan2(dy, dx);
@@ -2570,8 +3064,7 @@ export class ArenaScene extends Phaser.Scene {
           tickAccum: 0,
           damage: dmg,
           sourceKey: 'skill',
-          triggered: false,
-          gfx: this.add.graphics().setDepth(14)
+          triggered: false
         });
       }
       this.spawnFloatingText(this.playerX, this.playerY - 34, `☄️ ${locHero(hero).skillName}!`, '#d585ff', 17, true);
@@ -2597,8 +3090,7 @@ export class ArenaScene extends Phaser.Scene {
             tickAccum: 0,
             damage: dmg,
             sourceKey: 'skill',
-            triggered: false,
-            gfx: this.add.graphics().setDepth(14)
+            triggered: false
           });
         });
       }
@@ -2682,8 +3174,7 @@ export class ArenaScene extends Phaser.Scene {
         tickAccum: 0,
         damage: dmg,
         sourceKey: 'skill',
-        triggered: true,
-        gfx: this.add.graphics().setDepth(13)
+        triggered: true
       });
       this.spawnFloatingText(this.playerX, this.playerY - 36, `✨ ${locHero(hero).skillName}!`, '#ffe570', 17, true);
     } else if (hero.specialTrait === 'gambler_gold') {
@@ -2850,8 +3341,7 @@ export class ArenaScene extends Phaser.Scene {
           tickAccum: 0,
           damage: dmg,
           sourceKey: 'skill',
-          triggered: true,
-          gfx: this.add.graphics().setDepth(13)
+          triggered: true
         });
       }
       this.spawnFloatingText(this.playerX, this.playerY - 36, `☠️ ${locHero(hero).skillName}!`, '#54f07a', 17, true);
@@ -3014,8 +3504,7 @@ export class ArenaScene extends Phaser.Scene {
             tickAccum: 0,
             damage: Math.round(slamDmg * 0.35),
             sourceKey: 'skill',
-            triggered: true,
-            gfx: this.add.graphics().setDepth(13)
+            triggered: true
           });
           for (const e of [...this.enemies]) {
             if (!e.alive) continue;
@@ -4712,8 +5201,7 @@ export class ArenaScene extends Phaser.Scene {
             tickAccum: 0,
             damage,
             sourceKey: src,
-            triggered: false,
-            gfx: this.add.graphics().setDepth(14)
+            triggered: false
           });
         }
         break;
@@ -4852,7 +5340,7 @@ export class ArenaScene extends Phaser.Scene {
       const oldest = this.projectiles.shift();
       if (oldest) {
         oldest.alive = false;
-        oldest.sprite.destroy();
+        this.releaseProjSprite(oldest.sprite);
       }
     }
 
@@ -4861,33 +5349,30 @@ export class ArenaScene extends Phaser.Scene {
     let spinSpeed = opts.spinSpeed;
 
     if (opts.spriteKey) {
-      sprite = this.add.image(opts.x, opts.y, opts.spriteKey).setDepth(39).setScale(0.62);
+      sprite = this.acquireProjSprite(opts.x, opts.y, opts.spriteKey).setDepth(39).setScale(0.62);
     } else if (opts.sourceKey === 'flame_staff' || opts.sourceKey === 'dragon_breath') {
-      sprite = this.add
-        .image(opts.x, opts.y, 'vfx_proj_fireball')
+      sprite = this.acquireProjSprite(opts.x, opts.y, 'vfx_proj_fireball')
         .setDepth(40)
         .setScale(Math.max(0.45, opts.radius / 13))
         .setRotation(opts.angle)
         .setBlendMode(Phaser.BlendModes.ADD);
       autoOrient = true;
     } else if (opts.slowPct) {
-      sprite = this.add
-        .image(opts.x, opts.y, 'vfx_frost_crystal')
+      sprite = this.acquireProjSprite(opts.x, opts.y, 'vfx_frost_crystal')
         .setDepth(40)
         .setScale(Math.max(0.48, opts.radius / 14))
         .setRotation(opts.angle)
         .setBlendMode(Phaser.BlendModes.ADD);
       autoOrient = true;
     } else if (opts.color === 0xffd74a && opts.sourceKey === 'skill' && opts.radius >= 7.5 && opts.speed <= 650) {
-      sprite = this.add.image(opts.x, opts.y, 'vfx_part_coin').setDepth(40).setScale(0.54);
+      sprite = this.acquireProjSprite(opts.x, opts.y, 'vfx_part_coin').setDepth(40).setScale(0.54);
       spinSpeed = 16;
     } else if (
       opts.sourceKey === 'thunder_katana' ||
       opts.sourceKey === 'holy_greatsword' ||
       (opts.sourceKey === 'skill' && opts.radius >= 9 && opts.pierce >= 4)
     ) {
-      sprite = this.add
-        .image(opts.x, opts.y, 'vfx_proj_wave')
+      sprite = this.acquireProjSprite(opts.x, opts.y, 'vfx_proj_wave')
         .setDepth(40)
         .setScale(Math.max(0.52, opts.radius / 14))
         .setRotation(opts.angle)
@@ -4901,8 +5386,7 @@ export class ArenaScene extends Phaser.Scene {
       opts.sourceKey === 'venom_knives' ||
       (opts.sourceKey === 'skill' && opts.homing && opts.color === 0x5effa1)
     ) {
-      sprite = this.add
-        .image(opts.x, opts.y, 'vfx_proj_arrow')
+      sprite = this.acquireProjSprite(opts.x, opts.y, 'vfx_proj_arrow')
         .setDepth(40)
         .setScale(Math.max(0.44, opts.radius / 10.5))
         .setRotation(opts.angle)
@@ -4910,8 +5394,7 @@ export class ArenaScene extends Phaser.Scene {
         .setBlendMode(Phaser.BlendModes.ADD);
       autoOrient = true;
     } else if (opts.aoeRadius || opts.homing || opts.soulManaGain || opts.spawnAcidPool) {
-      sprite = this.add
-        .image(opts.x, opts.y, 'vfx_proj_orb')
+      sprite = this.acquireProjSprite(opts.x, opts.y, 'vfx_proj_orb')
         .setDepth(40)
         .setScale(Math.max(0.48, opts.radius / 13.5))
         .setRotation(opts.angle)
@@ -4919,8 +5402,7 @@ export class ArenaScene extends Phaser.Scene {
         .setBlendMode(Phaser.BlendModes.ADD);
       autoOrient = true;
     } else {
-      sprite = this.add
-        .image(opts.x, opts.y, 'vfx_proj_bullet')
+      sprite = this.acquireProjSprite(opts.x, opts.y, 'vfx_proj_bullet')
         .setDepth(40)
         .setScale(Math.max(0.45, opts.radius / 9.5))
         .setRotation(opts.angle)
@@ -4975,12 +5457,11 @@ export class ArenaScene extends Phaser.Scene {
       const oldest = this.projectiles.shift();
       if (oldest) {
         oldest.alive = false;
-        oldest.sprite.destroy();
+        this.releaseProjSprite(oldest.sprite);
       }
     }
 
-    const sprite = this.add
-      .image(x, y, 'vfx_proj_orb')
+    const sprite = this.acquireProjSprite(x, y, 'vfx_proj_orb')
       .setDepth(39)
       .setScale(0.54)
       .setRotation(angle)
@@ -5589,6 +6070,7 @@ export class ArenaScene extends Phaser.Scene {
       if (obj.kind === 'crystal') {
         sound.pickupGold();
         this.vfx.spawnEffect('mirror_shatter', obj.x, obj.y, 88, 0x6be8ff, 0.34, { secondaryColor: 0xffd54a, particleScale: 0.65 });
+        this.livingWorld.spawnDebrisBurst(obj.x, obj.y, 0x7ef5ff, 9, { speedMin: 75, speedMax: 210, sizeMin: 3, sizeMax: 6 });
         this.spawnFloatingText(obj.x, obj.y - 22, t('💎 秘晶碎裂！', '💎 Geode Shattered!'), '#ffe066', 15, true);
         for (let k = 0; k < 2; k++) {
           this.spawnPickup('gold', obj.x + (Math.random() - 0.5) * 42, obj.y + (Math.random() - 0.5) * 42, 2 + Math.floor(this.runState.wave * 0.45));
@@ -5599,6 +6081,7 @@ export class ArenaScene extends Phaser.Scene {
       } else {
         this.runState.barrelsExploded += 1;
         sound.explosion();
+        this.triggerMicroHitstop(0.022);
         this.shakeCamera(170, 0.009);
         const map = this.mapDef;
         const blastR = 185;
@@ -5629,6 +6112,16 @@ export class ArenaScene extends Phaser.Scene {
             ? 'blood_vortex'
             : 'gravity_astrolabe';
         this.vfx.spawnEffect(barrelFx, obj.x, obj.y, blastR, col, 0.48);
+        const scarKind: GroundScarKind =
+          map.hazardType === 'frost'
+            ? 'frost'
+            : map.hazardType === 'spores'
+            ? 'toxic'
+            : map.hazardType === 'void'
+            ? 'void'
+            : 'scorch';
+        this.livingWorld.addGroundScar(obj.x, obj.y, 58, scarKind, col, 15);
+        this.livingWorld.spawnDebrisBurst(obj.x, obj.y, col, 12, { speedMin: 95, speedMax: 250, vzMin: 140, vzMax: 280, sizeMin: 4, sizeMax: 7 });
 
         if (map.hazardType === 'spores') {
           this.spawnFloatingText(obj.x, obj.y - 26, t('☠️ 剧毒孢爆！', '☠️ Spore Blast!'), '#7eff8a', 17, true);
@@ -5646,8 +6139,7 @@ export class ArenaScene extends Phaser.Scene {
             tickAccum: 0,
             damage: Math.round(baseBlastDmg * 0.7),
             sourceKey: 'barrel',
-            triggered: true,
-            gfx: this.add.graphics().setDepth(14)
+            triggered: true
           });
         } else if (map.hazardType === 'frost') {
           this.spawnFloatingText(obj.x, obj.y - 26, t('❄️ 极寒冰爆！', '❄️ Frost Shatter!'), '#80f2ff', 17, true);
@@ -5782,9 +6274,13 @@ export class ArenaScene extends Phaser.Scene {
       : baseMaxHp;
 
     const radMult = isSplitChild ? 0.68 : isClone ? 0.86 : 1;
-    const shadow = this.add
-      .ellipse(x, y + def.radius * 0.9 * radMult, def.radius * 1.9 * radMult, def.radius * 0.72 * radMult, 0x000000, isClone ? 0.28 : 0.46)
-      .setDepth(16);
+    const shadow = this.acquireEnemyShadow(
+      x,
+      y + def.radius * 0.9 * radMult,
+      def.radius * 1.9 * radMult,
+      def.radius * 0.72 * radMult,
+      isClone ? 0.28 : 0.46
+    );
     let aura: Phaser.GameObjects.Arc | undefined;
     if (isClone) {
       aura = this.add.circle(x, y + 10, def.radius * 1.05, 0x54f0ff, 0.14).setDepth(16);
@@ -5812,7 +6308,7 @@ export class ArenaScene extends Phaser.Scene {
       def.scale *
       (def.role === 'boss' ? 0.9 : def.role === 'miniboss' || def.role === 'elite' ? 0.9 : 0.92) *
       (isClone ? 0.86 : isSplitChild ? 0.66 : 1);
-    const sprite = this.add.image(x, y, `${def.spriteKey}_0`).setDepth(this.yDepth(y)).setScale(renderScale);
+    const sprite = this.acquireEnemySprite(x, y, `${def.spriteKey}_0`, renderScale);
     if (isClone) {
       sprite.setAlpha(0.64);
       sprite.setTint(0x88f7ff);
@@ -5838,6 +6334,9 @@ export class ArenaScene extends Phaser.Scene {
       lastTextTime: 0,
       hitFlash: 0,
       squashTimer: 0,
+      hitTilt: 0,
+      hpShake: 0,
+      lastHitAngle: 0,
       stunTimer: 0,
       slowTimer: 0,
       slowFactor: 1,
@@ -5861,14 +6360,20 @@ export class ArenaScene extends Phaser.Scene {
     return ent;
   }
 
-  private drawAllEnemyHpBars(dt: number): void {
+  private drawAllEnemyHpBars(dt: number, camView?: Phaser.Geom.Rectangle): void {
     const g = this.enemyHpGfx;
     g.clear();
+    const minX = camView ? camView.x - 90 : -9999;
+    const maxX = camView ? camView.right + 90 : 9999;
+    const minY = camView ? camView.y - 90 : -9999;
+    const maxY = camView ? camView.bottom + 90 : 9999;
 
-    for (const e of this.enemies) {
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
       if (!e.alive) continue;
-      if (e.displayHp > e.hp) e.displayHp = Math.max(e.hp, e.displayHp - e.maxHp * 1.4 * dt);
+      if (e.displayHp > e.hp) e.displayHp = Math.max(e.hp, e.displayHp - e.maxHp * 1.25 * dt);
       else e.displayHp = e.hp;
+      if (e.hpShake > 0) e.hpShake = Math.max(0, e.hpShake - dt);
 
       const alwaysShow =
         e.def.role === 'tank' ||
@@ -5878,24 +6383,33 @@ export class ArenaScene extends Phaser.Scene {
         e.def.role === 'totem_ward' ||
         e.def.role === 'goblin_loot';
       if (!alwaysShow && e.hp >= e.maxHp) continue;
+      if (e.x < minX || e.x > maxX || e.y < minY || e.y > maxY) continue;
 
       const bw = Math.max(30, e.def.radius * (e.isClone ? 1.7 : 2.2));
+      const isBossLike = (e.def.role === 'boss' || e.def.role === 'miniboss') && !e.isClone;
       const bh = e.def.role === 'boss' && !e.isClone ? 7 : e.def.role === 'miniboss' || e.def.role === 'elite' ? 6 : 5;
-      const bx = e.x - bw / 2;
-      const by = e.y - e.def.radius - 20;
+      const shakeX = e.hpShake > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
+      const shakeY = e.hpShake > 0 ? Math.round((Math.random() - 0.5) * 2) : 0;
+      const bx = Math.round(e.x - bw / 2) + shakeX;
+      const by = Math.round(e.y - e.def.radius - 20) + shakeY;
 
-      g.fillStyle(0x090b12, 0.9);
-      g.fillRoundedRect(bx - 1.5, by - 1.5, bw + 3, bh + 3, 2);
+      // Crisp pixel-framed dark backing (faster than fillRoundedRect!)
+      g.fillStyle(0x06080f, 0.92);
+      g.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+      g.fillStyle(0x1f2436, 0.9);
+      g.fillRect(bx, by, bw, bh);
 
       const dispRatio = Phaser.Math.Clamp(e.displayHp / Math.max(1, e.maxHp), 0, 1);
       if (dispRatio > 0) {
-        g.fillStyle(0xffffff, 0.85);
-        g.fillRect(bx, by, bw * dispRatio, bh);
+        g.fillStyle(0xffeaa3, 0.92);
+        g.fillRect(bx, by, Math.round(bw * dispRatio), bh);
       }
 
       const ratio = Phaser.Math.Clamp(e.hp / Math.max(1, e.maxHp), 0, 1);
       const fillCol =
-        e.isClone
+        e.hitFlash > 0.03
+          ? 0xffffff
+          : e.isClone
           ? 0x54f0ff
           : e.def.role === 'totem_ward'
           ? 0x58ffb2
@@ -5911,21 +6425,33 @@ export class ArenaScene extends Phaser.Scene {
           ? 0xffb02e
           : 0xef4459;
       if (ratio > 0) {
+        const fw = Math.round(bw * ratio);
         g.fillStyle(fillCol, 1);
-        g.fillRect(bx, by, bw * ratio, bh);
+        g.fillRect(bx, by, fw, bh);
+        // Subtle pixel top specular edge
+        g.fillStyle(0xffffff, 0.28);
+        g.fillRect(bx, by, fw, 1);
+      }
+
+      // Crisp quarter segment ticks on Boss / Mini-Boss HP bars!
+      if (isBossLike) {
+        g.fillStyle(0x06080f, 0.72);
+        for (let seg = 1; seg <= 3; seg++) {
+          g.fillRect(bx + Math.round((bw * seg) / 4), by, 1, bh);
+        }
       }
 
       if (e.poisonTimer > 0) {
         g.fillStyle(0x7df542, 1);
-        g.fillCircle(bx - 5, by + bh / 2, 2.5);
+        g.fillRect(bx - 7, by + 1, 4, 4);
       }
       if (e.slowTimer > 0) {
         g.fillStyle(0x66e8ff, 1);
-        g.fillCircle(bx + bw + 5, by + bh / 2, 2.5);
+        g.fillRect(bx + bw + 3, by + 1, 4, 4);
       }
       if (e.shockTimer > 0) {
         g.fillStyle(0xffe859, 1);
-        g.fillCircle(bx + bw / 2, by - 4, 2.6);
+        g.fillRect(bx + (bw >> 1) - 2, by - 6, 4, 4);
       }
     }
   }
@@ -5940,10 +6466,9 @@ export class ArenaScene extends Phaser.Scene {
     const projSpeedMult = 1 + Math.min(0.32, (state.wave - 1) * 0.015 + this.getWaveStage(state.wave) * 0.03);
     const speedPactMult = 1 + state.pactEnemySpeedBonus;
     const nowSec = this.time.now / 1000;
-    const snapshot = [...this.enemies];
 
-    for (let idx = 0; idx < snapshot.length; idx++) {
-      const e = snapshot[idx];
+    for (let idx = this.enemies.length - 1; idx >= 0; idx--) {
+      const e = this.enemies[idx];
       if (!e || !e.alive || !this.active) continue;
 
       if (e.lifeLeft !== undefined) {
@@ -6030,10 +6555,17 @@ export class ArenaScene extends Phaser.Scene {
         (e.isClone ? 0.85 : e.isSplitChild ? 0.66 : 1);
       if (e.squashTimer > 0) {
         e.squashTimer = Math.max(0, e.squashTimer - dt);
-        const sq = (e.squashTimer / 0.1) * 0.16;
-        e.sprite.setScale(baseScale * (1 + sq), baseScale * (1 - sq * 0.8));
+        const sq = (e.squashTimer / 0.12) * 0.2;
+        e.sprite.setScale(baseScale * (1 + sq), baseScale * (1 - sq * 0.78));
       } else {
         e.sprite.setScale(baseScale, baseScale);
+      }
+      if (Math.abs(e.hitTilt) > 0.004) {
+        e.hitTilt *= Math.pow(0.004, dt);
+        e.sprite.setRotation(e.hitTilt);
+      } else if (e.hitTilt !== 0) {
+        e.hitTilt = 0;
+        e.sprite.setRotation(0);
       }
 
       e.vx *= Math.pow(0.06, dt);
@@ -6106,24 +6638,23 @@ export class ArenaScene extends Phaser.Scene {
           e.stateTimer -= dt;
           const bx = e.blinkTargetX ?? this.playerX;
           const by = e.blinkTargetY ?? this.playerY;
-          if (e.telegraphGfx) {
-            e.telegraphGfx.clear();
-            const frac = 1 - Math.max(0, e.stateTimer) / 0.72;
-            e.telegraphGfx.lineStyle(2.5, 0xff2e5c, 0.85);
-            e.telegraphGfx.lineBetween(e.x, e.y, bx, by);
-            e.telegraphGfx.strokeCircle(bx, by, 92);
-            e.telegraphGfx.fillStyle(0xff2e5c, 0.22);
-            e.telegraphGfx.fillCircle(bx, by, 92 * frac);
-          }
+          const frac = 1 - Math.max(0, e.stateTimer) / 0.72;
+          this.telegraphGfx.lineStyle(2.5, 0xff2e5c, 0.85);
+          this.telegraphGfx.lineBetween(e.x, e.y, bx, by);
+          this.telegraphGfx.strokeCircle(bx, by, 92);
+          this.telegraphGfx.fillStyle(0xff2e5c, 0.22);
+          this.telegraphGfx.fillCircle(bx, by, 92 * frac);
           if (e.stateTimer <= 0) {
-            e.telegraphGfx?.destroy();
-            e.telegraphGfx = undefined;
             this.spawnRingEffect(e.x, e.y, 72, e.def.color, 0.22);
             e.x = bx;
             e.y = by;
             sound.dash();
             this.spawnRingEffect(e.x, e.y, 108, 0xff335c, 0.3);
-            if (Phaser.Math.Distance.Between(e.x, e.y, this.playerX, this.playerY) <= 98) {
+            this.pixelLighting.addFlash(e.x, e.y, 185, 0xff335c, 0.8, 0.24);
+            this.livingWorld.applyShockwaveImpulse(e.x, e.y, 130, 0.9);
+            const bdx = e.x - this.playerX;
+            const bdy = e.y - this.playerY;
+            if (bdx * bdx + bdy * bdy <= 98 * 98) {
               this.damagePlayer(Math.round(e.def.damage * 1.15 * waveDmgScale), e.x, e.y);
             }
             const blades = e.enraged ? 12 : 8;
@@ -6136,14 +6667,9 @@ export class ArenaScene extends Phaser.Scene {
           }
         } else if (e.state === 'telegraph') {
           e.stateTimer -= dt;
-          if (e.telegraphGfx) {
-            e.telegraphGfx.clear();
-            e.telegraphGfx.lineStyle(4, 0xff3b4d, 0.82);
-            e.telegraphGfx.lineBetween(e.x, e.y, e.x + e.chargeDirX * 320, e.y + e.chargeDirY * 320);
-          }
+          this.telegraphGfx.lineStyle(4, 0xff3b4d, 0.82);
+          this.telegraphGfx.lineBetween(e.x, e.y, e.x + e.chargeDirX * 320, e.y + e.chargeDirY * 320);
           if (e.stateTimer <= 0) {
-            e.telegraphGfx?.destroy();
-            e.telegraphGfx = undefined;
             e.state = 'charge';
             e.stateTimer = e.def.role === 'boss' || e.def.role === 'miniboss' ? 0.52 : 0.44;
           }
@@ -6180,11 +6706,16 @@ export class ArenaScene extends Phaser.Scene {
             if (e.aiTimer <= 0) {
               e.aiTimer = 2.9 + Math.random() * 0.6;
               const healR = 185;
+              const healRSq = healR * healR;
               this.spawnRingEffect(e.x, e.y, healR, 0x6bffa8, 0.3);
               let healedAny = false;
-              for (const allyE of this.enemies) {
+              const healNear = this.enemyHash.queryRadius(e.x, e.y, healR, this.scratchEnemies);
+              for (let hi = 0; hi < healNear.length; hi++) {
+                const allyE = healNear[hi];
                 if (!allyE.alive || allyE.id === e.id || allyE.hp >= allyE.maxHp || allyE.isClone) continue;
-                if (Phaser.Math.Distance.Between(e.x, e.y, allyE.x, allyE.y) <= healR) {
+                const hdx = e.x - allyE.x;
+                const hdy = e.y - allyE.y;
+                if (hdx * hdx + hdy * hdy <= healRSq) {
                   const pct = allyE.def.role === 'boss' || allyE.def.role === 'miniboss' ? 0.025 : 0.16;
                   allyE.hp = Math.min(allyE.maxHp, allyE.hp + Math.max(8, Math.round(allyE.maxHp * pct)));
                   healedAny = true;
@@ -6215,8 +6746,6 @@ export class ArenaScene extends Phaser.Scene {
               e.stateTimer = 0.5;
               e.chargeDirX = dirX;
               e.chargeDirY = dirY;
-              e.telegraphGfx?.destroy();
-              e.telegraphGfx = this.add.graphics().setDepth(15);
             }
           } else if (e.def.role === 'bomber') {
             e.x += dirX * effSpeed * dt;
@@ -6247,8 +6776,6 @@ export class ArenaScene extends Phaser.Scene {
                   e.stateTimer = e.enraged ? 0.62 : 0.75;
                   e.chargeDirX = dirX;
                   e.chargeDirY = dirY;
-                  e.telegraphGfx?.destroy();
-                  e.telegraphGfx = this.add.graphics().setDepth(15);
                 } else {
                   const count = 9 + (e.enraged ? 3 : 0);
                   const baseA = Math.atan2(dy, dx);
@@ -6271,11 +6798,12 @@ export class ArenaScene extends Phaser.Scene {
       e.x += e.vx * dt;
       e.y += e.vy * dt;
 
-      // Full-horde spatial separation (fast Manhattan pre-check prevents pixel-stacking across all spawn batches!)
+      // O(1)-neighbor SpatialHash separation (replaces O(N^2) horde scan while keeping anti-stacking!)
       if (e.def.role !== 'totem_ward') {
-        for (let j = 0; j < idx; j++) {
-          const other = snapshot[j];
-          if (!other || !other.alive || other.def.role === 'totem_ward') continue;
+        const neighbors = this.enemyHash.queryRadius(e.x, e.y, 74, this.scratchEnemies);
+        for (let j = 0; j < neighbors.length; j++) {
+          const other = neighbors[j];
+          if (!other || !other.alive || other.id >= e.id || other.def.role === 'totem_ward') continue;
           const sdx = e.x - other.x;
           if (sdx > 64 || sdx < -64) continue;
           const sdy = e.y - other.y;
@@ -6284,8 +6812,8 @@ export class ArenaScene extends Phaser.Scene {
           const dSq = sdx * sdx + sdy * sdy;
           if (dSq < minD * minD) {
             if (dSq < 0.05) {
-              e.x += (idx % 2 === 0 ? 1 : -1) * 4;
-              e.y += (j % 2 === 0 ? 1 : -1) * 4;
+              e.x += (e.id % 2 === 0 ? 1 : -1) * 4;
+              e.y += (other.id % 2 === 0 ? 1 : -1) * 4;
             } else {
               const d = Math.sqrt(dSq);
               const push = (minD - d) * 0.36;
@@ -6315,7 +6843,10 @@ export class ArenaScene extends Phaser.Scene {
       e.shadow.setPosition(e.x, e.y + e.def.radius * 0.92 * (e.isSplitChild ? 0.68 : 1));
       e.aura?.setPosition(e.x, e.y + 10);
 
-      if (e.def.damage > 0 && Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= e.def.radius + 16) {
+      const cdx = this.playerX - e.x;
+      const cdy = this.playerY - e.y;
+      const cRad = e.def.radius + 16;
+      if (e.def.damage > 0 && cdx * cdx + cdy * cdy <= cRad * cRad) {
         const contactMult = e.isClone ? 0.55 : e.isSplitChild ? 0.65 : 1;
         this.damagePlayer(Math.max(1, Math.round(e.def.damage * contactMult * waveDmgScale)), e.x, e.y);
       }
@@ -6341,8 +6872,6 @@ export class ArenaScene extends Phaser.Scene {
       e.stateTimer = e.enraged ? 0.58 : 0.7;
       e.chargeDirX = dirX;
       e.chargeDirY = dirY;
-      e.telegraphGfx?.destroy();
-      e.telegraphGfx = this.add.graphics().setDepth(15);
       return;
     }
 
@@ -6425,8 +6954,6 @@ export class ArenaScene extends Phaser.Scene {
         e.blinkTargetY = dest.y;
         e.state = 'blink_prep';
         e.stateTimer = 0.72;
-        e.telegraphGfx?.destroy();
-        e.telegraphGfx = this.add.graphics().setDepth(15);
         this.spawnFloatingText(e.x, e.y - e.def.radius - 18, t('⚡ 暗影瞬移斩！', '⚡ BLINK STRIKE!'), '#ff4d73', 17, true);
         break;
       }
@@ -6458,8 +6985,7 @@ export class ArenaScene extends Phaser.Scene {
           tickAccum: 0,
           damage: Math.round(e.def.damage * 1.28 * waveDmgScale),
           sourceKey: 'enemy',
-          triggered: false,
-          gfx: this.add.graphics().setDepth(14)
+          triggered: false
         });
         this.spawnFloatingText(e.x, e.y - e.def.radius - 18, t('🌌 引力坍缩！', '🌌 GRAVITY VORTEX!'), '#d980ff', 17, true);
         e.aiTimer = baseCd * cdScale;
@@ -6484,8 +7010,7 @@ export class ArenaScene extends Phaser.Scene {
             tickAccum: 0,
             damage: Math.round(e.def.damage * 1.2 * waveDmgScale),
             sourceKey: 'enemy',
-            triggered: false,
-            gfx: this.add.graphics().setDepth(14)
+            triggered: false
           });
         }
         this.spawnFloatingText(e.x, e.y - e.def.radius - 18, t('☄️ 天灾陨星阵！', '☄️ METEOR STORM!'), '#ff7b3b', 17, true);
@@ -6512,8 +7037,7 @@ export class ArenaScene extends Phaser.Scene {
       tickAccum: 0,
       damage: dmg,
       sourceKey: 'enemy',
-      triggered: false,
-      gfx: this.add.graphics().setDepth(14)
+      triggered: false
     });
   }
 
@@ -6656,9 +7180,36 @@ export class ArenaScene extends Phaser.Scene {
 
     if (!isDot) {
       e.hitFlash = 0.085;
-      e.squashTimer = 0.1;
+      e.squashTimer = 0.12;
+      e.lastHitAngle = angle;
+      e.hpShake = crit || executed ? 0.15 : 0.08;
+      e.hitTilt = (Math.cos(angle) >= 0 ? 1 : -1) * (crit || executed ? 0.25 : 0.13);
       if (e.sprite.active) e.sprite.setTintFill(0xffffff);
       sound.hit(crit);
+
+      if (crit || executed) {
+        this.triggerMicroHitstop(executed ? 0.022 : 0.014);
+        this.livingWorld.spawnDebrisBurst(e.x, e.y, executed ? 0xd580ff : 0xffe46b, executed ? 6 : 4, {
+          dirAngle: angle,
+          spread: 1.05,
+          speedMin: 80,
+          speedMax: 185,
+          sizeMin: 3,
+          sizeMax: 5,
+          duration: 0.45
+        });
+        this.pixelLighting.addFlash(e.x, e.y, executed ? 160 : 115, executed ? 0xd580ff : 0xffe46b, 0.58, 0.14);
+      } else if (Math.random() < 0.45) {
+        this.livingWorld.spawnDebrisBurst(e.x, e.y, e.def.color, 2, {
+          dirAngle: angle,
+          spread: 0.9,
+          speedMin: 60,
+          speedMax: 135,
+          sizeMin: 2,
+          sizeMax: 4,
+          duration: 0.36
+        });
+      }
 
       if (crit && this.critMpCooldown <= 0) {
         this.critMpCooldown = 0.45;
@@ -6793,7 +7344,9 @@ export class ArenaScene extends Phaser.Scene {
     const isSplitChild = Boolean(e.isSplitChild);
     const killedId = e.id;
     const wasPoisoned = e.poisonTimer > 0;
+    const wasSlowed = e.slowTimer > 0;
     const prevPoisonDps = e.poisonDps;
+    const hitAngle = e.lastHitAngle;
 
     this.removeEnemyAt(e);
 
@@ -6802,6 +7355,8 @@ export class ArenaScene extends Phaser.Scene {
       sound.hit(true);
       this.spawnRingEffect(x, y, 62, 0x54f0ff, 0.24);
       this.spawnDeathBurst(x, y, 0x54f0ff, 12);
+      this.livingWorld.spawnDebrisBurst(x, y, 0x54f0ff, 7, { dirAngle: hitAngle, spread: Math.PI * 2 });
+      this.pixelLighting.addFlash(x, y, 165, 0x54f0ff, 0.72, 0.22);
       this.spawnFloatingText(x, y - 20, t('✨ 幻象破灭！', '✨ Clone Shattered!'), '#7ef9ff', 14, true);
       return;
     }
@@ -6860,7 +7415,8 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    if (def.role === 'elite' || def.role === 'miniboss' || def.role === 'boss') {
+    const isMajorKill = def.role === 'elite' || def.role === 'miniboss' || def.role === 'boss';
+    if (isMajorKill) {
       this.runState.elitesKilled += 1;
       if (def.role === 'boss' && this.runState.wave >= 10 && this.runState.hp / Math.max(1, this.effStats.maxHp) <= 0.15) {
         this.runState.killedBossUnder15PctHp = true;
@@ -6868,6 +7424,8 @@ export class ArenaScene extends Phaser.Scene {
       this.hitstopTimer = 0.024;
       this.shakeCamera(240, 0.012);
       sound.explosion();
+      this.pixelLighting.addFlash(x, y, def.role === 'boss' ? 300 : 230, def.color, 0.96, 0.38);
+      this.livingWorld.applyShockwaveImpulse(x, y, def.role === 'boss' ? 230 : 165, 1.15);
     }
 
     // Necromancer passive & Reaper kill-scaling live refresh
@@ -6880,7 +7438,38 @@ export class ArenaScene extends Phaser.Scene {
       this.spawnAlly('skeleton', x, y, skelDmg, 8.5, 'skill');
     }
 
-    this.spawnDeathBurst(x, y, def.color, def.role === 'elite' || def.role === 'boss' || def.role === 'goblin_loot' ? 16 : 6);
+    this.spawnDeathBurst(x, y, def.color, isMajorKill || def.role === 'goblin_loot' ? 16 : 6);
+
+    // Directional 2.5D pixel shatter chunks & persistent fading battleground scars
+    this.livingWorld.spawnDebrisBurst(x, y, def.color, isMajorKill ? 14 : 5, {
+      dirAngle: hitAngle,
+      spread: isMajorKill ? Math.PI * 2 : 1.5,
+      speedMin: 75,
+      speedMax: isMajorKill ? 245 : 190,
+      sizeMin: isMajorKill ? 4 : 3,
+      sizeMax: isMajorKill ? 7 : 5,
+      duration: isMajorKill ? 0.92 : 0.64
+    });
+    const hazard = this.mapDef?.hazardType;
+    const scarKind = wasSlowed
+      ? 'frost'
+      : wasPoisoned
+      ? 'toxic'
+      : hazard === 'lava'
+      ? 'scorch'
+      : hazard === 'void'
+      ? 'void'
+      : 'ichor';
+    const scarCol = wasSlowed
+      ? 0x70ecff
+      : wasPoisoned
+      ? 0x4ae052
+      : hazard === 'lava'
+      ? 0x26120c
+      : hazard === 'void'
+      ? 0x7c3aed
+      : def.color;
+    this.livingWorld.addGroundScar(x, y, isMajorKill ? 42 : Math.max(14, def.radius * 0.92), scarKind, scarCol, isMajorKill ? 18 : 11);
 
     // Plague Doctor passive: poisoned enemies explode into contagious plague clouds on death!
     if (this.reactionDepth < 2 && wasPoisoned && killHero.specialTrait === 'plague_contagion') {
@@ -7021,8 +7610,8 @@ export class ArenaScene extends Phaser.Scene {
     e.alive = false;
     const idx = this.enemies.indexOf(e);
     if (idx !== -1) this.enemies.splice(idx, 1);
-    e.sprite.destroy();
-    e.shadow.destroy();
+    this.releaseEnemySprite(e.sprite);
+    this.releaseEnemyShadow(e.shadow);
     e.aura?.destroy();
     e.telegraphGfx?.destroy();
     e.telegraphGfx = undefined;
@@ -7040,6 +7629,8 @@ export class ArenaScene extends Phaser.Scene {
       this.playerInvuln = Math.max(this.playerInvuln, 0.45);
       sound.shrine();
       this.vfx.spawnEffect('electro_surge', this.playerX, this.playerY, 108, 0xffe46b, 0.34, { particleScale: 0.7 });
+      this.pixelLighting.addFlash(this.playerX, this.playerY, 190, 0xffe46b, 0.85, 0.24);
+      this.triggerMicroHitstop(0.018);
       this.spawnFloatingText(
         this.playerX,
         this.playerY - 36,
@@ -7078,6 +7669,7 @@ export class ArenaScene extends Phaser.Scene {
       if (dmg <= 0) {
         this.playerInvuln = 0.42;
         sound.swing();
+        this.pixelLighting.addFlash(this.playerX, this.playerY, 130, 0xffe570, 0.55, 0.16);
         this.spawnFloatingText(this.playerX, this.playerY - 28, t(`护盾 -${absorbed}`, `Shield -${absorbed}`), '#ffe570', 14, true);
         return;
       }
@@ -7091,8 +7683,20 @@ export class ArenaScene extends Phaser.Scene {
     this.waveDamageTaken += dmg;
 
     this.playerInvuln = 0.52;
+    this.heroSquashX = 1.24;
+    this.heroSquashY = 0.78;
     sound.playerHurt();
     this.shakeCamera(120, 0.007);
+    this.pixelLighting.addFlash(this.playerX, this.playerY, 175, 0xff2e52, 0.78, 0.2);
+    this.livingWorld.spawnDebrisBurst(this.playerX, this.playerY, 0xff4d63, 4, {
+      dirAngle: Math.atan2(this.playerY - sourceY, this.playerX - sourceX),
+      spread: 1.3,
+      speedMin: 60,
+      speedMax: 150,
+      sizeMin: 3,
+      sizeMax: 5,
+      duration: 0.45
+    });
     this.spawnFloatingText(this.playerX, this.playerY - 28, `-${dmg}`, '#ff4d63', 17, true);
 
     const hero = getHeroById(this.runState.heroId);
@@ -7143,14 +7747,14 @@ export class ArenaScene extends Phaser.Scene {
     p.alive = false;
     const idx = this.projectiles.indexOf(p);
     if (idx !== -1) this.projectiles.splice(idx, 1);
-    p.sprite.destroy();
+    this.releaseProjSprite(p.sprite);
   }
 
   private updateProjectiles(dt: number): void {
     const map = this.mapDef!;
-    const snapshot = [...this.projectiles];
 
-    for (const p of snapshot) {
+    for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
+      const p = this.projectiles[pi];
       if (!p || !p.alive || !this.active) continue;
 
       p.life -= dt;
@@ -7167,10 +7771,15 @@ export class ArenaScene extends Phaser.Scene {
             const blastR = 92 * (1 + (this.effStats?.rangePct ?? 0) / 100);
             this.vfx.spawnEffect('gravity_astrolabe', p.x, p.y, blastR, 0xc97bff, 0.34, { particleScale: 0.6 });
             sound.magic();
-            for (const e of [...this.enemies]) {
+            const hits = this.enemyHash.queryRadius(p.x, p.y, blastR + 54, this.scratchAoE);
+            for (let hi = 0; hi < hits.length; hi++) {
+              const e = hits[hi];
               if (!e.alive) continue;
-              if (Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) <= blastR + e.def.radius) {
-                this.damageEnemy(e, Math.round(p.damage * 0.85), p.crit, 120, Math.atan2(e.y - p.y, e.x - p.x), false, p.sourceKey);
+              const hdx = e.x - p.x;
+              const hdy = e.y - p.y;
+              const hRad = blastR + e.def.radius;
+              if (hdx * hdx + hdy * hdy <= hRad * hRad) {
+                this.damageEnemy(e, Math.round(p.damage * 0.85), p.crit, 120, Math.atan2(hdy, hdx), false, p.sourceKey);
               }
             }
           }
@@ -7179,7 +7788,9 @@ export class ArenaScene extends Phaser.Scene {
           const toPlayer = Math.atan2(this.playerY - p.y, this.playerX - p.x);
           p.vx = Math.cos(toPlayer) * 580;
           p.vy = Math.sin(toPlayer) * 580;
-          if (Phaser.Math.Distance.Between(p.x, p.y, this.playerX, this.playerY) <= 28) {
+          const bdx = p.x - this.playerX;
+          const bdy = p.y - this.playerY;
+          if (bdx * bdx + bdy * bdy <= 28 * 28) {
             this.removeProjectile(p);
             continue;
           }
@@ -7188,25 +7799,34 @@ export class ArenaScene extends Phaser.Scene {
 
       if (p.blackholeTick !== undefined && p.aoeRadius) {
         const pullR = p.aoeRadius;
+        const pullRSq = pullR * pullR;
         this.fxGfx.lineStyle(2, 0xc77dff, 0.5);
         this.fxGfx.strokeCircle(p.x, p.y, pullR * (0.85 + Math.sin(this.time.now / 90) * 0.12));
-        for (const e of this.enemies) {
+        const bhNear = this.enemyHash.queryRadius(p.x, p.y, pullR + 54, this.scratchAoE);
+        for (let hi = 0; hi < bhNear.length; hi++) {
+          const e = bhNear[hi];
           if (!e.alive || e.hp <= 0) continue;
-          const d = Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y);
-          if (d <= pullR && d > 8) {
+          const hdx = p.x - e.x;
+          const hdy = p.y - e.y;
+          const dSq = hdx * hdx + hdy * hdy;
+          if (dSq <= pullRSq && dSq > 64) {
+            const d = Math.sqrt(dSq);
             const pullStrength = e.def.role === 'boss' ? 40 : e.def.role === 'elite' ? 95 : 195;
-            const ang = Math.atan2(p.y - e.y, p.x - e.x);
-            e.x += Math.cos(ang) * pullStrength * dt;
-            e.y += Math.sin(ang) * pullStrength * dt;
+            e.x += (hdx / d) * pullStrength * dt;
+            e.y += (hdy / d) * pullStrength * dt;
           }
         }
         p.blackholeTick -= dt;
         if (p.blackholeTick <= 0) {
           p.blackholeTick = 0.34;
           this.damageInteractablesInRadius(p.x, p.y, pullR, p.damage);
-          for (const e of [...this.enemies]) {
+          for (let hi = 0; hi < bhNear.length; hi++) {
+            const e = bhNear[hi];
             if (!e.alive || e.hp <= 0) continue;
-            if (Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) <= pullR + e.def.radius) {
+            const hdx = p.x - e.x;
+            const hdy = p.y - e.y;
+            const hRad = pullR + e.def.radius;
+            if (hdx * hdx + hdy * hdy <= hRad * hRad) {
               this.damageEnemy(e, p.damage, p.crit, 0, 0, true, p.sourceKey);
             }
           }
@@ -7240,10 +7860,15 @@ export class ArenaScene extends Phaser.Scene {
         if (p.blackholeTick !== undefined && p.aoeRadius) {
           sound.explosion();
           this.vfx.spawnEffect('gravity_astrolabe', p.x, p.y, p.aoeRadius * 0.95, 0xc77dff, 0.36, { particleScale: 0.65 });
-          for (const e of [...this.enemies]) {
+          const endRSq = p.aoeRadius * p.aoeRadius;
+          const bhEnd = this.enemyHash.queryRadius(p.x, p.y, p.aoeRadius + 54, this.scratchAoE);
+          for (let hi = 0; hi < bhEnd.length; hi++) {
+            const e = bhEnd[hi];
             if (!e.alive) continue;
-            if (Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) <= p.aoeRadius) {
-              this.damageEnemy(e, Math.round(p.damage * 1.6), p.crit, 120, Math.atan2(p.y - e.y, p.x - e.x), false, p.sourceKey);
+            const hdx = p.x - e.x;
+            const hdy = p.y - e.y;
+            if (hdx * hdx + hdy * hdy <= endRSq) {
+              this.damageEnemy(e, Math.round(p.damage * 1.6), p.crit, 120, Math.atan2(hdy, hdx), false, p.sourceKey);
             }
           }
         }
@@ -7255,8 +7880,12 @@ export class ArenaScene extends Phaser.Scene {
 
       if (!p.boomerangState) {
         let hitPillar = false;
-        for (const pil of this.pillars) {
-          if (Phaser.Math.Distance.Between(p.x, p.y, pil.x, pil.y) <= pil.radius + p.radius * 0.7) {
+        for (let pli = 0; pli < this.pillars.length; pli++) {
+          const pil = this.pillars[pli];
+          const pdx = p.x - pil.x;
+          const pdy = p.y - pil.y;
+          const pRad = pil.radius + p.radius * 0.7;
+          if (pdx * pdx + pdy * pdy <= pRad * pRad) {
             if (!p.fromPlayer || p.pierceLeft <= 2) {
               this.spawnDeathBurst(p.x, p.y, p.color, 3);
               this.removeProjectile(p);
@@ -7270,9 +7899,13 @@ export class ArenaScene extends Phaser.Scene {
 
       if (p.fromPlayer) {
         let hitObj = false;
-        for (const obj of [...this.interactables]) {
-          if (!obj.alive) continue;
-          if (Phaser.Math.Distance.Between(p.x, p.y, obj.x, obj.y) <= p.radius + obj.radius) {
+        for (let oi = this.interactables.length - 1; oi >= 0; oi--) {
+          const obj = this.interactables[oi];
+          if (!obj || !obj.alive) continue;
+          const odx = p.x - obj.x;
+          const ody = p.y - obj.y;
+          const oRad = p.radius + obj.radius;
+          if (odx * odx + ody * ody <= oRad * oRad) {
             this.damageInteractable(obj, p.damage);
             if (p.aoeRadius) {
               sound.explosion();
@@ -7291,9 +7924,14 @@ export class ArenaScene extends Phaser.Scene {
         if (hitObj) continue;
 
         let destroyed = false;
-        for (const e of [...this.enemies]) {
+        const nearEnemies = this.enemyHash.queryRadius(p.x, p.y, p.radius + 54, this.scratchEnemies);
+        for (let ei = 0; ei < nearEnemies.length; ei++) {
+          const e = nearEnemies[ei];
           if (!e.alive || e.hp <= 0 || p.hitIds.has(e.id)) continue;
-          if (Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) <= p.radius + e.def.radius) {
+          const edx = p.x - e.x;
+          const edy = p.y - e.y;
+          const eRad = p.radius + e.def.radius;
+          if (edx * edx + edy * edy <= eRad * eRad) {
             p.hitIds.add(e.id);
             const hitAngle = Math.atan2(p.vy, p.vx);
 
@@ -7312,10 +7950,13 @@ export class ArenaScene extends Phaser.Scene {
                 : 'none';
               if (projElem === 'frost') {
                 this.vfx.spawnEffect('frost_shatter', p.x, p.y, p.aoeRadius, p.color, 0.36, { particleScale: 0.6 });
+                this.livingWorld.addGroundScar(p.x, p.y, p.aoeRadius * 0.55, 'frost', 0x70ecff, 8);
               } else if (projElem === 'poison') {
                 this.vfx.spawnEffect('plague_burst', p.x, p.y, p.aoeRadius, p.color, 0.34, { particleScale: 0.55 });
+                this.livingWorld.addGroundScar(p.x, p.y, p.aoeRadius * 0.55, 'toxic', 0x4ae052, 8);
               } else if (projElem === 'fire') {
                 this.vfx.spawnEffect('solar_nova', p.x, p.y, p.aoeRadius, p.color, 0.34, { particleScale: 0.6 });
+                this.livingWorld.addGroundScar(p.x, p.y, p.aoeRadius * 0.55, 'scorch', 0x26120c, 10);
               } else {
                 this.vfx.spawnEffect('arcane_rune', p.x, p.y, p.aoeRadius, p.color, 0.3, { particleScale: 0.5 });
               }
@@ -7332,14 +7973,18 @@ export class ArenaScene extends Phaser.Scene {
                   tickAccum: 0,
                   damage: Math.max(6, Math.round(p.damage * 0.34)),
                   sourceKey: p.sourceKey,
-                  triggered: true,
-                  gfx: this.add.graphics().setDepth(13)
+                  triggered: true
                 });
               }
-              for (const ao of [...this.enemies]) {
+              const aoeNear = this.enemyHash.queryRadius(p.x, p.y, p.aoeRadius + 54, this.scratchAoE);
+              for (let ai = 0; ai < aoeNear.length; ai++) {
+                const ao = aoeNear[ai];
                 if (!ao.alive || ao.hp <= 0) continue;
-                if (Phaser.Math.Distance.Between(p.x, p.y, ao.x, ao.y) <= p.aoeRadius + ao.def.radius) {
-                  this.damageEnemy(ao, p.damage, p.crit, p.knockback, Math.atan2(ao.y - p.y, ao.x - p.x), false, p.sourceKey, projElem);
+                const adx = ao.x - p.x;
+                const ady = ao.y - p.y;
+                const aRad = p.aoeRadius + ao.def.radius;
+                if (adx * adx + ady * ady <= aRad * aRad) {
+                  this.damageEnemy(ao, p.damage, p.crit, p.knockback, Math.atan2(ady, adx), false, p.sourceKey, projElem);
                   if (p.slowPct && ao.alive && ao.hp > 0 && ao.sprite.active) {
                     ao.slowTimer = Math.max(ao.slowTimer, 2.7);
                     ao.slowFactor = 1 - p.slowPct;
@@ -7367,12 +8012,16 @@ export class ArenaScene extends Phaser.Scene {
 
               if (p.bouncesLeft && p.bouncesLeft > 0) {
                 let nextTarget: EnemyEntity | null = null;
-                let bestD = 250;
-                for (const cand of this.enemies) {
+                let bestDSq = 250 * 250;
+                const bounceNear = this.enemyHash.queryRadius(p.x, p.y, 250, this.scratchAoE);
+                for (let bi = 0; bi < bounceNear.length; bi++) {
+                  const cand = bounceNear[bi];
                   if (!cand.alive || cand.hp <= 0 || p.hitIds.has(cand.id)) continue;
-                  const cd = Phaser.Math.Distance.Between(p.x, p.y, cand.x, cand.y);
-                  if (cd < bestD) {
-                    bestD = cd;
+                  const bdx = cand.x - p.x;
+                  const bdy = cand.y - p.y;
+                  const dSq = bdx * bdx + bdy * bdy;
+                  if (dSq < bestDSq) {
+                    bestDSq = dSq;
                     nextTarget = cand;
                   }
                 }
@@ -7399,7 +8048,10 @@ export class ArenaScene extends Phaser.Scene {
         }
         if (destroyed) this.removeProjectile(p);
       } else {
-        if (Phaser.Math.Distance.Between(p.x, p.y, this.playerX, this.playerY) <= p.radius + 15) {
+        const pdx = p.x - this.playerX;
+        const pdy = p.y - this.playerY;
+        const pRad = p.radius + 15;
+        if (pdx * pdx + pdy * pdy <= pRad * pRad) {
           this.removeProjectile(p);
           this.damagePlayer(p.damage, p.x, p.y);
         }
@@ -7419,42 +8071,52 @@ export class ArenaScene extends Phaser.Scene {
     if (map.hazardType === 'spores') {
       this.zones.push({
         alive: true, kind: 'hazard_spores', x, y, radius: 90, warnLeft: 1.3, warnTotal: 1.3, activeLeft: 4.2, tickAccum: 0,
-        damage: Math.round(waveDmg * 0.75), sourceKey: 'hazard', triggered: false, gfx: this.add.graphics().setDepth(11)
+        damage: Math.round(waveDmg * 0.75), sourceKey: 'hazard', triggered: false
       });
     } else if (map.hazardType === 'lava') {
       this.zones.push({
         alive: true, kind: 'hazard_lava', x, y, radius: 86, warnLeft: 1.35, warnTotal: 1.35, activeLeft: 0.35, tickAccum: 0,
-        damage: Math.round(waveDmg * 1.5), sourceKey: 'hazard', triggered: false, gfx: this.add.graphics().setDepth(11)
+        damage: Math.round(waveDmg * 1.5), sourceKey: 'hazard', triggered: false
       });
     } else if (map.hazardType === 'frost') {
       this.zones.push({
         alive: true, kind: 'hazard_frost', x, y, radius: 102, warnLeft: 1.15, warnTotal: 1.15, activeLeft: 4.6, tickAccum: 0,
-        damage: Math.round(waveDmg * 0.6), sourceKey: 'hazard', triggered: false, gfx: this.add.graphics().setDepth(11)
+        damage: Math.round(waveDmg * 0.6), sourceKey: 'hazard', triggered: false
       });
     } else if (map.hazardType === 'sand') {
       this.zones.push({
         alive: true, kind: 'hazard_sand', x, y, radius: 112, warnLeft: 1.15, warnTotal: 1.15, activeLeft: 4.4, tickAccum: 0,
-        damage: Math.round(waveDmg * 0.65), sourceKey: 'hazard', triggered: false, gfx: this.add.graphics().setDepth(11)
+        damage: Math.round(waveDmg * 0.65), sourceKey: 'hazard', triggered: false
       });
     } else if (map.hazardType === 'blood') {
       this.zones.push({
         alive: true, kind: 'hazard_blood', x, y, radius: 92, warnLeft: 1.25, warnTotal: 1.25, activeLeft: 0.35, tickAccum: 0,
-        damage: Math.round(waveDmg * 1.4), sourceKey: 'hazard', triggered: false, gfx: this.add.graphics().setDepth(11)
+        damage: Math.round(waveDmg * 1.4), sourceKey: 'hazard', triggered: false
       });
     } else {
       this.zones.push({
         alive: true, kind: 'hazard_void', x, y, radius: 118, warnLeft: 1.2, warnTotal: 1.2, activeLeft: 4.2, tickAccum: 0,
-        damage: Math.round(waveDmg * 0.85), sourceKey: 'hazard', triggered: false, gfx: this.add.graphics().setDepth(11)
+        damage: Math.round(waveDmg * 0.85), sourceKey: 'hazard', triggered: false
       });
     }
   }
 
   private updateZones(dt: number): void {
-    const snapshot = [...this.zones];
+    const zg = this.zonesGfx;
+    const view = this.cameras.main.worldView;
+    const vLeft = view.x - 40;
+    const vRight = view.right + 40;
+    const vTop = view.y - 40;
+    const vBottom = view.bottom + 40;
 
-    for (const z of snapshot) {
+    for (let zi = this.zones.length - 1; zi >= 0; zi--) {
+      const z = this.zones[zi];
       if (!z || !z.alive || !this.active) continue;
-      z.gfx.clear();
+      const visible =
+        z.x + z.radius >= vLeft &&
+        z.x - z.radius <= vRight &&
+        z.y + z.radius >= vTop &&
+        z.y - z.radius <= vBottom;
 
       if (z.warnLeft > 0) {
         z.warnLeft -= dt;
@@ -7475,16 +8137,20 @@ export class ArenaScene extends Phaser.Scene {
             : 0xff3b4d;
         const ew = z.radius * 2;
         const eh = z.radius * 1.24;
-        z.gfx.lineStyle(2.4, warnColor, 0.86);
-        z.gfx.strokeEllipse(z.x, z.y, ew, eh);
-        z.gfx.fillStyle(warnColor, 0.16);
-        z.gfx.fillEllipse(z.x, z.y, ew * progress, eh * progress);
+        if (visible) {
+          zg.lineStyle(2.4, warnColor, 0.86);
+          zg.strokeEllipse(z.x, z.y, ew, eh);
+          zg.fillStyle(warnColor, 0.16);
+          zg.fillEllipse(z.x, z.y, ew * progress, eh * progress);
+        }
 
         if (z.kind === 'boss_gravity') {
-          z.gfx.lineStyle(2, 0xffd54a, 0.72);
-          const gw = ew * (1 - progress * 0.7);
-          const gh = eh * (1 - progress * 0.7);
-          z.gfx.strokeEllipse(z.x, z.y, gw, gh);
+          if (visible) {
+            zg.lineStyle(2, 0xffd54a, 0.72);
+            const gw = ew * (1 - progress * 0.7);
+            const gh = eh * (1 - progress * 0.7);
+            zg.strokeEllipse(z.x, z.y, gw, gh);
+          }
           const dToP = Phaser.Math.Distance.Between(z.x, z.y, this.playerX, this.playerY);
           if (dToP <= z.radius * 1.45 && dToP > 12 && this.playerDashTimer <= 0) {
             const pullA = Math.atan2(z.y - this.playerY, z.x - this.playerX);
@@ -7502,28 +8168,50 @@ export class ArenaScene extends Phaser.Scene {
           this.shakeCamera(125, 0.007);
           this.vfx.spawnSkyBeam(z.x, z.y, z.radius, 0xff7b38, { tiltX: 82, height: 320, width: 22, secondaryColor: 0xffe46b, duration: 0.34 });
           this.vfx.spawnEffect('volcanic_eruption', z.x, z.y, z.radius, 0xff6224, 0.42, { particleScale: 0.75 });
+          this.livingWorld.addGroundScar(z.x, z.y, z.radius * 0.65, 'scorch', 0x26120c, 15);
           this.damageInteractablesInRadius(z.x, z.y, z.radius, z.damage);
-          for (const e of [...this.enemies]) {
+          const near = this.enemyHash.queryRadius(z.x, z.y, z.radius + 54, this.scratchEnemies);
+          for (let ei = 0; ei < near.length; ei++) {
+            const e = near[ei];
             if (!e.alive) continue;
-            if (Phaser.Math.Distance.Between(z.x, z.y, e.x, e.y) <= z.radius + e.def.radius) {
-              this.damageEnemy(e, z.damage, true, 165, Math.atan2(e.y - z.y, e.x - z.x), false, z.sourceKey, 'fire');
+            const dx = e.x - z.x;
+            const dy = e.y - z.y;
+            const r = z.radius + e.def.radius;
+            if (dx * dx + dy * dy <= r * r) {
+              this.damageEnemy(e, z.damage, true, 165, Math.atan2(dy, dx), false, z.sourceKey, 'fire');
             }
           }
         } else if (z.kind === 'player_trap') {
           sound.explosion();
           this.vfx.spawnEffect('wind_cyclone', z.x, z.y, z.radius, 0x5be892, 0.34, { particleScale: 0.65 });
           this.damageInteractablesInRadius(z.x, z.y, z.radius, z.damage);
-          for (const e of [...this.enemies]) {
+          const near = this.enemyHash.queryRadius(z.x, z.y, z.radius + 54, this.scratchEnemies);
+          for (let ei = 0; ei < near.length; ei++) {
+            const e = near[ei];
             if (!e.alive) continue;
-            if (Phaser.Math.Distance.Between(z.x, z.y, e.x, e.y) <= z.radius + e.def.radius) {
-              this.damageEnemy(e, z.damage, true, 180, Math.atan2(e.y - z.y, e.x - z.x), false, z.sourceKey);
+            const dx = e.x - z.x;
+            const dy = e.y - z.y;
+            const r = z.radius + e.def.radius;
+            if (dx * dx + dy * dy <= r * r) {
+              this.damageEnemy(e, z.damage, true, 180, Math.atan2(dy, dx), false, z.sourceKey);
             }
           }
         } else if (z.kind === 'enemy_slam' || z.kind === 'hazard_lava' || z.kind === 'hazard_blood' || z.kind === 'boss_gravity') {
           sound.explosion();
           const blastCol = z.kind === 'boss_gravity' ? 0xd975ff : z.kind === 'hazard_blood' ? 0xff2b58 : 0xff4d29;
           this.vfx.spawnEffect(z.kind === 'boss_gravity' ? 'gravity_astrolabe' : 'tectonic_fissure', z.x, z.y, z.radius, blastCol, 0.34, { particleScale: 0.5 });
-          if (Phaser.Math.Distance.Between(z.x, z.y, this.playerX, this.playerY) <= z.radius + 10) {
+          this.livingWorld.addGroundScar(
+            z.x,
+            z.y,
+            z.radius * 0.6,
+            z.kind === 'boss_gravity' ? 'void' : z.kind === 'hazard_blood' ? 'ichor' : 'scorch',
+            z.kind === 'boss_gravity' ? 0x7c3aed : z.kind === 'hazard_blood' ? 0x7a0d22 : 0x26120c,
+            12
+          );
+          const pdx = z.x - this.playerX;
+          const pdy = z.y - this.playerY;
+          const pRad = z.radius + 10;
+          if (pdx * pdx + pdy * pdy <= pRad * pRad) {
             this.damagePlayer(z.damage, z.x, z.y);
             if (!this.active) return;
           }
@@ -7533,127 +8221,155 @@ export class ArenaScene extends Phaser.Scene {
       z.activeLeft -= dt;
 
       if (z.kind === 'player_meteor') {
-        const mw = z.radius * 1.7;
-        const mh = mw * 0.62;
-        z.gfx.fillStyle(0xff4a14, 0.2);
-        z.gfx.fillEllipse(z.x, z.y, mw, mh);
-        z.gfx.fillStyle(0xffa834, 0.14);
-        z.gfx.fillEllipse(z.x, z.y, mw * 0.56, mh * 0.56);
-        if (Math.random() < 0.25) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = Math.random() * z.radius * 0.72;
-          this.vfx.spawnParticle({
-            shape: 'ember',
-            x: z.x + Math.cos(a) * rr,
-            y: z.y + Math.sin(a) * rr * 0.62,
-            vx: (Math.random() - 0.5) * 30,
-            vy: -45 - Math.random() * 55,
-            size: 5 + Math.random() * 3,
-            color: 0xff8c2b,
-            rot: 0,
-            rotSpeed: 0,
-            drag: 0.96,
-            gravity: -20,
-            additive: true,
-            duration: 0.42
-          });
+        if (visible) {
+          const mw = z.radius * 1.7;
+          const mh = mw * 0.62;
+          zg.fillStyle(0xff4a14, 0.2);
+          zg.fillEllipse(z.x, z.y, mw, mh);
+          zg.fillStyle(0xffa834, 0.14);
+          zg.fillEllipse(z.x, z.y, mw * 0.56, mh * 0.56);
+          if (Math.random() < 0.25) {
+            const a = Math.random() * Math.PI * 2;
+            const rr = Math.random() * z.radius * 0.72;
+            this.vfx.spawnParticle({
+              shape: 'ember',
+              x: z.x + Math.cos(a) * rr,
+              y: z.y + Math.sin(a) * rr * 0.62,
+              vx: (Math.random() - 0.5) * 30,
+              vy: -45 - Math.random() * 55,
+              size: 5 + Math.random() * 3,
+              color: 0xff8c2b,
+              rot: 0,
+              rotSpeed: 0,
+              drag: 0.96,
+              gravity: -20,
+              additive: true,
+              duration: 0.42
+            });
+          }
         }
         z.tickAccum += dt;
         if (z.tickAccum >= 0.45) {
           z.tickAccum -= 0.45;
-          for (const e of [...this.enemies]) {
+          const hitR = z.radius * 0.85;
+          const near = this.enemyHash.queryRadius(z.x, z.y, hitR + 54, this.scratchEnemies);
+          for (let ei = 0; ei < near.length; ei++) {
+            const e = near[ei];
             if (!e.alive) continue;
-            if (Phaser.Math.Distance.Between(z.x, z.y, e.x, e.y) <= z.radius * 0.85 + e.def.radius) {
+            const dx = e.x - z.x;
+            const dy = e.y - z.y;
+            const r = hitR + e.def.radius;
+            if (dx * dx + dy * dy <= r * r) {
               this.damageEnemy(e, Math.max(5, Math.round(z.damage * 0.24)), false, 0, 0, true, z.sourceKey, 'fire');
             }
           }
         }
       } else if (z.kind === 'player_acid') {
-        const aw = z.radius * 2;
-        const ah = aw * 0.62;
-        z.gfx.fillStyle(0x3fd62b, 0.18);
-        z.gfx.fillEllipse(z.x, z.y, aw, ah);
-        z.gfx.fillStyle(0x9eff59, 0.12);
-        z.gfx.fillEllipse(z.x, z.y, aw * 0.58, ah * 0.58);
-        if (Math.random() < 0.24) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = Math.random() * z.radius * 0.76;
-          this.vfx.spawnParticle({
-            shape: 'bubble',
-            x: z.x + Math.cos(a) * rr,
-            y: z.y + Math.sin(a) * rr * 0.62,
-            vx: (Math.random() - 0.5) * 18,
-            vy: -32 - Math.random() * 36,
-            size: 5 + Math.random() * 4,
-            color: 0x8dff54,
-            rot: 0,
-            rotSpeed: 0,
-            drag: 0.96,
-            gravity: -15,
-            additive: false,
-            duration: 0.48
-          });
+        if (visible) {
+          const aw = z.radius * 2;
+          const ah = aw * 0.62;
+          zg.fillStyle(0x3fd62b, 0.18);
+          zg.fillEllipse(z.x, z.y, aw, ah);
+          zg.fillStyle(0x9eff59, 0.12);
+          zg.fillEllipse(z.x, z.y, aw * 0.58, ah * 0.58);
+          if (Math.random() < 0.24) {
+            const a = Math.random() * Math.PI * 2;
+            const rr = Math.random() * z.radius * 0.76;
+            this.vfx.spawnParticle({
+              shape: 'bubble',
+              x: z.x + Math.cos(a) * rr,
+              y: z.y + Math.sin(a) * rr * 0.62,
+              vx: (Math.random() - 0.5) * 18,
+              vy: -32 - Math.random() * 36,
+              size: 5 + Math.random() * 4,
+              color: 0x8dff54,
+              rot: 0,
+              rotSpeed: 0,
+              drag: 0.96,
+              gravity: -15,
+              additive: false,
+              duration: 0.48
+            });
+          }
         }
         z.tickAccum += dt;
         if (z.tickAccum >= 0.45) {
           z.tickAccum -= 0.45;
-          for (const e of [...this.enemies]) {
+          const near = this.enemyHash.queryRadius(z.x, z.y, z.radius + 54, this.scratchEnemies);
+          for (let ei = 0; ei < near.length; ei++) {
+            const e = near[ei];
             if (!e.alive) continue;
-            if (Phaser.Math.Distance.Between(z.x, z.y, e.x, e.y) <= z.radius + e.def.radius) {
+            const dx = e.x - z.x;
+            const dy = e.y - z.y;
+            const r = z.radius + e.def.radius;
+            if (dx * dx + dy * dy <= r * r) {
               this.damageEnemy(e, z.damage, false, 0, 0, true, z.sourceKey, 'poison');
             }
           }
         }
       } else if (z.kind === 'player_sanctuary') {
-        const rot = this.time.now * 0.0018;
-        const sw = z.radius * 2;
-        const sh = sw * 0.62;
-        z.gfx.fillStyle(0xffe570, 0.14);
-        z.gfx.fillEllipse(z.x, z.y, sw, sh);
-        z.gfx.lineStyle(2.4, 0xfff099, 0.78);
-        z.gfx.strokeEllipse(z.x, z.y, sw, sh);
-        z.gfx.lineStyle(1.8, 0xffe066, 0.52);
-        const arm = z.radius * 0.76;
-        z.gfx.lineBetween(z.x - Math.cos(rot) * arm, z.y - Math.sin(rot) * arm * 0.62, z.x + Math.cos(rot) * arm, z.y + Math.sin(rot) * arm * 0.62);
-        z.gfx.lineBetween(z.x - Math.cos(rot + Math.PI / 2) * arm, z.y - Math.sin(rot + Math.PI / 2) * arm * 0.62, z.x + Math.cos(rot + Math.PI / 2) * arm, z.y + Math.sin(rot + Math.PI / 2) * arm * 0.62);
-        if (Math.random() < 0.28) {
-          const a = Math.random() * Math.PI * 2;
-          const rr = Math.random() * z.radius * 0.82;
-          this.vfx.spawnParticle({
-            shape: Math.random() < 0.5 ? 'cross' : 'feather',
-            x: z.x + Math.cos(a) * rr,
-            y: z.y + Math.sin(a) * rr * 0.62,
-            vx: (Math.random() - 0.5) * 20,
-            vy: -42 - Math.random() * 35,
-            size: 6,
-            color: 0xfff3a8,
-            rot: a,
-            rotSpeed: 2,
-            drag: 0.96,
-            gravity: -15,
-            additive: true,
-            duration: 0.55
-          });
+        if (visible) {
+          const rot = this.time.now * 0.0018;
+          const sw = z.radius * 2;
+          const sh = sw * 0.62;
+          zg.fillStyle(0xffe570, 0.14);
+          zg.fillEllipse(z.x, z.y, sw, sh);
+          zg.lineStyle(2.4, 0xfff099, 0.78);
+          zg.strokeEllipse(z.x, z.y, sw, sh);
+          zg.lineStyle(1.8, 0xffe066, 0.52);
+          const arm = z.radius * 0.76;
+          zg.lineBetween(z.x - Math.cos(rot) * arm, z.y - Math.sin(rot) * arm * 0.62, z.x + Math.cos(rot) * arm, z.y + Math.sin(rot) * arm * 0.62);
+          zg.lineBetween(z.x - Math.cos(rot + Math.PI / 2) * arm, z.y - Math.sin(rot + Math.PI / 2) * arm * 0.62, z.x + Math.cos(rot + Math.PI / 2) * arm, z.y + Math.sin(rot + Math.PI / 2) * arm * 0.62);
+          if (Math.random() < 0.28) {
+            const a = Math.random() * Math.PI * 2;
+            const rr = Math.random() * z.radius * 0.82;
+            this.vfx.spawnParticle({
+              shape: Math.random() < 0.5 ? 'cross' : 'feather',
+              x: z.x + Math.cos(a) * rr,
+              y: z.y + Math.sin(a) * rr * 0.62,
+              vx: (Math.random() - 0.5) * 20,
+              vy: -42 - Math.random() * 35,
+              size: 6,
+              color: 0xfff3a8,
+              rot: a,
+              rotSpeed: 2,
+              drag: 0.96,
+              gravity: -15,
+              additive: true,
+              duration: 0.55
+            });
+          }
         }
         z.tickAccum += dt;
         if (z.tickAccum >= 0.5) {
           z.tickAccum -= 0.5;
-          if (Phaser.Math.Distance.Between(z.x, z.y, this.playerX, this.playerY) <= z.radius) {
+          const pdx = z.x - this.playerX;
+          const pdy = z.y - this.playerY;
+          if (pdx * pdx + pdy * pdy <= z.radius * z.radius) {
             this.healPlayer(Math.max(4, Math.round(this.effStats!.maxHp * 0.05)), false);
           }
-          for (const e of [...this.enemies]) {
+          const near = this.enemyHash.queryRadius(z.x, z.y, z.radius + 54, this.scratchEnemies);
+          for (let ei = 0; ei < near.length; ei++) {
+            const e = near[ei];
             if (!e.alive) continue;
-            if (Phaser.Math.Distance.Between(z.x, z.y, e.x, e.y) <= z.radius + e.def.radius) {
-              this.damageEnemy(e, Math.round(z.damage * 0.48), false, 45, Math.atan2(e.y - z.y, e.x - z.x), true, z.sourceKey);
+            const dx = e.x - z.x;
+            const dy = e.y - z.y;
+            const r = z.radius + e.def.radius;
+            if (dx * dx + dy * dy <= r * r) {
+              this.damageEnemy(e, Math.round(z.damage * 0.48), false, 45, Math.atan2(dy, dx), true, z.sourceKey);
             }
           }
         }
       } else if (z.kind === 'hazard_spores') {
-        z.gfx.fillStyle(0x3ddb52, 0.18);
-        z.gfx.fillEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
-        z.gfx.lineStyle(2, 0x7eff6e, 0.52);
-        z.gfx.strokeEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
-        if (Phaser.Math.Distance.Between(z.x, z.y, this.playerX, this.playerY) <= z.radius) {
+        if (visible) {
+          zg.fillStyle(0x3ddb52, 0.18);
+          zg.fillEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+          zg.lineStyle(2, 0x7eff6e, 0.52);
+          zg.strokeEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+        }
+        const pdx = z.x - this.playerX;
+        const pdy = z.y - this.playerY;
+        if (pdx * pdx + pdy * pdy <= z.radius * z.radius) {
           z.tickAccum += dt;
           if (z.tickAccum >= 0.65) {
             z.tickAccum -= 0.65;
@@ -7662,11 +8378,15 @@ export class ArenaScene extends Phaser.Scene {
           }
         }
       } else if (z.kind === 'hazard_frost') {
-        z.gfx.fillStyle(0x45c4ff, 0.2);
-        z.gfx.fillEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
-        z.gfx.lineStyle(2, 0x99f2ff, 0.58);
-        z.gfx.strokeEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
-        if (Phaser.Math.Distance.Between(z.x, z.y, this.playerX, this.playerY) <= z.radius) {
+        if (visible) {
+          zg.fillStyle(0x45c4ff, 0.2);
+          zg.fillEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+          zg.lineStyle(2, 0x99f2ff, 0.58);
+          zg.strokeEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+        }
+        const pdx = z.x - this.playerX;
+        const pdy = z.y - this.playerY;
+        if (pdx * pdx + pdy * pdy <= z.radius * z.radius) {
           this.playerSlowTimer = 0.25;
           z.tickAccum += dt;
           if (z.tickAccum >= 0.9) {
@@ -7676,13 +8396,15 @@ export class ArenaScene extends Phaser.Scene {
           }
         }
       } else if (z.kind === 'hazard_sand') {
-        const swirlR = z.radius * (0.66 + Math.sin(this.time.now / 140) * 0.1);
-        z.gfx.fillStyle(0xd99b26, 0.18);
-        z.gfx.fillEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
-        z.gfx.lineStyle(2.2, 0xffd566, 0.62);
-        z.gfx.strokeEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
-        z.gfx.lineStyle(1.5, 0xffe899, 0.46);
-        z.gfx.strokeEllipse(z.x, z.y, swirlR * 1.16, swirlR * 0.72);
+        if (visible) {
+          const swirlR = z.radius * (0.66 + Math.sin(this.time.now / 140) * 0.1);
+          zg.fillStyle(0xd99b26, 0.18);
+          zg.fillEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+          zg.lineStyle(2.2, 0xffd566, 0.62);
+          zg.strokeEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+          zg.lineStyle(1.5, 0xffe899, 0.46);
+          zg.strokeEllipse(z.x, z.y, swirlR * 1.16, swirlR * 0.72);
+        }
         const dToP = Phaser.Math.Distance.Between(z.x, z.y, this.playerX, this.playerY);
         if (dToP <= z.radius * 1.15 && dToP > 10 && this.playerDashTimer <= 0) {
           this.playerSlowTimer = 0.22;
@@ -7699,13 +8421,15 @@ export class ArenaScene extends Phaser.Scene {
           }
         }
       } else if (z.kind === 'hazard_void') {
-        const spinR = z.radius * (0.7 + Math.sin(this.time.now / 120) * 0.12);
-        z.gfx.fillStyle(0x9d4edd, 0.18);
-        z.gfx.fillEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
-        z.gfx.lineStyle(2.4, 0xe07aff, 0.7);
-        z.gfx.strokeEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
-        z.gfx.lineStyle(1.6, 0xffd54a, 0.52);
-        z.gfx.strokeEllipse(z.x, z.y, spinR * 1.1, spinR * 0.68);
+        if (visible) {
+          const spinR = z.radius * (0.7 + Math.sin(this.time.now / 120) * 0.12);
+          zg.fillStyle(0x9d4edd, 0.18);
+          zg.fillEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+          zg.lineStyle(2.4, 0xe07aff, 0.7);
+          zg.strokeEllipse(z.x, z.y, z.radius * 2, z.radius * 1.24);
+          zg.lineStyle(1.6, 0xffd54a, 0.52);
+          zg.strokeEllipse(z.x, z.y, spinR * 1.1, spinR * 0.68);
+        }
 
         const dToPlayer = Phaser.Math.Distance.Between(z.x, z.y, this.playerX, this.playerY);
         if (dToPlayer <= z.radius * 1.35 && dToPlayer > 10 && this.playerDashTimer <= 0) {
@@ -7725,9 +8449,8 @@ export class ArenaScene extends Phaser.Scene {
 
       if (z.activeLeft <= 0 && z.alive) {
         z.alive = false;
-        z.gfx.destroy();
-        const idx = this.zones.indexOf(z);
-        if (idx !== -1) this.zones.splice(idx, 1);
+        z.gfx?.destroy();
+        this.zones.splice(zi, 1);
       }
     }
   }
@@ -7743,7 +8466,7 @@ export class ArenaScene extends Phaser.Scene {
 
     const key =
       kind === 'xp' ? 'pickup_xp' : kind === 'gold' ? 'pickup_gold' : kind === 'mana' ? 'pickup_mana' : kind === 'heart' ? 'pickup_heart' : 'pickup_chest';
-    const sprite = this.add.image(x, y, key).setDepth(15).setScale(kind === 'chest' ? 0.96 : 0.86);
+    const sprite = this.acquirePickupSprite(x, y, key, kind === 'chest' ? 0.96 : 0.86);
     this.pickups.push({ alive: true, kind, x, y, value, sprite, magnetized: false, bobOffset: Math.random() * Math.PI * 2 });
   }
 
@@ -7752,21 +8475,25 @@ export class ArenaScene extends Phaser.Scene {
     const stats = this.effStats!;
     const now = this.time.now / 260;
     const urgent = !this.isCurrentWaveBoss(state) && this.waveTimeLeft <= 5.0;
+    const pickupRangeSq = stats.pickupRange * stats.pickupRange;
+    const grabRangeSq = 28 * 28;
+    const pullSpd = getHeroById(state.heroId).specialTrait === 'golem_singularity' ? 960 : 560;
 
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
       if (!p || !p.alive) continue;
 
-      const dist = Phaser.Math.Distance.Between(p.x, p.y, this.playerX, this.playerY);
-      if (dist <= stats.pickupRange) {
+      const dx = this.playerX - p.x;
+      const dy = this.playerY - p.y;
+      const distSq = dx * dx + dy * dy;
+      if (distSq <= pickupRangeSq) {
         p.magnetized = true;
       }
 
-      if (p.magnetized) {
-        const a = Math.atan2(this.playerY - p.y, this.playerX - p.x);
-        const pullSpd = getHeroById(state.heroId).specialTrait === 'golem_singularity' ? 960 : 560;
-        p.x += Math.cos(a) * pullSpd * dt;
-        p.y += Math.sin(a) * pullSpd * dt;
+      if (p.magnetized && distSq > 1) {
+        const inv = 1 / Math.sqrt(distSq);
+        p.x += dx * inv * pullSpd * dt;
+        p.y += dy * inv * pullSpd * dt;
       }
 
       p.sprite.setPosition(p.x, p.y + Math.sin(now + p.bobOffset) * 2.8);
@@ -7777,7 +8504,7 @@ export class ArenaScene extends Phaser.Scene {
         p.sprite.setAlpha(1);
       }
 
-      if (dist <= 28) {
+      if (distSq <= grabRangeSq) {
         const pickHero = getHeroById(state.heroId);
         if (p.kind === 'xp') {
           sound.pickupXp();
@@ -7787,6 +8514,7 @@ export class ArenaScene extends Phaser.Scene {
           if (leveled) {
             sound.levelUp();
             this.vfx.spawnEffect('holy_judgment', this.playerX, this.playerY, 120, 0x5be3ff, 0.42, { secondaryColor: 0xffffff, particleScale: 0.7 });
+            this.pixelLighting.addFlash(this.playerX, this.playerY, 220, 0x5be3ff, 0.88, 0.34);
             this.spawnFloatingText(this.playerX, this.playerY - 38, `⬆️ ${t('升级！', 'LEVEL UP!')} Lv.${state.level}`, '#63e8ff', 18, true);
           }
         } else if (p.kind === 'gold') {
@@ -7809,10 +8537,15 @@ export class ArenaScene extends Phaser.Scene {
               const pulseDmg = Math.round((44 + stats.armor * 3.8 + stats.magicDamage * 2.0) * (1 + stats.damagePct / 100));
               sound.magic();
               this.vfx.spawnEffect('gravity_astrolabe', this.playerX, this.playerY, rad, 0x66b8ff, 0.44, { particleScale: 0.7 });
-              for (const e of [...this.enemies]) {
+              const near = this.enemyHash.queryRadius(this.playerX, this.playerY, rad + 54, this.scratchEnemies);
+              for (let ei = 0; ei < near.length; ei++) {
+                const e = near[ei];
                 if (!e.alive) continue;
-                if (Phaser.Math.Distance.Between(this.playerX, this.playerY, e.x, e.y) <= rad + e.def.radius) {
-                  this.damageEnemy(e, pulseDmg, false, 140, Math.atan2(e.y - this.playerY, e.x - this.playerX), false, 'skill');
+                const edx = e.x - this.playerX;
+                const edy = e.y - this.playerY;
+                const r = rad + e.def.radius;
+                if (edx * edx + edy * edy <= r * r) {
+                  this.damageEnemy(e, pulseDmg, false, 140, Math.atan2(edy, edx), false, 'skill');
                 }
               }
             }
@@ -7829,6 +8562,7 @@ export class ArenaScene extends Phaser.Scene {
           sound.levelUp();
           state.pendingChestBonuses += 1;
           this.waveChestsCollected += 1;
+          this.pixelLighting.addFlash(this.playerX, this.playerY, 220, 0xffd54a, 0.9, 0.35);
           this.spawnFloatingText(this.playerX, this.playerY - 36, t('🎁 获得黄金秘宝箱！', '🎁 Golden Chest!'), '#ffd54a', 18, true);
         }
 
@@ -7842,7 +8576,7 @@ export class ArenaScene extends Phaser.Scene {
         }
 
         p.alive = false;
-        p.sprite.destroy();
+        this.releasePickupSprite(p.sprite);
         this.pickups.splice(i, 1);
       }
     }
@@ -7897,7 +8631,7 @@ export class ArenaScene extends Phaser.Scene {
 
     this.projectiles.forEach((p) => {
       p.alive = false;
-      p.sprite.destroy();
+      this.releaseProjSprite(p.sprite);
     });
     this.projectiles = [];
 
@@ -7913,9 +8647,11 @@ export class ArenaScene extends Phaser.Scene {
 
     this.zones.forEach((z) => {
       z.alive = false;
-      z.gfx.destroy();
+      z.gfx?.destroy();
     });
     this.zones = [];
+    this.zonesGfx.clear();
+    this.telegraphGfx.clear();
 
     for (const s of this.shrines) {
       s.gfx.destroy();
@@ -7957,7 +8693,7 @@ export class ArenaScene extends Phaser.Scene {
       else if (p.kind === 'chest') chestsLost += 1;
       this.spawnDeathBurst(p.x, p.y, p.kind === 'gold' || p.kind === 'chest' ? 0xff9f40 : 0x64748b, 3);
       p.alive = false;
-      p.sprite.destroy();
+      this.releasePickupSprite(p.sprite);
     }
     this.pickups = [];
 
@@ -8276,12 +9012,21 @@ export class ArenaScene extends Phaser.Scene {
   private findNearestEnemy(x: number, y: number, maxRange: number): EnemyEntity | null {
     let best: EnemyEntity | null = null;
     let bestD = maxRange;
-    for (const e of this.enemies) {
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
       if (!e.alive || e.hp <= 0) continue;
-      const d = Phaser.Math.Distance.Between(x, y, e.x, e.y) - e.def.radius;
-      if (d <= bestD) {
-        bestD = d;
-        best = e;
+      const limit = bestD + e.def.radius;
+      const dx = e.x - x;
+      if (dx > limit || dx < -limit) continue;
+      const dy = e.y - y;
+      if (dy > limit || dy < -limit) continue;
+      const dSq = dx * dx + dy * dy;
+      if (dSq <= limit * limit) {
+        const d = Math.sqrt(dSq) - e.def.radius;
+        if (d <= bestD) {
+          bestD = d;
+          best = e;
+        }
       }
     }
     return best;
@@ -8447,6 +9192,8 @@ export class ArenaScene extends Phaser.Scene {
           })()
         : undefined,
       banner: this.bannerTimer > 0 ? this.bannerText : undefined,
+      fps: this.measuredFps,
+      activeQuality: this.activeQuality,
       radar: {
         arenaW: this.mapDef.arenaWidth,
         arenaH: this.mapDef.arenaHeight,

@@ -992,6 +992,9 @@ body {
    ========================================== */
 .modal-box {
   width: min(880px, 100%);
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: linear-gradient(180deg, rgba(20, 24, 38, 0.97), rgba(11, 14, 24, 0.98));
   border: 2px solid var(--border-gold);
   border-radius: 18px;
@@ -5047,3 +5050,1024 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* === Delayed Damage Health Bar Trails (Technique: Juicy Health Bars) === */
+.bar-fill.hp-trail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #ffe28a, #ffffff);
+  opacity: 0.88;
+  transition: width 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+}
+
+.bar-fill.hp {
+  z-index: 1;
+}
+
+.bar-fill.shield {
+  z-index: 2;
+}
+
+.bar-text {
+  z-index: 3;
+}
+
+.boss-bar-track {
+  position: relative;
+}
+
+.boss-bar-trail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  background: linear-gradient(90deg, #fff1b3, #ffffff);
+  opacity: 0.85;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+}
+
+.boss-bar-fill {
+  position: relative;
+  z-index: 1;
+}
+
+/* === Compact 60 FPS & Adaptive Quality Counter === */
+.hud-fps-pill {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.4px;
+  background: rgba(8, 11, 20, 0.78);
+  border: 1px solid rgba(110, 231, 183, 0.42);
+  color: #86efac;
+  pointer-events: none;
+  width: fit-content;
+}
+
+.hud-fps-pill.visible {
+  display: inline-flex;
+}
+
+.hud-fps-pill.warn {
+  border-color: rgba(251, 191, 36, 0.52);
+  color: #fde047;
+}
+
+.hud-fps-pill.low {
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #fca5a5;
+}
+
+/* === Crisp GPU-Composited Pixel Iris Wave Transition (0ms Combat Cost) === */
+.wave-iris-transition {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 42;
+  opacity: 0;
+  will-change: transform, opacity;
+  background:
+    radial-gradient(circle at 50% 50%, transparent 18%, rgba(6, 7, 14, 0.94) 56%, rgba(4, 5, 10, 0.99) 100%);
+}
+
+.wave-iris-transition.boss-iris {
+  background:
+    radial-gradient(circle at 50% 50%, transparent 16%, rgba(48, 8, 18, 0.92) 54%, rgba(12, 3, 8, 0.99) 100%);
+}
+
+.wave-iris-transition.play {
+  animation: abyssIrisOpen 0.52s cubic-bezier(0.2, 0.85, 0.25, 1) forwards;
+}
+
+@keyframes abyssIrisOpen {
+  0% {
+    opacity: 0.96;
+    transform: scale(0.42);
+  }
+  35% {
+    opacity: 0.75;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.35);
+  }
+}
+
+/* ==========================================================================
+   MOBILE LANDSCAPE & CROSS-SCREEN RESPONSIVE OVERHAUL (APK + MOBILE WEB)
+   Placed last so V7–V13 desktop rules never override compact phone layouts.
+   ========================================================================== */
+
+/* Portrait rotation prompt (Mobile Web only; APK forces landscape natively) */
+.portrait-rotate-guard {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 40%, rgba(36, 22, 62, 0.96), rgba(6, 5, 11, 0.99));
+  backdrop-filter: blur(12px);
+  pointer-events: auto;
+}
+
+.portrait-rotate-guard.visible {
+  display: flex;
+}
+
+.portrait-guard-card {
+  width: min(340px, 100%);
+  padding: 24px 20px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(22, 18, 36, 0.98), rgba(11, 9, 20, 0.98));
+  border: 1.5px solid var(--border-gold);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.portrait-phone-ico {
+  font-size: 46px;
+  line-height: 1;
+  animation: rotatePhoneHint 2.2s ease-in-out infinite;
+}
+
+@keyframes rotatePhoneHint {
+  0%, 100% { transform: rotate(0deg); }
+  45%, 65% { transform: rotate(-90deg); }
+}
+
+.portrait-guard-title {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 900;
+  color: var(--gold-bright);
+}
+
+.portrait-guard-sub {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.portrait-guard-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.portrait-guard-actions .btn-primary {
+  width: 100%;
+  padding: 12px 16px;
+  font-size: 14.5px;
+}
+
+/* Portrait phone safety fallback (when user taps "Continue in Portrait") */
+@media (orientation: portrait) and (max-width: 760px) {
+  .v7-home {
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  .v7-home-center {
+    padding: 8px 6px;
+    gap: 10px;
+  }
+  .v7-title {
+    font-size: 38px;
+    letter-spacing: 3px;
+  }
+  .v7-home-nav {
+    width: 100%;
+  }
+  .v7-lobby-screen {
+    justify-content: flex-start !important;
+    padding: max(10px, env(safe-area-inset-top)) 10px max(14px, env(safe-area-inset-bottom)) 10px !important;
+  }
+  .v7-lobby-shell {
+    max-height: none !important;
+  }
+}
+
+/* ==========================================
+   MOBILE LANDSCAPE (640x360 .. 960x540)
+   Covers Android APK phones, iPhones & Steam Deck short panes
+   ========================================== */
+@media (orientation: landscape) and (max-height: 560px),
+       (pointer: coarse) and (orientation: landscape) and (max-height: 640px) {
+  /* Safe-area padding on notch / punch-hole landscape screens */
+  .screen-overlay {
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left)) !important;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* 1. HOME SCREEN — fits 100% cleanly on 640x360 / 844x390 / 915x412 without clipping! */
+  .v7-home {
+    overflow-y: auto !important;
+    justify-content: space-between !important;
+    gap: 4px;
+  }
+
+  .home-topbar {
+    padding: 0 2px;
+  }
+
+  .v7-brand-mark {
+    font-size: 11px;
+    letter-spacing: 2.2px;
+  }
+
+  .v7-icon-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+
+  .v7-lang-btn {
+    width: auto;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  .v7-home-stage {
+    gap: 6px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .home-showcase {
+    display: flex !important;
+    min-height: 0 !important;
+    height: min(230px, 66dvh);
+    align-items: center;
+  }
+
+  .home-hero-art.main {
+    width: clamp(118px, 34dvh, 175px) !important;
+    height: clamp(118px, 34dvh, 175px) !important;
+  }
+
+  .home-hero-art.main.boss {
+    width: clamp(128px, 37dvh, 190px) !important;
+    height: clamp(128px, 37dvh, 190px) !important;
+  }
+
+  .home-hero-art.sub {
+    width: clamp(82px, 24dvh, 120px) !important;
+    height: clamp(82px, 24dvh, 120px) !important;
+    top: 4px;
+  }
+
+  .home-floor-glow {
+    width: 140px;
+    height: 32px;
+    bottom: 8px;
+  }
+
+  .v7-home-center {
+    width: min(390px, 60vw);
+    gap: 6px !important;
+    padding: 2px 6px !important;
+  }
+
+  .v7-kicker {
+    font-size: 9px;
+    letter-spacing: 2.2px;
+  }
+
+  .v7-ornament-line {
+    width: 24px;
+  }
+
+  .v7-title {
+    font-size: clamp(28px, 8.2dvh, 42px) !important;
+    letter-spacing: 3.5px !important;
+    line-height: 1.04;
+  }
+
+  .v7-subtitle {
+    font-size: 10.5px;
+    letter-spacing: 1.5px;
+    margin-top: -2px;
+  }
+
+  .v7-home-meta {
+    padding: 3px 11px;
+    gap: 7px;
+    font-size: 10.5px;
+  }
+
+  .v7-play-cta {
+    margin-top: 2px !important;
+    width: min(230px, 92%) !important;
+    padding: 9px 20px !important;
+    font-size: 14.5px !important;
+    letter-spacing: 2px !important;
+    border-radius: 11px !important;
+  }
+
+  .v7-home-nav {
+    margin-top: 2px !important;
+    padding: 4px !important;
+    gap: 5px !important;
+    border-radius: 12px !important;
+    width: auto !important;
+  }
+
+  .v7-nav-item {
+    flex: 0 0 auto !important;
+    flex-direction: row !important;
+    gap: 4px !important;
+    padding: 6px 11px !important;
+    min-width: 0 !important;
+    font-size: 11.5px !important;
+    border-radius: 8px !important;
+  }
+
+  .v7-nav-ico {
+    font-size: 13px !important;
+  }
+
+  /* 2. WAR ROOM LOBBY — true 2-column side-by-side landscape fit with always-visible Launch button! */
+  .v7-lobby-screen {
+    justify-content: flex-start !important;
+    overflow: hidden !important;
+  }
+
+  .v7-lobby-shell {
+    width: 100%;
+    height: 100%;
+    max-height: 100% !important;
+    gap: 6px !important;
+    overflow: hidden;
+  }
+
+  .v7-lobby-topbar {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    flex-shrink: 0;
+  }
+
+  .v7-lobby-left {
+    gap: 8px;
+  }
+
+  .v7-lobby-heading {
+    font-size: 14.5px;
+    letter-spacing: 1px;
+  }
+
+  .v7-ghost-btn {
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+
+  .v7-soul-compact {
+    padding: 3px 9px;
+    font-size: 11px;
+  }
+
+  .v7-lobby-actions {
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+
+  .v7-lobby-grid {
+    display: grid !important;
+    grid-template-columns: 1.15fr 0.85fr !important;
+    gap: 10px !important;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .v7-lobby-col {
+    gap: 6px !important;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-right: 2px;
+  }
+
+  .v7-battle-col {
+    justify-content: flex-start !important;
+  }
+
+  .v7-pane-label {
+    font-size: 9.5px;
+    margin-bottom: 4px;
+    letter-spacing: 1.2px;
+  }
+
+  .v7-hero-spotlight {
+    padding: 8px 10px !important;
+    gap: 6px !important;
+    border-radius: 12px !important;
+  }
+
+  .v7-spotlight-top {
+    gap: 10px !important;
+  }
+
+  .v7-spotlight-avatar {
+    width: 54px !important;
+    height: 54px !important;
+    border-radius: 11px !important;
+  }
+
+  .v7-spotlight-avatar img {
+    width: 48px !important;
+    height: 48px !important;
+  }
+
+  .v7-spotlight-name {
+    font-size: 15px !important;
+  }
+
+  .v7-spotlight-role {
+    font-size: 10px !important;
+  }
+
+  .v7-spotlight-desc {
+    margin: 2px 0 4px !important;
+    font-size: 10.5px !important;
+    line-height: 1.32 !important;
+  }
+
+  .v7-start-wpn {
+    padding: 2px 7px !important;
+    font-size: 10px !important;
+  }
+
+  .v7-start-wpn img {
+    width: 14px !important;
+    height: 14px !important;
+  }
+
+  .v7-pros-cons {
+    margin-top: 3px !important;
+    gap: 1px !important;
+  }
+
+  .v7-trait-line {
+    font-size: 10px !important;
+    line-height: 1.28 !important;
+  }
+
+  .v7-skill-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+  }
+
+  .v7-skill-chip {
+    padding: 5px 6px !important;
+    gap: 4px !important;
+    border-radius: 8px !important;
+  }
+
+  .v7-skill-key {
+    font-size: 8px !important;
+    padding: 1px 4px !important;
+  }
+
+  .v7-skill-copy strong {
+    font-size: 10px !important;
+  }
+
+  .v7-skill-copy span {
+    font-size: 9px !important;
+    -webkit-line-clamp: 2 !important;
+    line-height: 1.25 !important;
+  }
+
+  .v7-hero-roster.v7-roster-24 {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+  }
+
+  .v7-hero-roster.v7-roster-24 .v7-hero-tile {
+    padding: 4px 2px !important;
+    border-radius: 9px !important;
+    gap: 1px !important;
+  }
+
+  .v7-hero-roster.v7-roster-24 .v7-hero-tile-art {
+    width: 30px !important;
+    height: 30px !important;
+  }
+
+  .v7-hero-roster.v7-roster-24 .v7-hero-tile-art img {
+    width: 28px !important;
+    height: 28px !important;
+  }
+
+  .v7-hero-roster.v7-roster-24 .v7-hero-tile-name {
+    font-size: 9px !important;
+  }
+
+  .v7-map-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+  }
+
+  .v7-map-card {
+    padding: 6px 8px !important;
+    min-height: 52px !important;
+    border-radius: 10px !important;
+    gap: 3px !important;
+  }
+
+  .v7-map-name {
+    font-size: 11.5px !important;
+  }
+
+  .v7-map-badge {
+    font-size: 8.5px !important;
+    padding: 1px 5px !important;
+  }
+
+  .v7-map-bottom-row .v7-map-hazard {
+    font-size: 9px !important;
+    padding: 1px 5px !important;
+  }
+
+  .v7-map-boss-ico {
+    width: 18px !important;
+    height: 18px !important;
+  }
+
+  .v7-setup-box {
+    padding: 7px 8px !important;
+    gap: 5px !important;
+    border-radius: 10px !important;
+  }
+
+  .v7-setup-lbl {
+    font-size: 10px !important;
+  }
+
+  .v7-seg-btn,
+  .v7-seg-bar.v7-diff-4 .v7-seg-btn {
+    padding: 4px 4px !important;
+    font-size: 10px !important;
+  }
+
+  .v7-setup-summary {
+    font-size: 9.5px !important;
+    padding-top: 0 !important;
+    padding-bottom: 6px !important;
+  }
+
+  .v7-launch-wrap {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    padding-top: 6px;
+    background: linear-gradient(180deg, rgba(7, 6, 12, 0), rgba(7, 6, 12, 0.98) 28%);
+    gap: 2px !important;
+    z-index: 4;
+  }
+
+  .v7-launch-btn {
+    padding: 9px 14px !important;
+    font-size: 13.5px !important;
+    letter-spacing: 1.2px !important;
+    border-radius: 10px !important;
+  }
+
+  .v7-launch-hint {
+    display: none !important;
+  }
+
+  /* 3. COMBAT HUD — compact corners, wide clear battlefield, ergonomic thumb controls! */
+  .touch-joy-zone {
+    display: block !important;
+    top: 24%;
+    width: 48%;
+  }
+
+  .touch-joy-base {
+    width: 102px !important;
+    height: 102px !important;
+  }
+
+  .touch-joy-knob {
+    width: 42px !important;
+    height: 42px !important;
+  }
+
+  .touch-joy-zone.joy-mode-fixed .touch-joy-base,
+  .touch-joy-zone.joy-mode-fixed .touch-joy-base.active {
+    left: max(66px, calc(env(safe-area-inset-left) + 58px)) !important;
+    bottom: max(18px, calc(env(safe-area-inset-bottom) + 14px)) !important;
+    top: auto !important;
+    transform: translate(-50%, 0) !important;
+  }
+
+  .hud-layer.v7-hud {
+    padding:
+      max(5px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left)) !important;
+  }
+
+  .v7-hud-vitals {
+    width: 174px !important;
+    padding: 5px 7px !important;
+    border-radius: 10px !important;
+    gap: 3px !important;
+  }
+
+  .v7-vitals-head {
+    gap: 6px !important;
+  }
+
+  .v7-hud-avatar {
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: 7px !important;
+  }
+
+  .v7-hud-avatar img {
+    width: 26px !important;
+    height: 26px !important;
+  }
+
+  .v7-hud-vitals .bar-row {
+    height: 13px !important;
+  }
+
+  .v7-hud-vitals .bar-row.mp-slim,
+  .v7-hud-vitals .bar-row.xp-hairline {
+    height: 11px !important;
+  }
+
+  .v7-hud-vitals .bar-text {
+    font-size: 9px !important;
+    padding: 0 4px !important;
+  }
+
+  .v7-hud-vitals .hud-meta-row {
+    font-size: 10px !important;
+  }
+
+  .hud-fps-pill {
+    font-size: 9px !important;
+    padding: 1px 5px !important;
+  }
+
+  .v7-wave-pill {
+    min-width: 106px !important;
+    padding: 3px 12px !important;
+    border-radius: 11px !important;
+  }
+
+  .v7-wave-pill .wave-label {
+    font-size: 9px !important;
+  }
+
+  .v7-wave-pill .wave-timer {
+    font-size: 17px !important;
+    line-height: 1.05 !important;
+  }
+
+  .ground-loot-pill,
+  .wave-event-pill {
+    font-size: 8.5px !important;
+    padding: 1px 5px !important;
+  }
+
+  .boss-bar-wrap {
+    max-width: 270px !important;
+    padding: 4px 8px !important;
+    margin-top: 3px !important;
+  }
+
+  .boss-bar-head {
+    font-size: 10px !important;
+  }
+
+  .boss-bar-track {
+    height: 10px !important;
+  }
+
+  .v7-hud-actions {
+    gap: 4px !important;
+  }
+
+  #hud-aim-btn {
+    display: none !important;
+  }
+
+  .v7-minimap {
+    padding: 3px !important;
+    border-radius: 9px !important;
+  }
+
+  .v7-minimap #hud-minimap {
+    width: 82px !important;
+    height: 56px !important;
+    border-radius: 6px !important;
+  }
+
+  .combo-box {
+    padding: 3px 8px !important;
+    min-width: 78px !important;
+    border-radius: 8px !important;
+  }
+
+  .combo-num {
+    font-size: 14px !important;
+  }
+
+  .combo-tag {
+    font-size: 8px !important;
+  }
+
+  /* Bottom-Right Mobile Thumb Skill Cluster (leaves bottom-left 100% open for Joystick!) */
+  .hud-bottom {
+    justify-content: flex-end !important;
+    align-items: flex-end !important;
+  }
+
+  .hud-bottom-stack {
+    align-items: flex-end !important;
+    gap: 4px !important;
+    max-width: 68vw;
+  }
+
+  .hud-synergy-row {
+    display: none !important;
+  }
+
+  .skill-dock.v7-skill-dock {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-end !important;
+    align-items: flex-end !important;
+    gap: 6px !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+  }
+
+  .v7-key-badge {
+    display: none !important;
+  }
+
+  .v7-skill-dock .weapon-hud-strip {
+    order: -1;
+    border-left: none !important;
+    padding: 3px 5px !important;
+    gap: 3px !important;
+    background: rgba(10, 12, 22, 0.72) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-radius: 9px !important;
+    align-self: flex-end;
+  }
+
+  .v7-skill-dock .weapon-hud-slot {
+    width: 24px !important;
+    height: 24px !important;
+    border-radius: 5px !important;
+  }
+
+  .v7-skill-dock .weapon-hud-slot img {
+    width: 20px !important;
+    height: 20px !important;
+  }
+
+  .v7-skill-dock .weapon-hud-slot .tier-dot {
+    font-size: 7px !important;
+  }
+
+  .v7-noweapon-hud-badge {
+    height: 28px !important;
+    padding: 0 8px !important;
+    font-size: 9.5px !important;
+  }
+
+  .v7-skill-dock .skill-btn-box {
+    min-width: 82px !important;
+    height: 44px !important;
+    border-radius: 22px !important;
+    padding: 4px 10px !important;
+    background: rgba(12, 16, 28, 0.9) !important;
+    touch-action: manipulation;
+  }
+
+  .v7-skill-dock .skill-btn-box.dodge {
+    min-width: 68px !important;
+    height: 40px !important;
+  }
+
+  .v7-skill-dock .skill-btn-box.ult {
+    min-width: 88px !important;
+    height: 48px !important;
+  }
+
+  .v7-skill-dock .skill-main-lbl {
+    font-size: 10.5px !important;
+    white-space: nowrap;
+    max-width: 82px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .v7-skill-dock .skill-sub-lbl {
+    font-size: 8.5px !important;
+  }
+
+  /* 4. DARK SHOP — side-by-side compact 2-column landscape layout */
+  .v7-shop-shell {
+    width: 100% !important;
+    padding: 8px 10px !important;
+    gap: 8px !important;
+    border-radius: 12px !important;
+    max-height: calc(100dvh - 14px) !important;
+    overflow-y: auto !important;
+  }
+
+  .v7-shop-topbar {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding-bottom: 6px !important;
+    gap: 6px !important;
+  }
+
+  .v7-shop-heading {
+    font-size: 15px !important;
+  }
+
+  .v7-shop-sub {
+    font-size: 10px !important;
+  }
+
+  .v7-gold-badge {
+    padding: 4px 9px !important;
+    font-size: 12.5px !important;
+  }
+
+  .v7-shop-controls .btn {
+    padding: 5px 9px !important;
+    font-size: 11px !important;
+  }
+
+  .v7-shop-body {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 210px !important;
+    gap: 10px !important;
+  }
+
+  .v7-shop-main {
+    gap: 8px !important;
+  }
+
+  .v7-offers-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+
+  .v7-offers-grid .offer-card {
+    padding: 7px 8px !important;
+    gap: 5px !important;
+  }
+
+  .v7-arsenal-section {
+    padding: 7px 9px !important;
+    gap: 6px !important;
+  }
+
+  .inventory-grid,
+  .inventory-grid.slots-7 {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+  }
+
+  .v7-inv-slot {
+    padding: 5px 4px !important;
+  }
+
+  .v7-inv-empty {
+    min-height: 76px !important;
+  }
+
+  .v7-shop-sidebar {
+    padding: 7px !important;
+    gap: 6px !important;
+  }
+
+  .v7-inrun-hero-bar {
+    padding: 6px 8px !important;
+    gap: 4px !important;
+  }
+
+  .v7-inrun-hero-avatar {
+    width: 32px !important;
+    height: 32px !important;
+  }
+
+  .v7-inrun-hero-avatar img {
+    width: 28px !important;
+    height: 28px !important;
+  }
+
+  /* 5. MODALS (Level Up, Abyss Pact, Wave Report, Settings, Talents, Quests, Codex, Pause, Game Over) */
+  .modal-box {
+    padding: 10px 12px !important;
+    border-radius: 13px !important;
+    max-height: calc(100dvh - 14px) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .modal-header {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    margin-bottom: 8px !important;
+    gap: 8px !important;
+  }
+
+  .modal-title {
+    font-size: 15.5px !important;
+  }
+
+  /* Side-by-side 3-card level-up & pact grids in landscape! */
+  .upgrade-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 7px !important;
+  }
+
+  .upgrade-card {
+    padding: 8px !important;
+    gap: 5px !important;
+  }
+
+  .ledger-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 7px !important;
+  }
+
+  .talents-grid,
+  .talents-grid.five-col {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+
+  .codex-scroll-wrap {
+    max-height: calc(100dvh - 110px) !important;
+  }
+
+  .setting-row.col-mobile {
+    flex-direction: row !important;
+    align-items: center !important;
+  }
+}
+
+/* Extra-compact phones in landscape (e.g. 640x360, 740x360) */
+@media (orientation: landscape) and (max-height: 385px) {
+  .home-showcase {
+    display: none !important;
+  }
+  .v7-home-center {
+    width: min(440px, 94vw);
+  }
+  .v7-hud-vitals {
+    width: 158px !important;
+  }
+  .v7-minimap #hud-minimap {
+    width: 70px !important;
+    height: 48px !important;
+  }
+  .v7-skill-dock .weapon-hud-strip {
+    display: none !important;
+  }
+}
+
+
